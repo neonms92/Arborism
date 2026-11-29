@@ -2401,3 +2401,21 @@ and does whatever its lines let it (on the seed tried it stood on the stub,
 held up by them); a dormant pole or yard tree in the jaws is woken by the
 press (yard trees then tip the loader as the standing tree does); costs are
 the usual ones for wood off a pole (about $7 300 on the first tear).
+
+**D143 — Plaid shirt over work jeans, three lobby colours.** Owner
+(2026-11-29): split the torso into a lumberjack plaid shirt and blue jean or
+work pants, with palette colours and several pickers. The body tube is two
+lathed halves split at the waist (y = -0.33 on the avatar, a third of the way
+up): the shirt hangs 2 cm over the jeans. Both are canvas textures redrawn
+when the colours change. The shirt is a buffalo check: the shirt colour
+crossed by wide bands of the stripe colour, darkest where they cross, with
+thin light and dark lines and a fine twill; it repeats 8 times round and
+every 20 cm up, and has three buttons down the front. The jeans are one
+wrap: twill, a dark seam between the legs, orange stitching down the outside
+seams, back pockets, the fly, and a brown belt with a buckle. Lobby pickers:
+Shirt, Plaid, Pants (localStorage arb-color / arb-plaid / arb-pants). The
+'player' event keeps `color` (the shirt, still used by the saw, rigging gear
+and G.O.E.'s band) and adds `wear: [stripe, pants]`, each -1 for the default
+(black stripe, denim). New players get a random stripe (mostly black, else
+dark green or navy) and random pants (denim, dark denim, tan duck, olive).
+Unreviewed: stitching colour, belt, plaid scale, no arms or sleeves.

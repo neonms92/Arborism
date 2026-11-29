@@ -60,7 +60,7 @@ export class Stage {
     this.toPitch = Math.max(P_MIN, Math.min(P_MAX, (this.toPitch ?? this.pitch) + dp));
   }
 
-  look(name, color) { if (this.av.setLook(name, color) && this.lookSeen) { this.hop = 1; this.av.blinkNow(); } this.lookSeen = true; }
+  look(name, color, wear) { if (this.av.setLook(name, color, wear) && this.lookSeen) { this.hop = 1; this.av.blinkNow(); } this.lookSeen = true; }
   stickers(list) { this.av.setStickers(list); }
   /** The name box has (or lost) focus: zoom in on the name tag, or back out to the view before. */
   nameFocus(on) { this.nameOn = !!on; }
