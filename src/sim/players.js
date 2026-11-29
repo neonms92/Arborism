@@ -4,7 +4,7 @@
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE } from '../config.js';
-import { segLen, segAxis, segRadius, segParam, lerp3, perp, cleanName, cleanColor, playerName } from '../model/world.js';
+import { segLen, segAxis, segRadius, segParam, lerp3, perp, cleanName, cleanColor, cleanWear, playerName } from '../model/world.js';
 import { sawStep, sawOff } from './saw.js';
 import { climbMove, climbSign, jointLink } from '../model/climb.js';
 import { cleanStickers } from '../model/stickers.js';
@@ -24,7 +24,7 @@ export class Players {
   constructor(sim) { this.sim = sim; this.list = new Map(); }
 
   /** name and color as the player chose them (cleaned here; '' / -1 when none). */
-  add(id, name, color = -1, st = [], bot = false, at = null, owner = 0) {
+  add(id, name, color = -1, st = [], bot = false, at = null, owner = 0, wear = null) {
     const sim = this.sim, R = sim.R;
     const ang = id * 1.3, sp = at ? [at[0], CFG.SPAWN_HEIGHT, at[1]] : [4 * Math.cos(ang), CFG.SPAWN_HEIGHT, 4 * Math.sin(ang)];       // spawn y is above the ground there
     sp[1] += sim.groundY(sp[0], sp[2]);
@@ -47,13 +47,14 @@ export class Players {
     };
     if (bot) p.bot = true;         // input written on the host by a controller (G.O.E., sim/goe.js), not a person
     this.list.set(id, p);
-    sim.emit({ t: 'player', id, name: cleanName(name), color: cleanColor(color), st: cleanStickers(st), ...(bot ? { bot: 1, owner } : {}) });
+    sim.emit({ t: 'player', id, name: cleanName(name), color: cleanColor(color), wear: cleanWear(wear), st: cleanStickers(st), ...(bot ? { bot: 1, owner } : {}) });
     return p;
   }
-  /** A player picked a name and shirt colour in the lobby, or stuck a sticker on (a joining client sends them once it is in). */
-  setLook(id, name, color, st) {
+  /** A player picked a name and outfit colours (shirt; wear: [plaid stripe, pants]) in the lobby, or stuck a sticker on
+   *  (a joining client sends them once it is in). */
+  setLook(id, name, color, st, wear) {
     if (!this.list.has(id)) return;
-    this.sim.emit({ t: 'player', id, name: cleanName(name), color: cleanColor(color), st: cleanStickers(st) });
+    this.sim.emit({ t: 'player', id, name: cleanName(name), color: cleanColor(color), wear: cleanWear(wear), st: cleanStickers(st) });
   }
   name(id) { return playerName(this.sim.world, id); }
   remove(id) {

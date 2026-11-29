@@ -34,6 +34,8 @@ export function cleanName(n) {
 }
 /** A shirt colour as 0xRRGGBB, or -1 when it is not one. */
 export function cleanColor(c) { return Number.isInteger(c) && c >= 0 && c <= 0xffffff ? c : -1; }
+/** The rest of an outfit after the shirt: [plaid stripe, pants], each 0xRRGGBB or -1 (the default, avatar.js). */
+export function cleanWear(w) { return Array.isArray(w) ? [cleanColor(w[0]), cleanColor(w[1])] : [-1, -1]; }
 /** What toasts call a player: their name, or "Player 2" when they gave none. */
 export function playerName(world, id) { const p = world.players.get(id); return (p && p.name) || `Player ${id}`; }
 
@@ -300,8 +302,8 @@ export class World {
         if (this.paving) for (const [i, x, z, add] of ev.h) crackPaver(this.paving, i, x, z, add);
         break;
       case 'player':
-        // joining, or changing name / shirt colour (the same event again): name and color are already cleaned by the host
-        if (ev.leave) this.players.delete(ev.id); else this.players.set(ev.id, { id: ev.id, name: ev.name, color: ev.color, st: cleanStickers(ev.st), ...(ev.bot ? { bot: 1, owner: ev.owner || 0 } : {}) });   // bot: G.O.E. (sim/goe.js); owner: who took him off the truck
+        // joining, or changing name / outfit colours (the same event again): name and color are already cleaned by the host
+        if (ev.leave) this.players.delete(ev.id); else this.players.set(ev.id, { id: ev.id, name: ev.name, color: ev.color, wear: cleanWear(ev.wear), st: cleanStickers(ev.st), ...(ev.bot ? { bot: 1, owner: ev.owner || 0 } : {}) });   // bot: G.O.E. (sim/goe.js); owner: who took him off the truck
         break;
       case 'job': this.awards = { ...newAwards(), job: ev.id }; break;   // a new job: no stickers handed out yet
       case 'award': {                                                    // players ev.to got sticker k at this tier (main.js hands it out)

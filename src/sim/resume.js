@@ -73,7 +73,7 @@ export function resume(sim, st) {
   const pl = new Map(); if (aux) for (const a of aux.pl) pl.set(a.id, a);
   for (const m of w.players.values()) {
     if (m.bot && !sim.goe.restore(m)) continue;             // a G.O.E. off the truck (sim/goe.js); else a person
-    if (!m.bot) sim.players.add(m.id, m.name, m.color, m.st);
+    if (!m.bot) sim.players.add(m.id, m.name, m.color, m.st, false, null, 0, m.wear);
     const p = sim.players.list.get(m.id), a = pl.get(m.id), ps = st.poses.get(PLAYER_BODY_ID + m.id);
     if (ps) { p.body.setTranslation(ps.p, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
     if (a && a.m === MODE.CLIMB && Array.isArray(a.cl) && w.segs.has(a.cl[0])) {

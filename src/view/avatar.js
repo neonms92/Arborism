@@ -1,6 +1,6 @@
 // A player's body as drawn: in the game (view.js), on the start screen and in the sticker dialog (stage.js).
 // Drawn round the physics capsule (P_HALF + P_RADIUS = 0.88 m from its centre to each end): a short tube torso
-// in the shirt colour, a round head, the white helmet with its headlamp, and a face of two flat eyes. A name
+// in a lumberjack plaid shirt over work jeans (three palette colours: shirt, plaid stripe, pants), a round head, the white helmet with its headlamp, and a face of two flat eyes. A name
 // tag on the chest, the name again across the back of the helmet, and the player's stickers on the helmet.
 // The group's origin is the capsule's centre; the player faces -z.
 // G.O.E., the groundbot (sim/goe.js), is built of gray boxes instead, with a box head under the same hard hat
@@ -13,6 +13,12 @@ import { stickerTexture } from './stickers.js';
 export const HEAD_R = 0.19, HEAD_Y = 0.56;   // m: the head on the player capsule (centre above the body centre)
 export const HELMET_R = 0.205, HELMET_Y = HEAD_Y + 0.025, HELMET_PHI = 1.3;   // the helmet: a cap of a sphere, HELMET_PHI rad down from the top
 export const PLAYER_COLORS = [0xe8a23a, 0x3a9be8, 0xd94f6a, 0x62c462, 0xb07be0, 0xe0d24a];   // shirts for players who picked none
+export const PLAID_COLORS = [0x1d1d22, 0x1d1d22, 0x22382a, 0x23273d];   // plaid stripes: mostly black (buffalo check)
+export const PANTS_COLORS = [0x3b5a86, 0x2c3a55, 0x8a6d45, 0x4b5038];   // denim, dark denim, tan duck, olive work pants
+export const PLAID_DEFAULT = PLAID_COLORS[0], PANTS_DEFAULT = PANTS_COLORS[0];
+// the body's tube (radius BODY_R) round the capsule, split at the waist: shirt above, pants below
+const BODY_R = 0.26, BODY_TOP = 0.36, BODY_FEET = -0.86, WAIST = -0.33, PLAID_TILE = 0.2;   // m
+let shirtGeo = null, pantsGeo = null;
 const _v = new THREE.Vector3();
 
 let helmetGeo = null, probe = null;
@@ -46,8 +52,20 @@ export class Avatar {
       head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), new THREE.MeshLambertMaterial({ color: 0xa4a7aa, flatShading: true }));
       head.position.y = HEAD_Y - 0.03;
     } else {
-      body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.7, 2, 9), shirt);
-      body.position.y = -0.25;                        // feet at -0.86, shoulders at 0.36
+      // a lathed tube in two parts (feet at -0.86, shoulders at 0.36): the shirt hangs a hair over the jeans' waist
+      if (!shirtGeo) { shirtGeo = bodyPart(WAIST - 0.02, true, BODY_R + 0.003, 8, PLAID_TILE); pantsGeo = bodyPart(WAIST, false, BODY_R, 1, 0); }
+      const shirtCv = this.shirtCv = document.createElement('canvas'); shirtCv.width = shirtCv.height = 128;
+      const shirtTex = this.shirtTex = new THREE.CanvasTexture(shirtCv);
+      shirtTex.colorSpace = THREE.SRGBColorSpace; shirtTex.wrapS = shirtTex.wrapT = THREE.RepeatWrapping; shirtTex.anisotropy = 4;
+      const pantsCv = this.pantsCv = document.createElement('canvas'); pantsCv.width = 512; pantsCv.height = 128;
+      const pantsTex = this.pantsTex = new THREE.CanvasTexture(pantsCv); pantsTex.colorSpace = THREE.SRGBColorSpace; pantsTex.anisotropy = 4;
+      body = new THREE.Group();
+      const top = new THREE.Mesh(shirtGeo, new THREE.MeshLambertMaterial({ map: shirtTex, flatShading: true }));
+      const legs = new THREE.Mesh(pantsGeo, new THREE.MeshLambertMaterial({ map: pantsTex, flatShading: true }));
+      top.castShadow = legs.castShadow = true;
+      body.add(top, legs);
+      const btnMat = new THREE.MeshLambertMaterial({ color: 0xece4d2 }), btnGeo = new THREE.SphereGeometry(0.011, 6, 4);
+      for (const y of [-0.24, -0.12, 0.0]) { const b = new THREE.Mesh(btnGeo, btnMat); b.position.set(0, y, -BODY_R + 0.004); body.add(b); }   // down the front
       head = new THREE.Mesh(new THREE.SphereGeometry(HEAD_R, 12, 9), new THREE.MeshLambertMaterial({ color: 0xe9c29a, flatShading: true }));
       head.position.y = HEAD_Y;
     }
@@ -102,12 +120,14 @@ export class Avatar {
     this.eyeState = ''; this.blinkT = 1 + Math.random() * CFG.BLINK_GAP; this.lookKey = ''; this.stKey = '';
   }
 
-  /** Shirt colour and name, redrawn only when they change. */
-  setLook(name, c) {
-    const key = name + '|' + c;
+  /** Outfit colours (shirt c; wear: [plaid stripe, pants], -1 for the default) and name, redrawn only when they change. */
+  setLook(name, c, wear) {
+    const stripe = wear && wear[0] >= 0 ? wear[0] : PLAID_DEFAULT, pants = wear && wear[1] >= 0 ? wear[1] : PANTS_DEFAULT;
+    const key = name + '|' + c + '|' + stripe + '|' + pants;
     if (key === this.lookKey) return false;
     this.lookKey = key;
     this.shirt.color.setHex(c);
+    if (this.shirtCv) { drawPlaid(this.shirtCv, c, stripe); this.shirtTex.needsUpdate = true; drawJeans(this.pantsCv, pants); this.pantsTex.needsUpdate = true; }
     const fit = (g, text, max, wMax) => { let f = max; do { g.font = `700 ${f}px system-ui, sans-serif`; f -= 2; } while (f > 10 && g.measureText(text).width > wMax); };
     let g = this.tagCv.getContext('2d');
     g.fillStyle = '#f7f7f2'; g.fillRect(0, 0, 256, 80);
@@ -162,6 +182,69 @@ export class Avatar {
     this.stickers.clear();
     (list || []).forEach((s, i) => this.stickers.add(stickerMesh(s[0], s[1], s[2], s[3], s[4], i)));
   }
+}
+
+/**
+ * Half the body tube, lathed round y (12 sides, flat shaded like the rest): the shirt from just below the waist
+ * up over the shoulders to the top, or the pants from the waist down round the feet. UVs: u once round (0.5 is
+ * the front, -z; 0.25 / 0.75 the sides), v along the profile by arc length, 0 at the bottom. repU / tile: the
+ * shirt's plaid repeats repU times round and every `tile` m up; the pants' texture is one wrap, v 0..1.
+ */
+function bodyPart(waist, isTop, r, repU, tile) {
+  const cap = isTop ? BODY_TOP - r : BODY_FEET + r, pts = [], CAP = 4;
+  if (isTop) { pts.push(new THREE.Vector2(r, waist)); for (let k = 0; k <= CAP; k++) { const a = k / CAP * Math.PI / 2; pts.push(new THREE.Vector2(r * Math.cos(a), cap + r * Math.sin(a))); } }
+  else { for (let k = CAP; k >= 0; k--) { const a = k / CAP * Math.PI / 2; pts.push(new THREE.Vector2(r * Math.cos(a), cap - r * Math.sin(a))); } pts.push(new THREE.Vector2(r, waist)); }
+  pts[isTop ? pts.length - 1 : 0].x = 1e-4;            // the pole
+  const SEG = 12, geo = new THREE.LatheGeometry(pts, SEG), uv = geo.attributes.uv;
+  const arc = [0]; for (let j = 1; j < pts.length; j++) arc.push(arc[j - 1] + pts[j].distanceTo(pts[j - 1]));
+  const L = arc[arc.length - 1];
+  for (let i = 0; i <= SEG; i++) for (let j = 0; j < pts.length; j++) uv.setXY(i * pts.length + j, i / SEG * repU, tile ? arc[j] / tile : arc[j] / L);
+  return geo;
+}
+const css = (c) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
+/** c mixed toward m by f (0..1), as 0xRRGGBB. */
+function mix(c, m, f) {
+  let o = 0;
+  for (const sh of [16, 8, 0]) o |= Math.round(((c >> sh) & 255) * (1 - f) + ((m >> sh) & 255) * f) << sh;
+  return o;
+}
+/** One repeat of lumberjack plaid: the shirt colour crossed by wide bands of the stripe colour (darkest where they
+ *  cross), thin light and dark lines through the squares, and a fine weave. */
+function drawPlaid(cv, base, stripe) {
+  const g = cv.getContext('2d'), S = cv.width, half = S / 2;
+  g.globalAlpha = 1; g.fillStyle = css(base); g.fillRect(0, 0, S, S);
+  g.fillStyle = css(stripe);
+  g.globalAlpha = 0.62; g.fillRect(0, 0, S, half); g.fillRect(0, 0, half, S);         // the bands, overlapping in one square
+  g.globalAlpha = 0.9; g.fillStyle = css(mix(base, 0xffffff, 0.45));                    // a light line through the plain square
+  g.fillRect(half + S / 4 - 2, 0, 4, S); g.fillRect(0, half + S / 4 - 2, S, 4);
+  g.globalAlpha = 0.55; g.fillStyle = css(mix(stripe, 0x000000, 0.4));                  // thin dark pairs inside the bands
+  for (const o of [S / 4 - 9, S / 4 + 7]) { g.fillRect(o, 0, 2, S); g.fillRect(0, o, S, 2); }
+  g.globalAlpha = 0.07; g.fillStyle = '#000';                                           // the weave: a fine twill
+  for (let k = -S; k < S; k += 4) { g.beginPath(); g.moveTo(k, S); g.lineTo(k + S, 0); g.lineTo(k + S + 1.5, 0); g.lineTo(k + 1.5, S); g.fill(); }
+  g.globalAlpha = 1;
+}
+/** Work jeans, one wrap round the legs (u 0.5 the front): twill, a darker seam between the legs, orange stitching
+ *  down the outside seams, back pockets, the fly, and a dark belt with a buckle at the waist (the top). */
+function drawJeans(cv, c) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, dark = css(mix(c, 0x000000, 0.45)), stitch = '#d99a3c';
+  g.globalAlpha = 1; g.fillStyle = css(c); g.fillRect(0, 0, W, H);
+  g.globalAlpha = 0.12; g.fillStyle = '#fff';                                         // denim twill
+  for (let k = -H; k < W; k += 5) { g.beginPath(); g.moveTo(k, H); g.lineTo(k + H, 0); g.lineTo(k + H + 1.5, 0); g.lineTo(k + 1.5, H); g.fill(); }
+  g.globalAlpha = 0.18; g.fillStyle = '#000';
+  for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
+  g.globalAlpha = 1;
+  const crotch = H * 0.42;                                                            // where the legs part, front and back
+  g.fillStyle = dark;
+  for (const u of [0, 0.5, 1]) g.fillRect(u * W - 3, crotch, 6, H - crotch);
+  g.strokeStyle = stitch; g.lineWidth = 1.5; g.setLineDash([4, 3]);
+  const vline = (x, y0, y1) => { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); };
+  for (const u of [0.25, 0.75]) { g.fillStyle = dark; g.fillRect(u * W - 1, 0, 2, H); vline(u * W - 4, 0, H); vline(u * W + 4, 0, H); }   // outside seams
+  for (const u of [0, 0.5, 1]) { vline(u * W - 6, crotch, H); vline(u * W + 6, crotch, H); }
+  for (const u of [0.07, 0.93]) g.strokeRect(u * W - 18, 22, 36, 34);                // back pockets
+  g.beginPath(); g.moveTo(W / 2 + 12, 16); g.lineTo(W / 2 + 12, crotch - 8); g.quadraticCurveTo(W / 2 + 12, crotch, W / 2, crotch); g.stroke();   // the fly
+  g.setLineDash([]);
+  g.fillStyle = '#3a2a1c'; g.fillRect(0, 0, W, 14);                                    // the belt
+  g.fillStyle = '#c9b27a'; g.fillRect(W / 2 - 11, 1, 22, 12); g.fillStyle = '#3a2a1c'; g.fillRect(W / 2 - 7, 4, 14, 6);
 }
 
 /** Unit direction from the helmet's centre for azimuth a, elevation e (helmet-local; a = 0 is the front, -z). */

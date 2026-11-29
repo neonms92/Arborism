@@ -14,6 +14,7 @@ import { NetStats, upCount, upLoss } from './net/stats.js';
 import { ClimbPredict } from './net/predict.js';
 import { randomSeed, seedNumbers } from './model/seed.js';
 import { cleanName, cleanColor, playerName } from './model/world.js';
+import { PLAYER_COLORS, PLAID_COLORS, PANTS_COLORS } from './view/avatar.js';
 import { LinePoses } from './model/lines.js';
 import { Stage } from './view/stage.js';
 import { StickerBook, StickerUI } from './stickerui.js';
@@ -72,29 +73,39 @@ world.on((ev, info) => {
 });
 
 // ---------- lobby ----------
-// name and shirt colour: chosen in the lobby, remembered in this browser, sent to the host (players.setLook)
-const PALETTE = [0xe8a23a, 0x3a9be8, 0xd94f6a, 0x62c462, 0xb07be0, 0xe0d24a];
+// name and outfit colours (shirt, plaid stripe, pants): chosen in the lobby, remembered in this browser, sent to the host (players.setLook)
+const PALETTE = PLAYER_COLORS;
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+const pick = (id) => cleanColor(parseInt(($(id).value || '').slice(1), 16));
+const WEAR = [['pcolor', 'arb-color', PALETTE], ['pplaid', 'arb-plaid', PLAID_COLORS], ['ppants', 'arb-pants', PANTS_COLORS]];
 function look() {
-  const c = cleanColor(parseInt(($('pcolor').value || '').slice(1), 16));
-  return { name: cleanName($('pname').value), color: c, st: book.wire() };
+  return { name: cleanName($('pname').value), color: pick('pcolor'), wear: [pick('pplaid'), pick('ppants')], st: book.wire() };
 }
-/** Name, shirt and stickers changed: show them on the start screen, and tell the host when in a game. */
+/** Name, outfit and stickers changed: show them on the start screen, and tell the host when in a game. */
 function sendLook() {
   const l = look();
-  stage.look(l.name || 'You', l.color); stage.stickers(l.st);
-  if (sim && me > 0) sim.players.setLook(me, l.name, l.color, l.st);
+  stage.look(l.name || 'You', l.color, l.wear); stage.stickers(l.st);
+  if (sim && me > 0) sim.players.setLook(me, l.name, l.color, l.st, l.wear);
   else if (role === 'client') net.sendRel(net, { t: 'me', ...l });
 }
 book.onChange = () => { sendLook(); stk.refresh(); };
 {
-  let n = '', c = -1;
-  try { n = localStorage.getItem('arb-name') || ''; c = cleanColor(parseInt(localStorage.getItem('arb-color'), 10)); } catch { /* storage blocked */ }
-  if (c < 0) c = PALETTE[Math.random() * PALETTE.length | 0];
+  let n = '';
+  try { n = localStorage.getItem('arb-name') || ''; } catch { /* storage blocked */ }
+  for (const [id, keyName, pal] of WEAR) {
+    let c = -1;
+    try { c = cleanColor(parseInt(localStorage.getItem(keyName), 10)); } catch { /* storage blocked */ }
+    if (c < 0) c = pal[Math.random() * pal.length | 0];
+    $(id).value = hex(c);
+  }
   $('pname').maxLength = CFG.PLAYER_NAME_MAX;
-  $('pname').value = n; $('pcolor').value = hex(c);
-  const save = () => { const l = look(); try { localStorage.setItem('arb-name', l.name); localStorage.setItem('arb-color', String(l.color)); } catch { /* storage blocked */ } };
-  $('pname').onchange = save; $('pcolor').oninput = () => { save(); sendLook(); }; save();
+  $('pname').value = n;
+  const save = () => {
+    const l = look();
+    try { localStorage.setItem('arb-name', l.name); for (const [id, keyName] of WEAR) localStorage.setItem(keyName, String(pick(id))); } catch { /* storage blocked */ }
+  };
+  $('pname').onchange = save; save();
+  for (const [id] of WEAR) $(id).oninput = () => { save(); sendLook(); };
   $('pname').oninput = () => sendLook();          // the start-screen you answers as you type
   $('pname').onfocus = () => stage.nameFocus(true); $('pname').onblur = () => stage.nameFocus(false);   // zoom in on the name tag
   sendLook();
@@ -110,7 +121,7 @@ async function startHost(online) {
   applySeed();
   sim = await Sim.create(world);
   me = nextPid++;
-  sim.players.add(me, look().name, look().color, look().st);
+  sim.players.add(me, look().name, look().color, look().st, false, null, 0, look().wear);
   role = 'solo';
   if (online) {
     room = (q.get('host') || randomRoom()).toUpperCase();
@@ -146,8 +157,8 @@ function wireHost() {
       c.st = { r: +m.r || 0, l: +m.l || 0, via: typeof m.via === 'string' ? m.via.slice(0, 12) : '' };
       return;
     }
-    if (m.t === 'me') {                                // the joiner's lobby name and shirt colour (cleaned in players.setLook)
-      sim.players.setLook(c.pid, m.name, m.color, m.st);
+    if (m.t === 'me') {                                // the joiner's lobby name and outfit colours (cleaned in players.setLook)
+      sim.players.setLook(c.pid, m.name, m.color, m.st, m.wear);
       if (!c.named) { c.named = true; hud.toast(`${playerName(world, c.pid)} joined`); }
       return;
     }
