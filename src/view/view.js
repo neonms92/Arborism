@@ -33,6 +33,7 @@ import { LinesView } from './lines.js';
 import { LampsView } from './lamps.js';
 import { WeedsView } from './weeds.js';
 import { Avatar, PLAYER_COLORS } from './avatar.js';
+import { DroneView } from './drone.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _c = new THREE.Color();
@@ -106,6 +107,10 @@ export class View {
     this.weedsView = new WeedsView(this.scene, world);       // long grass at the foot of fences, buildings and trunks
     this.linesView = new LinesView(this.scene, world, this);       // power lines, and the flash when one snaps
     this.lampsView = new LampsView(this.scene, world, this);       // streetlights, porch lights and windows at night
+    this.droneView = new DroneView(this.scene, this);              // camera drones in the air, and buildings faded out of a drone's preset view
+    // flying your drone (main.js sets these from src/drone.js): the camera's pose {p, yaw, pitch, fov} or null,
+    // the buildings to fade, and how far the view must reach (a preset view looks from far off)
+    this.droneCam = null; this.droneGhost = null; this.drawNeed = 0;
 
     this.barkMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, side: THREE.DoubleSide });
     this.leafMat = new THREE.MeshLambertMaterial({ color: 0x3f7d3a, flatShading: true, transparent: true });
@@ -457,7 +462,8 @@ export class View {
       else { pm.group.rotation.set(0, a.yaw, a.inj === INJ.DOWN ? Math.PI / 2 : 0); }
       pm.av.setPitch(a.of || a.inj === INJ.DOWN ? 0 : a.pt);   // the head nods with where they look
       pm.av.setPower(!a.of);
-      pm.group.visible = a.id !== me;                 // first person: you do not see your own body
+      pm.group.visible = a.id !== me || !!this.droneCam;   // first person: you do not see your own body (but you do from your drone)
+      pm.av.setRemote(!!a.dr);                        // flying a drone: the remote in both hands
       pm.salad.visible = !!a.hd;
       this.setLook(pm);
       if (pm.group.visible) this.poseFace(pm, a, dt);
@@ -469,7 +475,15 @@ export class View {
     for (const [id, pm] of [...this.players]) if (!seen.has(id)) { this.scene.remove(pm.group, pm.saw, pm.lanyard, pm.grab, pm.lamp, pm.lamp.target); pm.lamp.dispose(); this.players.delete(id); }
     this.updateRope(aux);
 
-    if (mePos) {                                      // first person
+    this.droneView.update(dt, aux, this.droneCam ? me : -1, (id) => this.shirtOf(id));
+    this.droneView.ghost(this.droneCam ? this.droneGhost : null);
+    const fov = this.droneCam ? this.droneCam.fov * 180 / Math.PI : 72;
+    if (Math.abs(this.camera.fov - fov) > 1e-3) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    if (this.droneCam) {                              // through the drone's camera
+      const d = this.droneCam;
+      this.camera.position.copy(d.p).y -= 0.05;
+      this.camera.quaternion.setFromEuler(new THREE.Euler(d.pitch, d.yaw, 0, 'YXZ'));
+    } else if (mePos) {                               // first person
       this.camera.position.copy(mePos).addScaledVector(Y, CFG.EYE);
       let pitch = inp.pitch, yaw = inp.yaw, roll = 0;
       if (meA && meA.inj === INJ.DOWN) {
@@ -487,7 +501,7 @@ export class View {
     }
     // your own tube salad, low in the bottom right of the view
     const fp = this.fpSalad || (this.fpSalad = this.handSalad());
-    fp.visible = !!(mePos && meA && meA.hd && meA.inj !== INJ.DOWN);
+    fp.visible = !!(mePos && meA && meA.hd && meA.inj !== INJ.DOWN && !this.droneCam);
     if (fp.visible) {
       fp.position.set(0.26, -0.27, -0.62).applyQuaternion(this.camera.quaternion).add(this.camera.position);
       fp.quaternion.copy(this.camera.quaternion).multiply(_fpTilt);
@@ -496,7 +510,7 @@ export class View {
     this.sky.update(dt, aux, this.camera);
     this.scene.background.copy(this.sky.color); this.fog.color.copy(this.sky.color);
     this.lampsView.update(dt, this.camera);
-    if (aux) for (const a of aux.pl) this.poseLamp(this.players.get(a.id), a, a.id === me ? inp : null);
+    if (aux) for (const a of aux.pl) this.poseLamp(this.players.get(a.id), a, a.id === me && !this.droneCam ? inp : null);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -533,14 +547,14 @@ export class View {
    */
   adaptDraw() {
     const now = performance.now(), ft = now - this.lastFrame; this.lastFrame = now;
-    const max = CFG.DRAW_DIST, min = Math.min(CFG.DRAW_DIST_MIN, max);
+    const max = Math.max(CFG.DRAW_DIST, this.drawNeed || 0), min = Math.min(CFG.DRAW_DIST_MIN, max);
     if (ft > 0 && ft < 250) {                     // not the first frame, nor the return to a hidden tab
       this.frameMs = this.frameMs ? this.frameMs + (ft - this.frameMs) * 0.05 : ft;   // about the last 20 frames
       const fps = 1000 / this.frameMs, s = ft / 1000;
       if (fps < CFG.DRAW_FPS) this.drawDist *= Math.exp(-CFG.DRAW_ADAPT * s);
       else if (fps > CFG.DRAW_FPS * 1.1) this.drawDist *= Math.exp(CFG.DRAW_ADAPT * 0.2 * s);
     }
-    this.drawDist = Math.min(max, Math.max(min, this.drawDist));
+    this.drawDist = Math.min(max, Math.max(min, this.drawDist, this.drawNeed || 0));   // a drone's preset view always reaches its subject
     const d = this.drawDist, cam = this.camera;
     if (Math.abs(cam.far - d) > 0.01) { cam.far = d; cam.updateProjectionMatrix(); }
     this.scene.fog = CFG.AUTO_FOG ? this.fog : null;

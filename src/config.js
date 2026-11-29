@@ -377,6 +377,21 @@ export const CFG = {
   SHOCK_LIFT: 2.5,         // m/s up as well
   LINE_DEAD_T: 30,         // s after a line first comes down until it stops sparking (it still shocks)
   SHOCK_AGAIN: 1.5,        // s after a shock before the same player can be shocked again
+  // the camera drone (src/drone.js, D145): a spectator / scouting camera flown from a remote; the pilot's body stays put
+  DRONE_SPEED: 8,          // m/s flat out across
+  DRONE_FAST: 3,           // times DRONE_SPEED (and DRONE_CLIMB) while {throttle} is held
+  DRONE_CLIMB: 4,          // m/s up or down
+  DRONE_ACCEL: 4,          // 1/s: how fast it takes up the speed asked of it (higher = snappier)
+  DRONE_LAUNCH: 2.5,       // m over the pilot's head it rises to on launch
+  DRONE_CEIL: 120,         // m over the job tree's foot it may climb to
+  DRONE_RETURN: 12,        // m/s it flies home at when landed, and to a top or isometric view
+  DRONE_HOLD_PITCH: -0.6,  // rad: where the pilot looks while flying (down at the remote's screen)
+  DRONE_FOV: 1.26,         // rad: the drone camera's vertical field of view in free flight (72°, like the eyes)
+  DRONE_FOV_TOP: 0.7,      // rad: vertical field of view of the top-down view
+  DRONE_FOV_ISO: 0.5,      // rad: vertical field of view of the isometric view (narrow: far off, so it looks flat)
+  DRONE_ISO_ELEV: 0.6155,  // rad: how far the isometric view looks down (35.26°, true isometric)
+  DRONE_MARGIN: 1.12,      // the top and isometric views frame the tree and its street this much wider
+  DRONE_GHOST: 0.15,       // opacity of a building that stands between a top or isometric view and the tree
 };
 
 // The values above as shipped, before the Tab menu loads saved settings over them (the test runner starts from these).
