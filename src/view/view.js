@@ -32,7 +32,7 @@ import { StandsView } from './stands.js';
 import { LinesView } from './lines.js';
 import { LampsView } from './lamps.js';
 import { WeedsView } from './weeds.js';
-import { Avatar, PLAYER_COLORS, HEAD_Y } from './avatar.js';
+import { Avatar, PLAYER_COLORS } from './avatar.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _c = new THREE.Color();
@@ -455,6 +455,7 @@ export class View {
       if (pose) pm.group.position.set(pose.p.x, pose.p.y, pose.p.z);
       if (a.of && pose) pm.group.quaternion.set(pose.q.x, pose.q.y, pose.q.z, pose.q.w);   // G.O.E. switched off: a box that tips (D118)
       else { pm.group.rotation.set(0, a.yaw, a.inj === INJ.DOWN ? Math.PI / 2 : 0); }
+      pm.av.setPitch(a.of || a.inj === INJ.DOWN ? 0 : a.pt);   // the head nods with where they look
       pm.av.setPower(!a.of);
       pm.group.visible = a.id !== me;                 // first person: you do not see your own body
       pm.salad.visible = !!a.hd;
@@ -515,9 +516,9 @@ export class View {
       this.camera.getWorldDirection(_v);
     } else {
       const yaw = a.yaw, p = a.pt || 0;
-      L.position.copy(pm.group.position).addScaledVector(Y, HEAD_Y + 0.13);
+      pm.av.lampBox.getWorldPosition(L.position);     // from the lamp on the helmet, which nods with the head
       _v.set(-Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p));
-      L.position.addScaledVector(_v, 0.2);
+      L.position.addScaledVector(_v, 0.03);
     }
     L.target.position.copy(L.position).add(_v);
     L.target.updateMatrixWorld();

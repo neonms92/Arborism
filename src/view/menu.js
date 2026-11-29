@@ -61,6 +61,7 @@ export const ROWS = [
   ['WEEDS_DENSITY', 'Weeds: tufts per metre of edge', 0.5, 20, 0.5, 1],
   ['WEEDS_HEIGHT', 'Weeds: height of an average tuft (cm)', 5, 120, 1, 0.01],
   ['WEEDS_DIST', 'Weeds: drawn out to this distance (m)', 5, 300, 5, 1],
+  ['HEAD_PITCH', 'Head nod: how far heads tilt up/down with where players look (degrees)', 0, 85, 1, Math.PI / 180],
   ['Day, night and moon'],
   ['DAY_LENGTH', 'Length of a whole day and night (minutes; 0 = time stands still)', 0, 120, 0.5, 60, true],
   ['MOON_DAYS', 'Days from one full moon to the next', 1, 30, 1, 1, true],

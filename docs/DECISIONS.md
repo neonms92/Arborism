@@ -2419,3 +2419,16 @@ and G.O.E.'s band) and adds `wear: [stripe, pants]`, each -1 for the default
 (black stripe, denim). New players get a random stripe (mostly black, else
 dark green or navy) and random pants (denim, dark denim, tan duck, olive).
 Unreviewed: stitching colour, belt, plaid scale, no arms or sleeves.
+
+D144 (2026-11-29): other players' heads nod with where they look. Before,
+the whole avatar only turned with yaw: the network already sent each
+player's look pitch (`pt` in aux) but the view used it only to aim the
+headlamp's beam, so a player looking straight up or down showed a level
+head. Now the head, helmet, brim, lamp, eyes, stickers and the name on the
+back of the helmet hang in one group that tilts about the top of the neck
+(`NECK_Y`, 15 cm under the head's centre) by the look pitch, kept within
+`HEAD_PITCH` (0.8 rad, about 45°) so the helmet does not sink into the
+chest when someone looks at their feet; the view itself still goes to
+1.5 rad. The headlamp beam starts at the lamp on the helmet, so it moves
+with the nod. A DOWN player and a switched-off G.O.E. keep a straight
+neck. Unreviewed: the 45° limit and the neck point; the torso does not lean.
