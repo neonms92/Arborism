@@ -54,6 +54,7 @@ export const CFG = {
   MOON_AMBIENT: 0.22,      // extra sky glow under a full moon, scaled the same way as MOON_LIGHT
   STARS: 1,                // how bright the stars are on a dark night (0 = none)
   HEADLAMPS: true,         // players switch headlamps on when the sun goes down
+  HEAD_PITCH: 0.8,        // rad: how far other players' heads nod up or down with where they look (the view itself goes to 1.5)
   HEADLAMP: 14,            // candela: brightness of a headlamp (lights a surface 1 m away with this, 3 m away with a ninth)
   HEADLAMP_ANGLE: 0.45,    // rad, half-width of a headlamp's beam
   FLOOD: 45,               // candela: each of the chipper's two floodlights (on at night, D120)

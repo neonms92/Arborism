@@ -2,7 +2,8 @@
 // Drawn round the physics capsule (P_HALF + P_RADIUS = 0.88 m from its centre to each end): a short tube torso
 // in a lumberjack plaid shirt over work jeans (three palette colours: shirt, plaid stripe, pants), a round head, the white helmet with its headlamp, and a face of two flat eyes. A name
 // tag on the chest, the name again across the back of the helmet, and the player's stickers on the helmet.
-// The group's origin is the capsule's centre; the player faces -z.
+// The group's origin is the capsule's centre; the player faces -z. The head and all on it (helmet, lamp, eyes,
+// stickers, the name on the back) hang in this.head, which nods with where the player looks (setPitch).
 // G.O.E., the groundbot (sim/goe.js), is built of gray boxes instead, with a box head under the same hard hat
 // and two square yellow eyes that never blink.
 
@@ -11,6 +12,7 @@ import { CFG } from '../config.js';
 import { stickerTexture } from './stickers.js';
 
 export const HEAD_R = 0.19, HEAD_Y = 0.56;   // m: the head on the player capsule (centre above the body centre)
+export const NECK_Y = HEAD_Y - 0.15;   // m: the head nods about this point (the top of the neck) to look up and down (setPitch)
 export const HELMET_R = 0.205, HELMET_Y = HEAD_Y + 0.025, HELMET_PHI = 1.3;   // the helmet: a cap of a sphere, HELMET_PHI rad down from the top
 export const PLAYER_COLORS = [0xe8a23a, 0x3a9be8, 0xd94f6a, 0x62c462, 0xb07be0, 0xe0d24a];   // shirts for players who picked none
 export const PLAID_COLORS = [0x1d1d22, 0x1d1d22, 0x22382a, 0x23273d];   // plaid stripes: mostly black (buffalo check)
@@ -77,8 +79,11 @@ export class Avatar {
     body.castShadow = head.castShadow = helmet.castShadow = true;
     this.lampMat = new THREE.MeshBasicMaterial({ color: 0x555555 });
     const lampBox = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.05), this.lampMat);
-    lampBox.position.set(0, HEAD_Y + 0.13, -0.175);
-    group.add(body, head, helmet, brim, lampBox);
+    lampBox.position.set(0, HEAD_Y + 0.13, -0.175); this.lampBox = lampBox;
+    // the head's parts keep their coordinates in the body's frame: headG sits at the origin when the neck is straight
+    const neck = this.neck = new THREE.Group(), headG = this.head = new THREE.Group();
+    neck.position.y = NECK_Y; headG.position.y = -NECK_Y; neck.add(headG);
+    group.add(body, neck); headG.add(head, helmet, brim, lampBox);
     // eyes: one drawing of the viewer's-left eye; the other eye shows it mirrored (its UVs flipped)
     const eyeCv = this.eyeCv = document.createElement('canvas'); eyeCv.width = eyeCv.height = 64;
     const eyeTex = this.eyeTex = new THREE.CanvasTexture(eyeCv); eyeTex.colorSpace = THREE.SRGBColorSpace;
@@ -90,7 +95,7 @@ export class Avatar {
       for (const x of [0.06, -0.06]) {
         const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.06), m);
         eye.position.set(x, HEAD_Y - 0.01, -0.133); eye.rotation.y = Math.PI;
-        group.add(eye);
+        headG.add(eye);
       }
     }
     for (const side of bot ? [] : [1, -1]) {                   // +x is the viewer's left when the player faces you (-z is their front)
@@ -98,7 +103,7 @@ export class Avatar {
       const eye = new THREE.Mesh(side > 0 ? eyeGeo : eyeGeoM, eyeMat);
       eye.position.set(0, HEAD_Y, 0).addScaledVector(d, HEAD_R + 0.004);
       eye.lookAt(_v.set(0, HEAD_Y, 0).addScaledVector(d, 2));   // the group is still at the origin here
-      group.add(eye);
+      headG.add(eye);
     }
     // name tag on the chest (a strip of the torso's own tube) and the name across the back of the helmet
     const tagCv = this.tagCv = document.createElement('canvas'); tagCv.width = 256; tagCv.height = 80;
@@ -114,10 +119,16 @@ export class Avatar {
     const back = new THREE.Mesh(new THREE.SphereGeometry(0.207, 10, 3, Math.PI / 2 - 0.75, 1.5, 0.72, 0.5),
       new THREE.MeshLambertMaterial({ map: backTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     back.position.y = HELMET_Y;
-    group.add(tag, back);
+    group.add(tag); headG.add(back);
     this.tag = tag; this.tagAt = bot ? Math.PI : tagAt;   // the stage (stage.js) zooms in on it
-    this.stickers = new THREE.Group(); group.add(this.stickers);
+    this.stickers = new THREE.Group(); headG.add(this.stickers);
     this.eyeState = ''; this.blinkT = 1 + Math.random() * CFG.BLINK_GAP; this.lookKey = ''; this.stKey = '';
+  }
+
+  /** Nod the head to look up (+) or down (-) by pitch rad, kept within CFG.HEAD_PITCH so it stays on the shoulders. */
+  setPitch(pitch) {
+    const m = CFG.HEAD_PITCH;
+    this.neck.rotation.x = Math.max(-m, Math.min(m, pitch || 0));
   }
 
   /** Outfit colours (shirt c; wear: [plaid stripe, pants], -1 for the default) and name, redrawn only when they change. */
