@@ -122,8 +122,12 @@ export class Avatar {
     group.add(tag); headG.add(back);
     this.tag = tag; this.tagAt = bot ? Math.PI : tagAt;   // the stage (stage.js) zooms in on it
     this.stickers = new THREE.Group(); headG.add(this.stickers);
+    if (!bot) { this.remote = remoteMesh(this.shirtTex); group.add(this.remote); }   // the camera drone's remote (setRemote)
     this.eyeState = ''; this.blinkT = 1 + Math.random() * CFG.BLINK_GAP; this.lookKey = ''; this.stKey = '';
   }
+
+  /** Flying the camera drone: arms out, the remote in both hands in front of the chest, its screen lit. */
+  setRemote(on) { if (this.remote) this.remote.visible = !!on; }
 
   /** Nod the head to look up (+) or down (-) by pitch rad, kept within CFG.HEAD_PITCH so it stays on the shoulders. */
   setPitch(pitch) {
@@ -193,6 +197,46 @@ export class Avatar {
     this.stickers.clear();
     (list || []).forEach((s, i) => this.stickers.add(stickerMesh(s[0], s[1], s[2], s[3], s[4], i)));
   }
+}
+
+/**
+ * The drone's remote held in both hands at the chest (body frame: the player faces -z), screen tipped up toward
+ * the eyes, with two sleeved forearms reaching it from the sides of the torso. Hidden until setRemote.
+ */
+function remoteMesh(shirtTex) {
+  const g = new THREE.Group(); g.visible = false;
+  const dark = new THREE.MeshLambertMaterial({ color: 0x26282c, flatShading: true }), skin = new THREE.MeshLambertMaterial({ color: 0xe9c29a, flatShading: true });
+  const r = new THREE.Group(); r.position.set(0, 0.02, -0.42); r.rotation.x = 0.66; g.add(r);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.1), dark); r.add(body);
+  for (const x of [-0.085, 0.085]) {                                   // the grips, and a stick on top of each
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.12), dark); grip.position.set(x, -0.005, 0.01); r.add(grip);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.025, 5), dark); stick.position.set(x, 0.03, 0.02); r.add(stick);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), skin); hand.scale.set(1, 0.8, 1.2); hand.position.set(x * 1.12, -0.01, 0.03); r.add(hand);
+  }
+  // the screen on a hinge along the back edge, tipped up a little more toward the face; lit blue-white
+  const scr = new THREE.Group(); scr.position.set(0, 0.015, -0.05); scr.rotation.x = 0.45; r.add(scr);
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.01, 0.1), dark); bezel.position.z = 0.05; scr.add(bezel);
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 40;
+  const c = cv.getContext('2d'), gr = c.createLinearGradient(0, 0, 0, 40);
+  gr.addColorStop(0, '#9fd0ff'); gr.addColorStop(0.55, '#cfe8ff'); gr.addColorStop(0.56, '#5f9a4c'); gr.addColorStop(1, '#3f6e34');   // sky over grass: a picture from the drone
+  c.fillStyle = gr; c.fillRect(0, 0, 64, 40);
+  c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1; c.strokeRect(27, 15, 10, 10);              // its framing marks
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.082), new THREE.MeshBasicMaterial({ map: tex }));
+  glass.rotation.x = -Math.PI / 2; glass.position.set(0, 0.0055, 0.05); scr.add(glass);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.09, 4), dark); ant.position.set(0.09, 0.05, -0.04); ant.rotation.x = -0.5; r.add(ant);
+  // the forearms: from the sides of the torso to the grips, in the shirt
+  r.updateMatrix();
+  const sleeve = new THREE.MeshLambertMaterial({ map: shirtTex, flatShading: true });
+  for (const sx of [-1, 1]) {
+    const a = new THREE.Vector3(sx * 0.24, 0.12, -0.12), b = new THREE.Vector3(sx * 0.095, -0.01, 0.03).applyMatrix4(r.matrix);
+    const L = a.distanceTo(b), arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, L, 8), sleeve);
+    arm.position.copy(a).add(b).multiplyScalar(0.5);
+    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    arm.castShadow = true; g.add(arm);
+  }
+  g.traverse((o) => { if (o.isMesh && o !== glass) o.castShadow = true; });
+  return g;
 }
 
 /**

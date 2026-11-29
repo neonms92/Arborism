@@ -230,6 +230,21 @@ export const ROWS = [
   ['SHOCK_KNOCK', 'Shock: thrown back at (m/s)', 0, 20, 0.5, 1, true],
   ['@grow', 'Grow tree', 'Clear all wood and grow a new tree'],
   ['@respawn', 'Respawn player', 'Put yourself back where you started, unhurt'],
+  ['@drone', 'Launch drone', 'Fly a camera drone from a remote: spectate, scout trees, or jump to a top-down or isometric view of the tree and the street'],
+  ['Camera drone'],
+  ['DRONE_SPEED', 'Drone: speed across (m/s)', 1, 40, 0.5, 1],
+  ['DRONE_FAST', 'Drone: times faster while left mouse / RT / Fast is held', 1, 8, 0.25, 1],
+  ['DRONE_CLIMB', 'Drone: climb and descent speed (m/s)', 0.5, 20, 0.5, 1],
+  ['DRONE_ACCEL', 'Drone: responsiveness (per second)', 0.5, 20, 0.5, 1],
+  ['DRONE_LAUNCH', 'Drone: height over your head it rises to on launch (m)', 0.5, 10, 0.25, 1],
+  ['DRONE_CEIL', 'Drone: highest it flies over the job tree\'s foot (m)', 10, 300, 5, 1],
+  ['DRONE_RETURN', 'Drone: speed flying home or to a preset view (m/s)', 2, 60, 1, 1],
+  ['DRONE_FOV', 'Drone: field of view in free flight (degrees)', 30, 110, 1, Math.PI / 180],
+  ['DRONE_FOV_TOP', 'Drone: field of view of the top-down view (degrees)', 10, 90, 1, Math.PI / 180],
+  ['DRONE_FOV_ISO', 'Drone: field of view of the isometric view (degrees; narrower looks flatter)', 5, 70, 1, Math.PI / 180],
+  ['DRONE_ISO_ELEV', 'Drone: how far the isometric view looks down (degrees)', 15, 80, 0.5, Math.PI / 180],
+  ['DRONE_MARGIN', 'Drone: room round the tree and street in the preset views (times)', 1, 2, 0.02, 1],
+  ['DRONE_GHOST', 'Drone: opacity of buildings in the way of a preset view', 0, 1, 0.05, 1],
   ['Chainsaw'],
   ['CUT_RATE', 'Cutting rate (cm2 of wood per second)', 10, 1000, 10, 1e-4, true],
   ['BAR_LEN', 'Shortest chainsaw bar (cm)', 20, 150, 5, 0.01, true],
@@ -310,13 +325,15 @@ export class Menu {
         el.appendChild(d); sec = { d, title: r[0], rows: [] }; sections.push(sec); continue;
       }
       const into = sec ? sec.d : el;
-      if (r[0] === '@grow' || r[0] === '@chipper' || r[0] === '@respawn' || r[0] === '@bin') {   // actions: kept out of the sections, at the top
+      if (r[0] === '@grow' || r[0] === '@chipper' || r[0] === '@respawn' || r[0] === '@bin' || r[0] === '@drone') {   // actions: kept out of the sections, at the top
         const b = document.createElement('button'); b.textContent = r[1]; b.title = r[2] || ''; b.className = 'go';
+        if (r[0] === '@drone') this.droneBtn = b;      // reads Land drone while one is up (toggle)
         b.onclick = () => {
           this.toggle(false);
           if (r[0] === '@grow') this.onGrow();
           else if (r[0] === '@chipper') this.onChipper && this.onChipper();
           else if (r[0] === '@bin') this.onBin && this.onBin();
+          else if (r[0] === '@drone') this.onDrone && this.onDrone();
           else this.onRespawn && this.onRespawn();
         };
         top.appendChild(b); continue;
@@ -405,5 +422,6 @@ export class Menu {
     this.open = on;
     this.el.style.display = on ? 'block' : 'none';
     if (on) { document.exitPointerLock?.(); this.showSeed(); }
+    if (on && this.droneBtn) this.droneBtn.textContent = this.flying && this.flying() ? 'Land drone' : 'Launch drone';
   }
 }

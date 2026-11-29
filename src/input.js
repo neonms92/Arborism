@@ -16,7 +16,8 @@ const dz = (v) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEA
 const PAD = { 0: 'jump', 1: 'drop', 2: 'interact', 3: 'rig', 5: 'punch', 12: 'wrapUp', 13: 'wrapDn' };
 const KEYS = { Space: 'jump', KeyC: 'drop', KeyR: 'interact', KeyW: 'rig', KeyG: 'punch', ArrowUp: 'wrapUp', ArrowDown: 'wrapDn' };
 // held buttons for actions that take time (hold to channel, let go to cancel): state field -> [key, pad button]
-const HOLD = { hi: ['KeyR', 2], hd: ['KeyC', 1] };
+// hu: {jump} held (the camera drone climbs on it, src/drone.js)
+const HOLD = { hi: ['KeyR', 2], hd: ['KeyC', 1], hu: ['Space', 0] };
 
 export class Input {
   constructor(canvas) {
@@ -66,7 +67,7 @@ export class Input {
       const t = this.touch.take();
       mx += t.mx; my += t.my; tdx = t.dx; tdy = t.dy;
       rt = Math.max(rt, t.rt); lt = Math.max(lt, t.lt);
-      if (t.hi) s.hi = 1; if (t.hd) s.hd = 1;
+      if (t.hi) s.hi = 1; if (t.hd) s.hd = 1; if (t.hu) s.hu = 1;
     }
 
     const pads = [...(navigator.getGamepads?.() || [])].filter((p) => p && p.connected);

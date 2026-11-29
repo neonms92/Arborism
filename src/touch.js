@@ -46,7 +46,7 @@ body.touchui #net { text-align: left; font-size: 11px; white-space: pre-wrap; }
 // layout: [side ('l' | 'r'), x from that side, bottom, size] in CSS px, before safe-area insets.
 const BUTTONS = [
   ['act', '', 'interact', 'hi', ['r', 20, 22, 108]],
-  ['jump', 'Jump', 'jump', null, ['r', 140, 18, 64]],
+  ['jump', 'Jump', 'jump', 'hu', ['r', 140, 18, 64]],
   ['punch', 'Punch', 'punch', null, ['r', 146, 92, 64]],
   ['rig', 'Rig', 'rig', null, ['r', 108, 160, 84]],
   ['letgo', '⏳ Let go', 'drop', 'hd', ['r', 28, 150, 72]],
@@ -191,7 +191,7 @@ export class Touch {
 
   /** This frame's touch input, merged into the InputState by Input.poll. Look travel is consumed. */
   take() {
-    const t = { mx: this.mx, my: this.my, dx: this.dx, dy: this.dy, lt: 0, rt: 0, hi: !!this.held.hi, hd: !!this.held.hd };
+    const t = { mx: this.mx, my: this.my, dx: this.dx, dy: this.dy, lt: 0, rt: 0, hi: !!this.held.hi, hd: !!this.held.hd, hu: !!this.held.hu };
     this.dx = this.dy = 0;
     if (this.ropeMode) { t.lt = Math.max(0, this.rope); t.rt = Math.max(0, -this.rope); }
     else { t.lt = this.saw ? 1 : 0; t.rt = this.cutting || this.eating || performance.now() < (this.eatUntil || 0) ? 1 : 0; }
@@ -207,6 +207,7 @@ export class Touch {
     this.root.style.display = vis ? 'block' : 'none';
     document.body.classList.toggle('touchui', vis);
     if (!vis) { if (this.fingers.size || this.mx || this.my) this.releaseAll(); return; }
+    if (this.drone) { this.droneButtons(); return; }
     const pr = (a && a.pr) || '', has = (tok) => pr.includes('{' + tok + '}');
     const tail = !!(a && a.m === MODE.ROPE), rope = tail, sawOut = !!(a && a.saw);
     this.ropeMode = rope;
@@ -236,6 +237,26 @@ export class Touch {
     if (!rope && b.cut.style.display === 'none') this.cutting = false;
   }
 }
+
+/** Flying the camera drone (main sets this.drone; src/drone.js): Up and Down are held, Fast is held,
+ *  Top view and Iso view jump to the presets, the big button lands it. The stick flies, dragging turns. */
+Touch.prototype.droneButtons = function () {
+  const b = this.b, view = this.drone;
+  this.ropeMode = false; this.saw = false; this.eating = false;
+  this.slider.style.display = 'none';
+  for (const k of ['saw', 'eat', 'wup', 'wdn']) show1(b[k], false);
+  for (const k of ['act', 'jump', 'letgo', 'rig', 'punch', 'cut']) { show1(b[k], true); b[k].classList.remove('dim'); }
+  b.act.textContent = 'Land'; b.jump.textContent = 'Up'; b.letgo.textContent = 'Down'; b.cut.textContent = 'Fast';
+  b.rig.textContent = 'Top view'; b.punch.textContent = 'Iso view';
+  b.rig.classList.toggle('on', view === 'top'); b.punch.classList.toggle('on', view === 'iso');
+};
+const LABELS = { jump: 'Jump', letgo: '⏳ Let go', cut: 'Cut', punch: 'Punch' };
+/** Back from the drone: the buttons' own captions again. */
+Touch.prototype.undrone = function () {
+  for (const k in LABELS) this.b[k].textContent = LABELS[k];
+  this.b.rig.classList.remove('on'); this.b.punch.classList.remove('on');
+  this.cutting = false;
+};
 
 /**
  * The words after {token} (default interact) in a host prompt: what that button will do. Only a caption

@@ -4,7 +4,8 @@
 import { CFG, MODE } from './config.js';
 import { World } from './model/world.js';
 import { View } from './view/view.js';
-import { Hud, describe } from './view/hud.js';
+import { Hud, describe, qty } from './view/hud.js';
+import { groundY } from './model/terrain.js';
 import { Menu } from './view/menu.js';
 import { Input } from './input.js';
 import { LeaveGuard } from './leave.js';
@@ -18,6 +19,7 @@ import { PLAYER_COLORS, PLAID_COLORS, PANTS_COLORS } from './view/avatar.js';
 import { LinePoses } from './model/lines.js';
 import { Stage } from './view/stage.js';
 import { StickerBook, StickerUI } from './stickerui.js';
+import { DronePilot, blockers, inTheWay } from './drone.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -43,6 +45,11 @@ menu.onSkip = () => { if (sim) sim.skipTime(); else hud.toast('Only the host can
 menu.onChipper = () => { input.state.c.buyChip++; };
 menu.onRespawn = () => { input.state.c.respawn++; };
 menu.onBin = () => { input.state.c.buyBin = (input.state.c.buyBin || 0) + 1; };   // the host buys it: joined players can too
+// the camera drone (src/drone.js, D145): flown here, its pose sent with the input; the menu button launches or lands it
+const pilot = new DronePilot(world);
+let droneAsk = false;
+menu.onDrone = () => { if (pilot.on) pilot.land(); else droneAsk = true; };
+menu.flying = () => pilot.on;
 view = new View($('game'), world);
 const hud = new Hud(world);
 hud.view = view;                                 // the HUD shows the draw distance when the frame rate has cut it
@@ -337,6 +344,42 @@ const TOUCH_HELP = '{move} move / climb   {look} look   the big button does what
   'on the rope tail: the slider hauls (up) and eases (down), {wraps}   {menu} settings (Respawn player is in there)';
 let helpDevice = '', driveYaw = null;
 
+/** Launch, fly and land the drone this frame; returns the input to send (the body's, still, with the drone's pose). */
+function flyDrone(dt, inp, mine) {
+  const pm = view.players.get(me), head = pm ? pm.group.position.clone().setY(pm.group.position.y + 0.8) : null;
+  if (droneAsk) {
+    droneAsk = false;
+    if (head && mine) { pilot.launch(inp, head); hud.toast('Drone up. ' + describe('{interact} lands it, {rig} top view, {punch} isometric view', input.device)); }
+    else hud.toast('No drone to launch yet');
+  }
+  if (pilot.on && head) {
+    const was = pilot.view, landed = pilot.update(dt, inp, head, view.camera.aspect);
+    if (landed) input.touch.undrone();
+    if (pilot.view !== was && (pilot.view === 'top' || pilot.view === 'iso')) { droneGhostT = 0; }
+  }
+  input.touch.drone = pilot.on ? pilot.view : null;
+  if (pilot.on) {
+    view.droneCam = { p: pilot.p, yaw: pilot.yaw, pitch: pilot.pitch, fov: pilot.fov };
+    const T = pilot.target;
+    // the buildings in the way of a preset view, looked for again now and then (one may have been smashed)
+    if (T && (droneGhostT -= dt) <= 0) { droneGhostT = 0.5; T.ids = ghostIds(T); }
+    view.droneGhost = T ? T.ids : null;
+    view.drawNeed = T ? Math.min(600, T.p.distanceTo(T.samples[0]) * 1.25 / Math.max(0.05, CFG.FOG_START) * (CFG.AUTO_FOG ? 1 : 0.4)) : 0;
+  } else { view.droneCam = null; view.droneGhost = null; view.drawNeed = 0; }
+  return pilot.outgoing(inp);
+}
+let droneGhostT = 0;
+function ghostIds(T) {
+  const out = [];
+  for (const i of inTheWay(T.p, T.samples, T.list = blockers(world))) if (T.list[i][1] >= 0) out.push(T.list[i][1]);
+  return out;
+}
+function droneLine() {
+  const up = pilot.p.y - groundY(world.terrain, pilot.p.x, pilot.p.z);
+  const v = { top: 'top-down view', iso: 'isometric view', home: 'coming home', free: 'free flight' }[pilot.view];
+  return `drone ${v}, ${qty('len', up, 0)} up`;
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   if (testing) { last = now; return; }             // the Testing menu covers the game; do not draw behind it
@@ -356,14 +399,15 @@ function frame(now) {
   if (covered) { input.mouse.l = input.mouse.r = false; }
   const inp = input.poll(dt);
   // driving the loader, the view turns with it (as your head would, standing on it)
-  const ly = mine && mine.m === MODE.DRIVE ? view.loaderView.yaw() : null;
+  const ly = mine && mine.m === MODE.DRIVE && !pilot.on ? view.loaderView.yaw() : null;
   if (ly !== null && driveYaw !== null) { const d = ly - driveYaw; inp.yaw += Math.atan2(Math.sin(d), Math.cos(d)); }
   driveYaw = ly;
   if (input.menuToggled) { input.menuToggled = false; menu.toggle(); }
   input.menuOpen = menu.open || stk.open;          // the menu's Close button shuts it too
+  const out = flyDrone(dt, inp, mine);             // flying the drone: the body's input held still, the drone's pose added
 
   if (sim) {
-    sim.players.setInput(me, inp);
+    sim.players.setInput(me, out);
     acc += dt;
     let n = 0;
     while (acc >= CFG.TICK && n++ < 4) {
@@ -383,9 +427,9 @@ function frame(now) {
     interp.advance();
     inputTimer += dt;
     let sent = false;
-    if (inputTimer >= 1 / CFG.INPUT_HZ) { inputTimer = 0; net.sendFast({ t: 'in', n: ++inSeq, i: inp }); sent = true; }
+    if (inputTimer >= 1 / CFG.INPUT_HZ) { inputTimer = 0; net.sendFast({ t: 'in', n: ++inSeq, i: out }); sent = true; }
     // your own climber, drawn where the host will put it rather than where it last said (net/predict.js, D103)
-    predict.frame(dt, inp, sent ? inSeq : inSeq + 1, mine, (id) => interp.pose(id), view.flexNow, aux && aux.live);
+    predict.frame(dt, out, sent ? inSeq : inSeq + 1, mine, (id) => interp.pose(id), view.flexNow, aux && aux.live);
     const pm = stats.ping(performance.now()); if (pm) net.sendFast(pm, true);
     stats.routeCheck(performance.now(), () => Net.route(net.fast));
   }
@@ -400,6 +444,7 @@ function frame(now) {
   let info = role === 'solo' ? 'solo' : role === 'host' ? `HOST  room ${room}  (${[...net.clients.values()].filter((c) => c.ready).length} joined)` : `joined ${room}${CFG.NET_STATS ? `  ${stats.short()}` : ''}`;
   if (role === 'host') for (const c of net.clients.values()) if (c.st) info += `  P${c.pid} ${c.st.r} ms ${Math.round(Math.max(c.st.l, upLoss(c)) * 100)}%${c.st.via === 'relay' ? ' RELAY' : ''}`;
   hud.net(role === 'client' && CFG.NET_STATS ? stats.lines(performance.now()) : null);
+  hud.droneLine = pilot.on ? droneLine() : '';
   hud.update(dt, aux, me, info, input.device);
   input.touch.sync(mine, !menu.open && !stk.open);
 }
@@ -412,4 +457,4 @@ document.addEventListener('visibilitychange', () => {
 if (room) localStorage.setItem('arb-room', room);
 
 // handy for poking at things from the console
-window.arb = { CFG, world, view, menu, net, stage, book, stk, get sim() { return sim; }, get aux() { return aux; }, get me() { return me; }, input };
+window.arb = { CFG, world, view, menu, net, stage, book, stk, pilot, get sim() { return sim; }, get aux() { return aux; }, get me() { return me; }, input };

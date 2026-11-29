@@ -2432,3 +2432,32 @@ chest when someone looks at their feet; the view itself still goes to
 1.5 rad. The headlamp beam starts at the lamp on the helmet, so it moves
 with the nod. A DOWN player and a switched-off G.O.E. keep a straight
 neck. Unreviewed: the 45° limit and the neck point; the torso does not lean.
+
+D145 (2026-11-29): a camera drone, launched from the Tab menu, as spectator
+mode and for scouting trees. The pilot's own machine flies it (src/drone.js),
+as it already turns the look angles: no round trip, so it answers at once on
+a joined client. It sends the drone's pose with each input (`dr: [x, y, z,
+yaw, pitch]`) and the body's input held still; the host cleans the pose
+(`cleanDrone`), forces the body still and its look down at the remote
+(`DRONE_HOLD_PITCH`), drops the button presses while the drone is up and on
+the tick it lands (so the press that lands it does nothing on the ground; the
+Tab menu's buttons still act), and passes the pose on in aux so others draw
+it (view/drone.js). The drone is not a physics body: it flies through roofs
+and branches, kept over the ground, under `DRONE_CEIL` and inside the map.
+The buttons are the existing ones, so phones and pads need nothing new:
+{rig} top-down, {punch} isometric, {interact} land (it flies home to the
+pilot's head first), {jump} / {drop} held climb and descend ({jump} became a
+held field `hu`), {throttle} fast. Preset views are perspective with a
+narrow field of view from far off rather than an orthographic camera, so the
+sky, fog and lights work unchanged; the draw distance is pushed out to reach
+the subject while one is up. They frame the standing tree and the street
+nearest to it (at least 24 m of it along x). Top-down puts the street at the
+bottom of the screen. Isometric looks down 35.26° from whichever of the four
+diagonals has the fewest buildings (a yard tree counts half) between the
+camera and sight points on the trunk, crown and street, preferring the
+street side; buildings still in the way fade to `DRONE_GHOST` (their glass
+is hidden). Fences are left out (low and thin). Moving the stick in a preset
+view carries on in free flight from there. Unreviewed: the keys, the speeds,
+the framing (it includes the whole lot to the street), the remote's look
+(forearms only appear while flying: the body still has no arms otherwise),
+no collisions, no range limit, no battery.
