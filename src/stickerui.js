@@ -1,6 +1,6 @@
 // Stickers on this device (D105): the ones this player has stuck on their helmet and the ones waiting to be
 // stuck, kept in localStorage so they pile up from game to game; the glowing button that says one is waiting
-// (Q on a keyboard, a tap on a phone); and the dialog to aim and stick it.
+// (Z on a keyboard, a tap on a phone); and the dialog to aim and stick it.
 //
 // The host hands a sticker to the players who earned it with an 'award' event (sim/awards.js). A tree or chipper
 // sticker that goes up a tier later in the same job changes colour where it is, stuck or still waiting.
@@ -19,6 +19,7 @@ const CSS = `
 #stkBtn img { width: 44px; height: 44px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); pointer-events: none; }
 #stkBtn .n { position: absolute; top: -4px; left: -4px; min-width: 20px; height: 20px; border-radius: 10px; background: #c33; color: #fff; font: 700 12px/20px system-ui, sans-serif; text-align: center; padding: 0 4px; box-sizing: border-box; }
 #stkBtn .k { position: absolute; bottom: -7px; right: -7px; width: 22px; height: 22px; border-radius: 5px; background: #201400; color: #ffe9a8; font: 700 13px/22px system-ui, sans-serif; text-align: center; border: 1px solid #ffe9a8; }
+body.drn #stkBtn { right: calc(80px + env(safe-area-inset-right)); }   /* in a game: left of the drone button (view/dronebtn.js) */
 body.touchui #stkBtn { right: calc(60px + env(safe-area-inset-right)); top: calc(4px + env(safe-area-inset-top)); width: 48px; height: 48px; }
 body.touchui #stkBtn img { width: 36px; height: 36px; }
 body.touchui #stkBtn .k { display: none; }
@@ -122,8 +123,8 @@ export class StickerUI {
     this.book = book; this.stage = stage; this.open = false; this.cur = null; this.onOpen = onOpen; this.onClose = onClose;
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
-    const btn = this.btn = el('button', '', '<img alt=""><span class="n"></span><span class="k">Q</span>');
-    btn.id = 'stkBtn'; btn.title = 'A new sticker (Q)';
+    const btn = this.btn = el('button', '', '<img alt=""><span class="n"></span><span class="k">Z</span>');
+    btn.id = 'stkBtn'; btn.title = 'A new sticker (Z)';
     btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this.toggle(); });
     btn.addEventListener('pointerdown', (e) => e.stopPropagation());
     const box = this.box = el('div'); box.id = 'stk';
@@ -144,7 +145,7 @@ export class StickerUI {
     box.addEventListener('pointerdown', (e) => { if (e.target === box) this.close(); });
     window.addEventListener('keydown', (e) => {
       const typing = e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
-      if (e.code === 'KeyQ' && !typing && !e.repeat) { e.preventDefault(); this.toggle(); return; }
+      if (e.code === 'KeyZ' && !typing && !e.repeat) { e.preventDefault(); this.toggle(); return; }
       if (!this.open) return;
       if (e.code === 'Escape') this.close();
       else if (e.code === 'Enter') { e.preventDefault(); this.stick(); }

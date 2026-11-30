@@ -76,14 +76,15 @@ const GHOST = {
   wrongtree: '<rect x="42" y="44" width="16" height="26"/><circle cx="50" cy="36" r="15"/><circle cx="37" cy="44" r="11"/><circle cx="63" cy="44" r="11"/>',
   power: '<path d="M60 14 L22 54 L45 54 L42.7 60 L55.9 60 L80 37 L57 37 L67 14 Z"/>',   // the bolt's lower tip becomes the tail
   car: '<path d="M18 70 L18 58 Q18 54 24 53 L33 51 L40 40 Q42 37 46 37 L60 37 Q64 37 66 40 L73 51 L78 52 Q82 53 82 58 L82 70 Z"/>',
+  drone: '<rect x="36" y="44" width="28" height="22" rx="8"/><rect x="18" y="46" width="64" height="6" rx="3"/><rect x="20" y="37" width="6" height="12" rx="2"/><rect x="74" y="37" width="6" height="12" rx="2"/><ellipse cx="23" cy="36" rx="14" ry="3.5"/><ellipse cx="77" cy="36" rx="14" ry="3.5"/>',
   wreck: '<path d="M20 46 L34 51 L34 63 L20 66 Z"/><rect x="33" y="45" width="34" height="25" rx="3"/><path d="M50 45 L52 31 Q54 24 63 24 L73 26 L71 32 L63 31 Q60 31 59 35 L58 45 Z"/>',
 };
-const FACE = { power: -13, wrongtree: -16 };
+const FACE = { power: -13, wrongtree: -16, drone: -3 };
 // bodies drawn as one shape: outlined, then filled again without outline so no line shows inside (the tree's leaves, the bolt's tip)
-const UNION = new Set(['wrongtree', 'power']);   // the face higher up, where the thing is widest
+const UNION = new Set(['wrongtree', 'power', 'drone']);   // the face higher up, where the thing is widest
 // where the tail hangs from: the body's bottom edge [left x, right x, y, how far the tail's top tucks up into the
 // body (default 3; the fence's covers the gaps between its pickets)], so the tail joins the body it belongs to
-const TAIL = { house: [30, 70, 70], shed: [30, 70, 70], fence: [26, 66, 70, 6], wrongtree: [42, 58, 70], power: [42.7, 55.9, 60], wreck: [33, 67, 70], car: [26, 74, 70] };
+const TAIL = { house: [30, 70, 70], shed: [30, 70, 70], fence: [26, 66, 70, 6], wrongtree: [42, 58, 70], power: [42.7, 55.9, 60], wreck: [33, 67, 70], car: [26, 74, 70], drone: [38, 62, 66] };
 function ghostTail([x0, x1, y, tuck = 3]) {
   // the wavy tail drawn for a 40-wide body ending at y 67, stretched to this body's width and down to y 92 (inside
   // the sticker's rim); its top tucks up into the body so the join is hidden under the fill pass
@@ -152,7 +153,7 @@ function broke() {
     '<text x="50" y="91" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="11" fill="#fff">$0</text>');
 }
 
-const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'),
+const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), drone: () => ghost('drone'),
   cutself: () => lanyard('OOPS!', '#f2c230'), cutother: () => lanyard('SORRY!', '#8e5bd0'), rigcut, lower,
   perch: () => perch('#e0663a', 'GOING DOWN!'), perchother: () => perch('#8e5bd0', 'LOOK OUT!') };
 
@@ -184,6 +185,7 @@ export function stickerInfo(k, t = 0) {
     case 'fence': return { name: 'Sorry, Fence!', desc: 'Wood you sent, or a chipper running away from you, broke a fence this job.' };
     case 'power': return { name: 'Sorry, Electricity!', desc: 'You sawed through a power line, or your wood brought one down, this job.' };
     case 'car': return { name: 'Sorry, Car!', desc: 'Wood you sent, or a chipper or loader running away from you, smashed part of a parked car this job.' };
+    case 'drone': return { name: 'Sorry, Drone!', desc: 'Your camera drone flew into something and broke this job.' };
     case 'wreck': return { name: 'Sorry, Chipper!', desc: 'Wood you sent wrecked a chipper this job.' };
     case 'rigcut': return { name: 'Rigged', desc: 'On your spurs, you sawed free wood that was tied to the rigging rope.' };
     case 'lower': return { name: 'Soft landing', desc: `On the rope, you let a piece of ${CFG.STICKER_LOWER_KG} kg or more down onto the ground, and nothing broke for ${CFG.STICKER_LOWER_T} seconds after.` };

@@ -17,12 +17,13 @@ const NAMES = {
   raise: ['Right mouse', 'LT', 'Saw'], throttle: ['Left mouse', 'RT', 'Cut'],
   eat: ['Left mouse', 'RT', 'Eat salad'],          // {throttle} with a tube salad in hand and the saw not planted
   wraps: ['Up / Down arrows', 'D-pad up / down', 'Wrap + / −'],
+  drone: ['Q', 'LB', 'Drone'],                    // the camera drone: launch, park, fly again (also the button top right)
   menu: ['Tab', 'Back', '⚙'],
 };
 // on the rope tail the saw's buttons are not shown: the slider does their work
 const TOUCH_ROPE = { raise: 'Slider up', throttle: 'Slider down' };
 // flying the camera drone the buttons wear other captions (touch.js droneButtons)
-const TOUCH_DRONE = { jump: 'Up', drop: 'Down', throttle: 'Fast', rig: 'Top view', punch: 'Iso view', interact: 'Land' };
+const TOUCH_DRONE = { jump: 'Up', drop: 'Down', throttle: 'Fast', rig: 'Top view', punch: 'Iso view', interact: 'To case', drone: 'Park' };
 // quantities: kind -> [SI unit, imperial factor, imperial unit, decimals]. Host text writes {kind:value} in SI.
 const UNITS = {
   speed: ['m/s', 2.23694, 'mph', 1],
@@ -116,13 +117,13 @@ export class Hud {
     if (cash !== null) s += `  |  cash ${cash < 0 ? '-' : ''}${money(Math.abs(cash))}${dbg ? `, ${wageMath(aux ? aux.pl.length : 1)}` : ''}`;
     if (a && a.ck > 0) s += `  |  carrying ${qty('vol', a.ck * 1000, 0)} of chips`;
     if (a && a.hd) s += '  |  holding a tube salad';
-    if (this.droneLine) s += `  |  ${this.droneLine}`;          // flying your camera drone (main.js)
+    if (this.droneLine) s += `  |  ${this.droneLine}`;          // your camera drone, flying or parked (main.js)
     if (a) s += `  |  ${a.m === MODE.CLIMB ? 'on spurs, lanyard on' : a.m === MODE.ROPE ? 'on the rope' : a.m === MODE.DRIVE ? 'driving the loader' : a.m === MODE.CLAW ? "in the loader's claw" : 'on the ground'}  |  ${INJ_NAME[a.inj]}`;
     this.status.textContent = s;
     this.progress();
-    this.prompt.textContent = a ? describe(a.pr, device, device === 'touch' ? (this.droneLine ? TOUCH_DRONE : a.m === MODE.ROPE ? TOUCH_ROPE : null) : null) : '';
-    this.keys.style.display = device === 'touch' || this.droneLine ? 'none' : '';   // (flying the drone: the prompt has its keys)
-    this.keys.textContent = describe('{move} move   {look} look   {interact} lanyard (hold)   {rig} block / tie   {punch} punch   {raise} saw   {drop} let go (hold)   {menu} settings', device);
+    this.prompt.textContent = a ? describe(a.pr, device, device === 'touch' ? (this.droneFly ? TOUCH_DRONE : a.m === MODE.ROPE ? TOUCH_ROPE : null) : null) : '';
+    this.keys.style.display = device === 'touch' || this.droneFly ? 'none' : '';   // (flying the drone: the prompt has its keys)
+    this.keys.textContent = describe('{move} move   {look} look   {interact} lanyard (hold)   {rig} block / tie   {punch} punch   {raise} saw   {drop} let go (hold)   {drone} drone   {menu} settings', device);
     const ch = a ? a.ch || 0 : 0;
     this.ring.style.display = ch > 0 ? '' : 'none';
     if (ch > 0) this.ring.setAttribute('stroke-dashoffset', String(100 * (1 - ch)));

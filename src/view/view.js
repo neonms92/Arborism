@@ -170,6 +170,7 @@ export class View {
     this.buildsView.onEvent(ev);
     this.standsView.onEvent(ev);
     this.linesView.onEvent(ev);
+    this.droneView.onEvent(ev);
     this.lampsView.onEvent(ev);
     this.weedsView.onEvent(ev);
     switch (ev.t) {
@@ -463,7 +464,7 @@ export class View {
       pm.av.setPitch(a.of || a.inj === INJ.DOWN ? 0 : a.pt);   // the head nods with where they look
       pm.av.setPower(!a.of);
       pm.group.visible = a.id !== me || !!this.droneCam;   // first person: you do not see your own body (but you do from your drone)
-      pm.av.setRemote(!!a.dr);                        // flying a drone: the remote in both hands
+      pm.av.setRemote(!!a.dr && !a.dk);               // flying a drone: the remote in both hands (parked, it is put away)
       pm.salad.visible = !!a.hd;
       this.setLook(pm);
       if (pm.group.visible) this.poseFace(pm, a, dt);

@@ -2461,3 +2461,40 @@ view carries on in free flight from there. Unreviewed: the keys, the speeds,
 the framing (it includes the whole lot to the street), the remote's look
 (forearms only appear while flying: the body still has no arms otherwise),
 no collisions, no range limit, no battery.
+
+D146 (2026-11-30, owner's asks): the camera drone gets a case, parks, and breaks.
+Owner: preset views are one-off trips, not modes (leaving one zoomed out
+sharply: its narrow field of view eased back); a case in the player's colour 1 m
+in front, or on the ground below a player who is off it, the drone then
+starting at their head; a drone button top right with a drone icon, Q; Land
+becomes Park on Q too (it hovers, the remote is put away, the player plays;
+Q flies it again); stickers move to Z; any touch of a tree, house or power
+line breaks it: back to the eyes, $200, Sorry, Drone! once per job per player;
+the ground is safe slowly; touching its case puts both away free.
+How: the host owns the case ('drone' event, world.drones, so joiners and a new
+host see it) and the judging (sim/drones.js, after the physics step): a ball
+DRONE_R round swept from the last pose the pilot sent to this one against
+every collider but the ground and the pilot's own body, plus the power lines'
+links (Lines.touches). The pilot's machine still flies it and says how fast it
+was going when it last touched the ground (dr[5], held 0.3 s so a 30 Hz input
+carries it); dr[6] = parked. Over DRONE_SAFE_V (1.5 m/s) is a crash. Its case
+counts once the drone has been 1 m away (it takes off from it).
+My calls (unreviewed): the presets use the free-flight field of view (72°), so
+the isometric view is a perspective one from a diagonal; DRONE_FOV_TOP/ISO are
+gone. The trips plan a route on the pilot's machine from what it can see:
+straight up (or first sideways out from under the job tree's crown), across
+at the view's height or higher in 6 m steps until clear, and down (or down
+beside the case and in sideways); round standing wood, buildings, fences,
+dormant trees, the drawn chippers / loader / truck / bins and the drawn power
+lines; it keeps 1 m over the ground on the way. It can still crash on what it
+cannot see (a player, a log in the air). The sticks cancel a trip at once.
+{interact} (R) "back to its case" replaces Land. LB is the drone on a pad.
+The case is not a physics body (nothing bumps it). Other players count as
+things to crash into; your own body does not (the drone starts inside it when
+launched off the ground). DRONE_LAUNCH became the rise out of the case (1.5 m);
+from the head it does not rise on its own. The toast names what it hit. A
+broken drone's pieces fall and lie for 6 s (view only). A launch needs the
+host's answer (one round trip); park and fly again are local. On a desktop
+the sticker button sits left of the drone button; on phones the drone button
+sits under the gear.
+

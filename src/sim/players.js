@@ -9,20 +9,25 @@ import { sawStep, sawOff } from './saw.js';
 import { climbMove, climbSign, jointLink } from '../model/climb.js';
 import { cleanStickers } from '../model/stickers.js';
 
+// drone: launch the camera drone (with one out, the pilot's own machine parks it and flies it again: src/drone.js)
 // respawn, buyChip and buyBin are the Tab menu's "Respawn player", "Buy a new chipper" and "Buy a new chip bin" buttons (no key or button of their own)
-const COUNTERS = ['jump', 'interact', 'drop', 'rig', 'punch', 'wrapUp', 'wrapDn', 'respawn', 'buyChip', 'buyBin'];
+const COUNTERS = ['jump', 'interact', 'drop', 'rig', 'punch', 'wrapUp', 'wrapDn', 'drone', 'respawn', 'buyChip', 'buyBin'];
 export function blankInput() {
   const c = {}; for (const k of COUNTERS) c[k] = 0;
   // sy, sp: how far the saw is swung from straight-ahead-and-level (rad)
   // hi, hd, hu: {interact}, {drop} and {jump} held down (1/0), for actions that take time (hu: the drone climbs)
   return { mx: 0, my: 0, yaw: 0, pitch: 0, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, hu: 0, c };
 }
-const DRONE_PROMPT = '{move} fly   {look} turn   hold {jump} / {drop}: up / down   hold {throttle}: fast   {rig}: top view   {punch}: isometric view   {interact}: land';
-/** A drone pose from a player's input: [x, y, z, yaw, pitch] with every number finite and in the world, else null. */
+const DRONE_PROMPT = '{move} fly   {look} turn   hold {jump} / {drop}: up / down   hold {throttle}: fast   {rig}: top view   {punch}: isometric view   {interact}: back to its case   {drone}: park';
+/**
+ * A drone pose from a player's input: [x, y, z, yaw, pitch, touch, parked] with every number finite and in the world,
+ * else null. touch: how fast (m/s) it was going when it last touched the ground (lately); parked: 1 while it hovers
+ * on its own and the pilot plays on.
+ */
 export function cleanDrone(d) {
-  if (!Array.isArray(d) || d.length !== 5 || !d.every(Number.isFinite)) return null;
+  if (!Array.isArray(d) || d.length < 5 || d.length > 7 || !d.every(Number.isFinite)) return null;
   if (Math.abs(d[0]) > 5000 || Math.abs(d[2]) > 5000 || Math.abs(d[1]) > 5000) return null;
-  return d.slice();
+  return [d[0], d[1], d[2], d[3], d[4], Math.max(0, Math.min(100, d[5] || 0)), d[6] ? 1 : 0];
 }
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -128,9 +133,10 @@ export class Players {
   setInput(id, inp, n) {
     const p = this.list.get(id); if (!p) return;
     // flying the camera drone (src/drone.js, D145): the pilot's machine flies it and says where it is; the body
-    // stands still, its hands on the remote and its eyes on the screen
-    p.dr = !p.bot && cleanDrone(inp.dr);
-    p.input = p.dr ? { ...inp, mx: 0, my: 0, rt: 0, lt: 0, hi: 0, hd: 0, hu: 0, sy: 0, sp: 0, pitch: CFG.DRONE_HOLD_PITCH } : inp;
+    // stands still, its hands on the remote and its eyes on the screen. Parked (D146), it hovers and the body plays on.
+    p.dr = !p.bot && this.sim.world.drones.has(id) ? cleanDrone(inp.dr) : null;
+    p.drFly = !!(p.dr && !p.dr[6]);
+    p.input = p.drFly ? { ...inp, mx: 0, my: 0, rt: 0, lt: 0, hi: 0, hd: 0, hu: 0, sy: 0, sp: 0, pitch: CFG.DRONE_HOLD_PITCH } : inp;
     if (n !== undefined) p.inN = n;
   }
 
@@ -490,10 +496,11 @@ export class Players {
     }
     for (const k of COUNTERS) { pressed[k] = p.primed && inp.c[k] !== p.last[k]; p.last[k] = inp.c[k]; }
     p.primed = true;
-    // the buttons fly the drone while it is up (on the pilot's machine), and the press that lands it is not for here either;
+    // the buttons fly the drone while it is up (on the pilot's machine), and the press that parks it is not for here either;
     // the Tab menu's buttons still act
-    if (p.dr || p.drWas) for (const k of COUNTERS) if (k !== 'respawn' && k !== 'buyChip' && k !== 'buyBin') pressed[k] = false;
-    p.drWas = !!p.dr;
+    if (p.drFly || p.drWas) for (const k of COUNTERS) if (k !== 'respawn' && k !== 'buyChip' && k !== 'buyBin') pressed[k] = false;
+    p.drWas = !!p.drFly;
+    if (pressed.drone) sim.drones.launch(p);     // (with one out, {drone} is for the pilot's machine: it parks it or flies it again)
     if (p.replay) { for (const k in p.replay) pressed[k] = pressed[k] || p.replay[k]; p.replay = null; }   // a press that woke a tree (below)
     // two movement keys at once: the same speed as one (no faster on the diagonal)
     const mv = Math.hypot(inp.mx, inp.my); if (mv > 1) { inp.mx /= mv; inp.my /= mv; }
@@ -554,7 +561,7 @@ export class Players {
       this.ground(p, inp, dt, control, pressed, aim);
     }
     if (standHint && !p.grab && p.mode === MODE.GROUND) p.prompt = standHint;
-    if (p.dr) p.prompt = DRONE_PROMPT;
+    if (p.drFly) p.prompt = DRONE_PROMPT;
     if (p.ch && !p.ch.seen) p.ch = null;          // the action stopped being possible: start again
     p.rtPrev = inp.rt;
     const v = p.body.linvel(); p.vPre.set(v.x, v.y, v.z);
@@ -860,7 +867,7 @@ export class Players {
         id: p.id, m: p.mode, inj: p.inj, sk: p.shakenT > 0 ? 1 : 0, ck: +(p.chips || 0).toFixed(4), hd: p.held ? 1 : 0, gk: p.grab && p.grab.chip ? p.grab.k || 0 : 0, gr: p.grab && p.grab.bot === undefined ? [p.grab.chip ? -1 : p.grab.bin !== undefined ? -2 - p.grab.bin : p.grab.seg, ...p.grab.p.map((x) => +x.toFixed(3))] : 0, gb: p.grab && p.grab.bot !== undefined ? [p.grab.bot, ...p.grab.p.map((x) => +x.toFixed(3))] : 0, of: p.off ? 1 : 0, ch: p.ch ? +Math.min(1, p.ch.t / Math.max(1e-3, p.ch.need)).toFixed(2) : 0, yaw: +p.input.yaw.toFixed(2), pt: +p.input.pitch.toFixed(2), pr: p.prompt,
         // [seg, t, side, end stop, armed, riding]: enough for a client to carry on climbing from (net/predict.js)
         cl: p.cl ? [p.cl.seg, +p.cl.t.toFixed(5), p.cl.side.map((x) => +x.toFixed(4)), p.cl.end || 0, p.cl.armed ? 1 : 0, p.ride ? 1 : 0] : 0, n: p.inN || 0,
-        dr: p.dr ? p.dr.map((x) => +x.toFixed(2)) : 0,      // the camera drone: [x, y, z, yaw, pitch]
+        dr: p.dr ? p.dr.slice(0, 5).map((x) => +x.toFixed(2)) : 0, dk: p.dr && p.dr[6] ? 1 : 0,   // the camera drone: [x, y, z, yaw, pitch]; dk: parked
         saw: s.on ? [...s.A.toArray(), ...s.b.toArray(), ...s.f.toArray(), s.stuck ? 1 : 0, s.cutting ? 1 : 0, s.len].map((x) => +x.toFixed(3)) : 0,
       });
     }
