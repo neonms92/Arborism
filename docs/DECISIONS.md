@@ -2511,3 +2511,12 @@ gives pieces that were still loose new bodies where they started. My calls
 spin), pieces don't break buildings, and the frozen pieces stay until the next
 tree.
 
+
+D148 (2026-11-30, owner's ask): a pinched saw shows a toast. When a bar goes
+from free to pinched (`sw.stuck`, kerf force over PINCH_STUCK), the host toasts
+"<name>'s saw is pinched: the kerf closed on the bar" to everyone, not just the
+sawyer, who already has the BAR PINCHED prompt: in co-op the others are the ones
+who can help (a wedge, a pull on the rope). The pinch is only measured while the
+bar is pivoted or pressed, so it flickers on and off as the sawyer wiggles; a
+per-player cooldown, PINCH_TOAST_GAP (10 s, Tab menu > Chainsaw), keeps it to
+one toast. My calls (unreviewed): everyone hears it, the wording, and 10 s.

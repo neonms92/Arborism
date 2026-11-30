@@ -176,6 +176,7 @@ export const CFG = {
   SAW_REACH: 2.0,          // m from the eyes to where the bar can be planted
   SAW_SENS: Math.PI,       // rad the bar pivots per screen-width of mouse travel
   PINCH_STUCK: 3000,       // N of kerf compression that stops the bar
+  PINCH_TOAST_GAP: 10,     // s: a pinch toasts at most this often per player (the pinch flickers while the bar is wiggled)
 
   // --- rope ---
   ROPE_EA: 200e3,          // N (stiffness * length)

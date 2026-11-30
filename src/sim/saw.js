@@ -20,6 +20,7 @@ function rotate(v, ax, ang) { return v.applyAxisAngle(ax, ang); }
 
 export function sawStep(sim, p, inp, dt, can, aim) {
   let sw = p.saw;
+  if (p.pinchT > 0) p.pinchT -= dt;                                               // quiet time before the next pinch toast
   if (!can || inp.lt < 0.3) { if (sw.on) sawOff(sim, p); return; }
   const { o } = sim.eye(p);
 
@@ -78,7 +79,13 @@ export function sawStep(sim, p, inp, dt, can, aim) {
     if (!res.block.length) sw.A.copy(A2); else blockers.push(...res.block);
     pinch = Math.max(pinch, res.pinch);
   }
+  const was = sw.stuck;
   sw.stuck = pinch > CFG.PINCH_STUCK;
+  if (sw.stuck && !was && !(p.pinchT > 0)) {
+    // tell everyone: a pinched bar usually wants a hand (a wedge, a pull on the rope, a cut from the other side)
+    sim.toast(`${sim.players.name(p.id)}'s saw is pinched: the kerf closed on the bar`);
+    p.pinchT = CFG.PINCH_TOAST_GAP;
+  }
   sw.cutting = false;
   p.prompt = '{look}: pivot   {throttle}: cut   release {raise}: lift';
   if (sw.stuck) p.prompt = 'BAR PINCHED - the kerf has closed on it';
