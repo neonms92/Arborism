@@ -1,8 +1,9 @@
 // Host only: the camera drones (D145, D146). The pilot's own machine flies a drone (src/drone.js) and sends where it
 // is with each input; here the host puts its case down when one is launched, and watches what it touches:
-//   - anything solid (wood, houses, fences, vehicles, bins, chip piles, other players: every collider but the ground
-//     and the pilot's own body), or a power line: it breaks ('drone' off: 'crash'), the job pays DRONE_CRASH_COST,
-//     and the pilot gets a Sorry, Drone! sticker (once per job)
+//   - anything solid (wood, houses, fences, vehicles, bins, chip piles, players standing, climbing or limp, G.O.E.:
+//     every collider but the ground; its own pilot once it has been clear of them), a power line, or another drone
+//     (both break, D153): it breaks ('drone' off: 'crash'), the job pays DRONE_CRASH_COST, and the pilot gets a
+//     Sorry, Drone! sticker (once per job)
 //   - the ground: only faster than DRONE_SAFE_V (the pilot's machine says how fast it was going when it touched)
 //   - its own case, once it has been away from it: it goes back in, and both are put away ('drone' off: 'dock')
 // The drone is not a Rapier body: it pushes nothing. Its path since the last check is swept with a ball DRONE_R
@@ -50,12 +51,13 @@ export class Drones {
     return [x, z];
   }
 
-  /** The first thing solid but the ground and the pilot within r of point c (a collider handle), or null. */
-  blocked(p, c, r) {
+  /** The first thing solid but the ground within r of point c (a collider handle), or null. The pilot counts only
+   *  with pilot = true. Players count however they are (a climber on moving wood is a sensor), standing or limp. */
+  blocked(p, c, r, pilot = false) {
     const sim = this.sim, R = sim.R, shape = new R.Ball(r);
     let hit = null;
     sim.rapier.intersectionsWithShape({ x: c[0], y: c[1], z: c[2] }, { x: 0, y: 0, z: 0, w: 1 }, shape, (col) => { hit = col.handle; return false; },
-      undefined, undefined, undefined, p.body, (col) => !col.isSensor() && col.handle !== sim.groundCol.handle);
+      undefined, undefined, undefined, pilot ? undefined : p.body, (col) => (!col.isSensor() || sim.colPlayer.has(col.handle)) && col.handle !== sim.groundCol.handle);
     return hit;
   }
 
@@ -85,22 +87,33 @@ export class Drones {
     const sim = this.sim, w = sim.world;
     this.stepBits();
     for (const id of [...this.st.keys()]) if (!w.drones.has(id)) this.st.delete(id);
+    const moved = [];                                        // [player, from, to] of each drone still up after its own checks
     for (const [id, d] of w.drones) {
       const p = sim.players.list.get(id);
       if (!p) { sim.emit({ t: 'drone', id, off: 'gone' }); continue; }
       if (!p.dr) continue;                                  // (not heard from the pilot's machine yet)
       const cur = [p.dr[0], p.dr[1], p.dr[2]];
       let st = this.st.get(id);
-      if (!st || st.n !== d.n) { st = { n: d.n, prev: cur, armed: this.caseDist(d, cur) > AWAY }; this.st.set(id, st); }
+      if (!st || st.n !== d.n) { st = { n: d.n, prev: cur, armed: this.caseDist(d, cur) > AWAY, clear: false }; this.st.set(id, st); }
       if (!st.armed && this.caseDist(d, cur) > AWAY) st.armed = true;
+      // its own pilot counts once it has been clear of them (it may take off from their head)
+      if (!st.clear) { const t = p.body.translation(); if (Math.hypot(cur[0] - t.x, cur[1] - t.y, cur[2] - t.z) > CFG.P_HALF + CFG.P_RADIUS + CFG.DRONE_R + 0.3) st.clear = true; }
       const prev = st.prev; st.prev = cur;
       if (st.armed && this.caseDist(d, cur) < CFG.DRONE_R) { this.end(p, 'dock', cur); continue; }
       const up = cur[1] - sim.groundY(cur[0], cur[2]);
       if ((p.dr[5] || 0) > CFG.DRONE_SAFE_V && up < 0.6) { this.end(p, 'crash', cur, 'the ground'); continue; }
-      const h = this.sweep(p, prev, cur);
+      const h = this.sweep(p, prev, cur, st.clear);
       if (h !== null) { this.end(p, 'crash', cur, this.what(h)); continue; }
       if (sim.lines.touches(prev, cur, CFG.DRONE_R)) { this.end(p, 'crash', cur, 'a power line'); continue; }
+      moved.push([p, prev, cur]);
     }
+    // two drones that touched on the way (flying or parked): both break
+    const hit = new Map();
+    for (let i = 0; i < moved.length; i++) for (let j = i + 1; j < moved.length; j++) {
+      const [p, a0, a1] = moved[i], [q, b0, b1] = moved[j];
+      if (segDist(a0, a1, b0, b1) < 2 * CFG.DRONE_R) { if (!hit.has(p)) hit.set(p, [a1, q]); if (!hit.has(q)) hit.set(q, [b1, p]); }
+    }
+    for (const [p, [at, o]] of hit) this.end(p, 'crash', at, `${sim.players.name(o.id)}'s drone`);
   }
 
   /** How far point q is from the case's box (0 inside it). */
@@ -112,12 +125,12 @@ export class Drones {
     return Math.hypot(ex, ey, ez);
   }
 
-  /** What a ball DRONE_R round, moved from a to b, first touches, solid but the ground and the pilot (a collider handle), or null. */
-  sweep(p, a, b) {
+  /** What a ball DRONE_R round, moved from a to b, first touches, solid but the ground (and the pilot unless pilot) (a collider handle), or null. */
+  sweep(p, a, b, pilot = false) {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.min(60, Math.ceil(L / (CFG.DRONE_R * 0.75)));
     for (let i = n ? 1 : 0; i <= n; i++) {
       const k = n ? i / n : 1;
-      const h = this.blocked(p, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], CFG.DRONE_R);
+      const h = this.blocked(p, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], CFG.DRONE_R, pilot);
       if (h !== null) return h;
     }
     return null;
@@ -172,4 +185,22 @@ export class Drones {
       sim.awards.give('drone', 0, [p.id]);
     } else sim.toast('Drone packed away in its case', p.id);
   }
+}
+
+/** Closest distance between segments a0-a1 and b0-b1 ([x, y, z] arrays). */
+function segDist(a0, a1, b0, b1) {
+  const d1 = [a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]], d2 = [b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]], r = [a0[0] - b0[0], a0[1] - b0[1], a0[2] - b0[2]];
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], cl = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const A = dot(d1, d1), E = dot(d2, d2), F = dot(d2, r), C = dot(d1, r), B = dot(d1, d2);
+  let s, t;
+  if (A < 1e-12 && E < 1e-12) { s = 0; t = 0; }
+  else if (A < 1e-12) { s = 0; t = cl(F / E); }
+  else if (E < 1e-12) { t = 0; s = cl(-C / A); }
+  else {
+    const den = A * E - B * B;
+    s = den > 1e-12 ? cl((B * F - C * E) / den) : 0;
+    t = (B * s + F) / E;
+    if (t < 0) { t = 0; s = cl(-C / A); } else if (t > 1) { t = 1; s = cl((B - C) / A); }
+  }
+  return Math.hypot(r[0] + d1[0] * s - d2[0] * t, r[1] + d1[1] * s - d2[1] * t, r[2] + d1[2] * s - d2[2] * t);
 }
