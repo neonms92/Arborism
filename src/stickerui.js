@@ -193,6 +193,7 @@ export class StickerUI {
   }
   show(p, reroll = false) {
     this.cur = p;
+    this.box.querySelector('.side img').style.visibility = '';   // hidden while it flew onto the helmet
     const info = stickerInfo(p.k, p.t);
     this.box.querySelector('.side img').src = stickerURL(p.k, p.t);
     this.box.querySelector('h2').textContent = info.name;
@@ -215,10 +216,14 @@ export class StickerUI {
     // a moment to see it on the helmet, then the next one waiting (or the dialog shuts)
     const c = this.stage.corners();
     this.busy = true; this.stage.freeze();
-    if (c) confetti(c.reduce((a, q) => a + q.x, 0) / 4, c.reduce((a, q) => a + q.y, 0) / 4);
     for (const b of this.box.querySelectorAll('.btns button')) b.disabled = true;
-    this.book.stick(p, at);              // saves, tells the host and puts it on the helmet (main.js)
-    setTimeout(() => { this.busy = false; this.stuck = true; for (const b of this.box.querySelectorAll('.btns button')) b.disabled = false; this.refresh(); }, 900);
+    // the sticker beside the head flies onto its shadow, shrinking and turning to fit (D154), then goes on
+    const fly = c ? flyTo(this.box.querySelector('.side img'), c) : 0;
+    setTimeout(() => {
+      if (c) confetti(c.reduce((a, q) => a + q.x, 0) / 4, c.reduce((a, q) => a + q.y, 0) / 4);
+      this.book.stick(p, at);            // saves, tells the host and puts it on the helmet (main.js)
+      setTimeout(() => { this.busy = false; this.stuck = true; for (const b of this.box.querySelectorAll('.btns button')) b.disabled = false; this.refresh(); }, 900);
+    }, fly);
   }
   discard() { if (this.cur && !this.busy) this.book.discard(this.cur); }
 
@@ -233,6 +238,35 @@ export class StickerUI {
     [[0, 0], [1, 3]].forEach(([a, b]) => { h += `<line x1="${ic[a][0].toFixed(1)}" y1="${ic[a][1].toFixed(1)}" x2="${c[b].x.toFixed(1)}" y2="${c[b].y.toFixed(1)}"/>`; });
     this.guides.innerHTML = h;
   }
+}
+
+/** A copy of the preview img flies from where it is onto the shadow quad c (page px: bottom left, bottom right,
+ *  top right, top left), shrinking and turning to fit; the img itself hides meanwhile. Returns the ms it takes. */
+function flyTo(img, c) {
+  let calm = false;
+  try { calm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* old browser */ }
+  if (!img || !img.isConnected || calm) return 0;
+  const r = img.getBoundingClientRect();
+  if (r.width < 2) return 0;
+  const cx = (c[0].x + c[1].x + c[2].x + c[3].x) / 4, cy = (c[0].y + c[1].y + c[2].y + c[3].y) / 4;
+  const wide = (Math.hypot(c[1].x - c[0].x, c[1].y - c[0].y) + Math.hypot(c[2].x - c[3].x, c[2].y - c[3].y)) / 2;
+  const tall = (Math.hypot(c[3].x - c[0].x, c[3].y - c[0].y) + Math.hypot(c[2].x - c[1].x, c[2].y - c[1].y)) / 2;
+  const ux = (c[3].x + c[2].x - c[0].x - c[1].x) / 2, uy = (c[3].y + c[2].y - c[0].y - c[1].y) / 2;   // the shadow's up
+  const turn = Math.atan2(ux, -uy) * 180 / Math.PI;
+  const k = Math.max(wide, tall) / r.width;
+  const f = img.cloneNode();
+  f.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:10040;pointer-events:none;` +
+    'filter:drop-shadow(0 4px 6px rgba(0,0,0,.55));transform-origin:50% 50%;aspect-ratio:auto';
+  document.body.appendChild(f);
+  img.style.visibility = 'hidden';
+  const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2), T = 420;
+  f.animate([
+    { transform: 'translate(0,0) rotate(-6deg) scale(1)' },
+    { transform: `translate(${dx * 0.55}px,${dy * 0.55 - 30}px) rotate(${(turn - 6) / 2}deg) scale(${(1 + k) / 2 + 0.08})`, offset: 0.55 },
+    { transform: `translate(${dx}px,${dy}px) rotate(${turn}deg) scale(${k})`, opacity: 1 },
+  ], { duration: T, easing: 'cubic-bezier(.45,.05,.55,1)', fill: 'forwards' });
+  setTimeout(() => f.remove(), T + 60);
+  return T;
 }
 
 const CONFETTI = ['#ffd166', '#ef476f', '#06d6a0', '#118ab2', '#f78c6b', '#b388eb', '#ffffff'];
