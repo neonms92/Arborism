@@ -2566,3 +2566,27 @@ than 2.3 rad/s, under 4° at the switch, no jump. My calls (unreviewed): the spe
 the force cap, the 4 s give-up, and that a falling-through-the-world rescue
 still stands him at once.
 
+D152 (2026-11-30, owner's ask): anyone DOWN goes limp like a switched-off
+G.O.E., can be grabbed and towed like him, and a tube salad has them get up
+the way G.O.E. does on power-on (D151). G.O.E.'s eyes flash red while he is
+down and switched on. One state for all of it: `p.box` (the box collider,
+free to turn) is set by players.goLimp whenever limpNow (switched off, or
+inj DOWN: from impact, a power-line shock, or a host handover); `p.off` is
+now only G.O.E.'s power. Each limp tick, players.wake starts getting up
+(riseStep, unchanged) once neither holds: a salad's heal, or the button.
+Going DOWN, the box is given a topple of LIMP_TIP_W (1.5 rad/s) about its
+feet, the way the player was moving or else backwards, so it does not stay
+balanced on its feet; it is applied the tick after the swap, because Rapier
+zeroes the spin of a body through the step that unlocks its rotations. A
+limp person keeps the Tab menu (respawn stands them up at their spot) and can
+eat a salad already in hand. {interact} on a limp person grabs them (the same
+grab as G.O.E., held like a bin); a salad in hand gives it instead. The first
+person view of a limp player sits at the box's head, kept off the ground,
+rolled on its side while down. Aux `of`: 1 off, 2 limp but on (down or
+getting up). FM-56 (19 / 19 must points): knocked DOWN walking at 0 – 3 m/s,
+they lie flat within 4 s; healed, they stand in 1.4 – 1.6 s, at most 2.3
+rad/s, under 4° at the switch. My calls (unreviewed): the topple speed and
+direction, red flash at 2 Hz (GOE_DOWN_FLASH), people use G.O.E.'s box size
+and getting-up strength, a downed driver or claw passenger leaves the loader
+limp.
+
