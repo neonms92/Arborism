@@ -234,6 +234,7 @@ export const CFG = {
   STICKER_GROUND: 100,     // $ of pavers, driveway and street one player cracks in a job for Sorry, Ground! (owner)
   STICKER_LINE_T: 10,      // s: a line that snaps is blamed on whoever's wood last leaned on it, or held its end, this long before (owner)
   STICKER_SHARE: 0.1,      // share of the sawing (tree) or of the feeding (chipper) a player must do to get those stickers
+  STICKER_TRIES: 48,       // candidate spots weighed when the sticker dialog picks the emptiest patch of the helmet (D154)
   STICKER_SIZE: 0.1,       // m across, a sticker on a helmet
   STAGE_TILT_MAX: 80,      // deg above the horizon: the start-screen camera's highest look down on you (owner's)
   STAGE_HELMET_FROM: 0.4,  // share of the tilt range where the start-screen camera starts closing in on the helmet

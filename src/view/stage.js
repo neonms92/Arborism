@@ -61,28 +61,48 @@ export class Stage {
   }
 
   look(name, color, wear) { if (this.av.setLook(name, color, wear) && this.lookSeen) { this.hop = 1; this.av.blinkNow(); } this.lookSeen = true; }
-  stickers(list) { this.av.setStickers(list); }
+  stickers(list) { this.list = list; this.av.setStickers(list); }
   /** The name box has (or lost) focus: zoom in on the name tag, or back out to the view before. */
   nameFocus(on) { this.nameOn = !!on; }
 
-  lobby() { this.mode = 'lobby'; this.av.group.position.set(0, 0, 0); this.pivot.quaternion.identity(); this.yaw = 0; this.setGhost(null); }
-  /** Aim sticker {k, t}: the head close up, turned to some spot on the side or top of the helmet. `reroll`
-   *  (after one was just stuck): turn to a new random spot, away from the last one, so the next isn't on top of it. */
+  lobby() { this.mode = 'lobby'; this.lastAt = null; this.av.group.position.set(0, 0, 0); this.pivot.quaternion.identity(); this.yaw = 0; this.setGhost(null); }
+  /** Aim sticker {k, t}: the head close up, turned to the emptiest spot on the helmet (spot()). `reroll`
+   *  (after one was just stuck): ease round to the next emptiest spot, so you see the head turn. */
   stick(k, t, reroll = false) {
     const fresh = this.mode !== 'stick';
     this.mode = 'stick'; this.sticker = { k, t }; this.frozen = false;
     this.av.group.position.set(0, -HELMET_Y, 0);
-    const spot = () => [(Math.random() < 0.5 ? -1 : 1) * (1.1 + Math.random() * 1.2), 0.75 + Math.random() * 0.4];
-    if (fresh) { [this.yaw, this.pitch] = spot(); this.toYaw = this.toPitch = null; }
+    if (fresh) { [this.yaw, this.pitch] = this.spot(); this.toYaw = this.toPitch = null; }
     else if (reroll) {
-      let y, p;
-      for (let i = 0; i < 8; i++) { [y, p] = spot(); if (Math.abs(y - this.yaw) > 0.8) break; }
-      this.toYaw = y; this.toPitch = p;    // eased there in frame(), so you see the head turn
+      const [a, e] = this.spot();
+      this.toYaw = a + 2 * Math.PI * Math.round((this.yaw - a) / (2 * Math.PI));   // the shorter way round
+      this.toPitch = e;
     }
     this.ghostKey = '';
   }
+  /** The emptiest patch of the helmet (D154): best-candidate sampling, the candidate (spread evenly over the
+   *  allowed area) furthest from every sticker already on and from the one just stuck. Allowed: the sides,
+   *  anywhere near the top; not low on the front (the face) or the back (the name). Returns [yaw, pitch],
+   *  which in stick mode are the azimuth and elevation of the spot facing the camera (aim()). */
+  spot() {
+    const have = (this.list || []).map((s) => stickerDir(s[2], s[3]));
+    if (this.lastAt) have.push(stickerDir(this.lastAt.a, this.lastAt.e));
+    const eLo = P_MIN + 0.08, eHi = P_MAX - 0.02, sLo = Math.sin(eLo), sHi = Math.sin(eHi);
+    let best = null, bestD = -1;
+    for (let i = 0, n = 0; i < 400 && n < CFG.STICKER_TRIES; i++) {
+      const e = Math.asin(sLo + Math.random() * (sHi - sLo)), a = (Math.random() * 2 - 1) * Math.PI;   // even over the area
+      const side = Math.abs(a);
+      if (e < 1.2 && (side < 0.8 || side > 2.0)) continue;
+      n++;
+      const d = stickerDir(a, e);
+      let near = Infinity;
+      for (const h of have) near = Math.min(near, d.distanceTo(h));
+      if (near > bestD) { bestD = near; best = [a, e]; }
+    }
+    return best || [1.6, 0.95];
+  }
   /** Just stuck: no shadow until the next sticker. */
-  freeze() { this.frozen = true; this.tgt = null; this.setGhost(null); }
+  freeze() { this.frozen = true; this.lastAt = this.tgt; this.tgt = null; this.setGhost(null); }
   setGhost(m) {
     if (this.ghost) { this.ghost.geometry.dispose(); this.ghost.material.dispose(); this.av.group.remove(this.ghost); }
     this.ghost = m; if (m) this.av.group.add(m);

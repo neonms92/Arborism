@@ -2600,3 +2600,17 @@ drones, flying or parked, whose swept paths come within 2 x DRONE_R in a tick
 both break: each pilot pays DRONE_CRASH_COST and gets the sticker, and the toast
 names the other pilot's drone.
 
+
+D154 (2026-11-30, owner's ask): the sticker dialog turns the helmet to its
+emptiest patch instead of a random spot ("clustering too much"). Best-candidate
+sampling in `Stage.spot()` (view/stage.js): STICKER_TRIES (48) candidates spread
+evenly by area over the helmet (elevation from just above the lowest the
+dialog allows to the top), keep the one whose nearest neighbour (every stuck
+sticker, plus the one just stuck) is furthest. Allowed area: anywhere above
+1.2 rad elevation; lower down only the sides (0.8 to 2.0 rad either side of
+the front), so the face and the name on the back stay clear. The first sticker
+on an empty helmet is a random allowed spot. Also the owner's ask: on Stick!
+the sticker beside the head flies onto its shadow (420 ms, shrinking and
+turning to match it), then goes on with the confetti; with reduced motion it
+goes on at once. Unreviewed: the allowed area, the candidate count, and that
+spot ignores sticker size (so a nearly full helmet still overlaps).
