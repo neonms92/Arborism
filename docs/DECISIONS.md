@@ -2590,3 +2590,13 @@ direction, red flash at 2 Hz (GOE_DOWN_FLASH), people use G.O.E.'s box size
 and getting-up strength, a downed driver or claw passenger leaves the loader
 limp.
 
+D153 (2026-11-30, owner's ask): drones crash into players and other drones.
+Players already counted (any collider but the ground), except a climber on
+moving wood, whose collider is a sensor: the drone's query now counts sensors
+that are players. A limp player or G.O.E. (D152) is a box in colPlayer, so it
+counts too. Its own pilot counts once the drone has been clear of their body
+(it may take off from their head); before D153 the pilot never counted. Two
+drones, flying or parked, whose swept paths come within 2 x DRONE_R in a tick
+both break: each pilot pays DRONE_CRASH_COST and gets the sticker, and the toast
+names the other pilot's drone.
+
