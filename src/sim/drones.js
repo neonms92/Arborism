@@ -7,7 +7,7 @@
 //   - the ground: only faster than DRONE_SAFE_V (the pilot's machine says how fast it was going when it touched)
 //   - its own case, once it has been away from it: it goes back in, and both are put away ('drone' off: 'dock')
 // The drone is not a Rapier body: it pushes nothing. Its path since the last check is swept with a flat disc DRONE_R
-// round and 2 DRONE_HH thick (D154), so a fast drone does not pass through a branch between two inputs, and it fits
+// round and 2 DRONE_HH thick (D155), so a fast drone does not pass through a branch between two inputs, and it fits
 // through the gaps a fence's rails and the chipper's roll cage leave. The cage's collider is a solid dome (D91), so
 // for a drone it is the frame as drawn instead (sim/chipper.js frameHit). Runs in a worker: no DOM.
 //
@@ -64,7 +64,7 @@ export class Drones {
     return hit !== null ? hit : ch.frameHit(shape, at, I);
   }
 
-  /** The drone's own shape for touching things: a disc about y (D154). */
+  /** The drone's own shape for touching things: a disc about y (D155). */
   disc() { return this.discShape || (this.discShape = new this.sim.R.Cylinder(CFG.DRONE_HH, CFG.DRONE_R)); }
 
   /** What collider h is, in words for the toast: 'a tree', 'a house', 'the chipper'... */

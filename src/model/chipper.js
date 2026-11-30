@@ -73,7 +73,7 @@ export function cageArc() {
 export const CHUTE = [[0.2, 0.45, 0.3], [0.2, 1.45, 0.35], [0.2, 1.75, 0.8], [0.2, 1.55, 1.35]];
 export const CHUTE_R = 0.13, CAGE_TUBE = 0.025;
 
-/** What a drone hits of the chipper above its chassis, as drawn (D154): the roll cage's open frame (its collider is
+/** What a drone hits of the chipper above its chassis, as drawn (D155): the roll cage's open frame (its collider is
  *  a solid dome, D91), the engine cover, the chute and the salad rack, none of which has a collider of its own.
  *  Chipper-local: capsules {a, b, r} and boxes {c, h}. */
 export function frameParts() {

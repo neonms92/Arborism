@@ -5,7 +5,7 @@
 // they froze). And the
 // fading of buildings that stand in the way of a top-down or isometric view. No game rules.
 //
-// Its lights (D154), as on a real one flown at night (FAA Part 107.29): a white anti-collision strobe on top of the
+// Its lights (D155), as on a real one flown at night (FAA Part 107.29): a white anti-collision strobe on top of the
 // shell, seen from every side and flashing once every DRONE_STROBE_T seconds, mounted on top so none of it shines
 // down into the camera; a red light on the left (port) front arm and a green one on the right (starboard), as on an
 // aircraft, so you can tell whether it is coming or going. Each has a glow that shows at night and a dim real
@@ -57,7 +57,7 @@ function droneMesh() {
     g.add(rotor); rotors.push(rotor);
   }
   const tail = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), led); tail.position.set(0, 0, 0.115); g.add(tail);   // in the pilot's colour
-  // the lights (D154): lamp, its glow, and an anchor for its real light
+  // the lights (D155): lamp, its glow, and an anchor for its real light
   const bulb = new THREE.SphereGeometry(0.013, 8, 6), lamps = [];
   const lamp = (x, y, z, color, size) => {
     const mat = new THREE.MeshBasicMaterial({ color }), m = new THREE.Mesh(bulb, mat); m.position.set(x, y, z); g.add(m);

@@ -234,6 +234,7 @@ export const CFG = {
   STICKER_GROUND: 100,     // $ of pavers, driveway and street one player cracks in a job for Sorry, Ground! (owner)
   STICKER_LINE_T: 10,      // s: a line that snaps is blamed on whoever's wood last leaned on it, or held its end, this long before (owner)
   STICKER_SHARE: 0.1,      // share of the sawing (tree) or of the feeding (chipper) a player must do to get those stickers
+  STICKER_TRIES: 48,       // candidate spots weighed when the sticker dialog picks the emptiest patch of the helmet (D155)
   STICKER_SIZE: 0.1,       // m across, a sticker on a helmet
   STAGE_TILT_MAX: 80,      // deg above the horizon: the start-screen camera's highest look down on you (owner's)
   STAGE_HELMET_FROM: 0.4,  // share of the tilt range where the start-screen camera starts closing in on the helmet
@@ -400,11 +401,11 @@ export const CFG = {
   DRONE_ISO_ELEV: 0.6155,  // rad: how far the isometric view looks down (35.26°, true isometric)
   DRONE_MARGIN: 1.12,      // the top and isometric views frame the tree and its street this much wider
   DRONE_R: 0.2,            // m: the drone's size for touching things: a flat disc this round (its rotors reach 0.26 m)...
-  DRONE_HH: 0.06,          // m: ...and twice this thick, so it fits between a fence's rails as it looks like it should (D154)
+  DRONE_HH: 0.06,          // m: ...and twice this thick, so it fits between a fence's rails as it looks like it should (D155)
   DRONE_SAFE_V: 1.5,       // m/s: the fastest it may touch the ground without breaking
   DRONE_CRASH_COST: 200,   // $ for a broken drone
   DRONE_CASE_AT: 1,        // m in front of the pilot its case is put down
-  DRONE_STROBE_T: 1.0,     // s between flashes of a drone's white anti-collision strobe (D154)
+  DRONE_STROBE_T: 1.0,     // s between flashes of a drone's white anti-collision strobe (D155)
   DRONE_STROBE: 4,         // candela: the strobe's real light at night while it flashes (up and out only)
   DRONE_STROBE_REACH: 12,  // m
   DRONE_NAV: 0.6,          // candela: each red and green navigation light's real light at night

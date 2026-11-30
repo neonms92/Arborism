@@ -109,7 +109,7 @@ export class DronePilot {
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       let vy = ((s.hu ? 1 : 0) - (s.hd ? 1 : 0)) * CFG.DRONE_CLIMB * fast;
       if (this.rise > 0) { if (vy || s.mx || s.my) this.rise = 0; else vy = Math.min(CFG.DRONE_CLIMB, this.rise * 3 + 0.3); }
-      // forward and back go where the camera looks, up or down with its pitch (D154); strafing stays level
+      // forward and back go where the camera looks, up or down with its pitch (D155); strafing stays level
       const cp = Math.cos(this.pitch), spch = Math.sin(this.pitch);
       const want = _v.set((-sy * cp * s.my + cy * s.mx) * sp, vy + spch * s.my * sp, (-cy * cp * s.my - sy * s.mx) * sp);
       this.vel.lerp(want, 1 - Math.exp(-dt * CFG.DRONE_ACCEL));

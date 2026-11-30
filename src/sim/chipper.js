@@ -136,7 +136,7 @@ export class Chippers {
   solid(h) { return this.units.some((u) => u.solid(h)); }
   /** Is collider h a chipper's roll cage dome? (A drone goes by the frame instead: frameHit.) */
   isCage(h) { return this.units.some((u) => u.cageCol === h); }
-  /** A chipper's cage collider handle if a drone's shape at (pos, rot) touches its frame, engine cover, chute or rack, else null (D154). */
+  /** A chipper's cage collider handle if a drone's shape at (pos, rot) touches its frame, engine cover, chute or rack, else null (D155). */
   frameHit(shape, pos, rot) {
     for (const u of this.units) { const h = u.frameHit(shape, pos, rot); if (h !== null) return h; }
     return null;
