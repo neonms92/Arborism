@@ -77,6 +77,8 @@ const GHOST = {
   power: '<path d="M60 14 L22 54 L45 54 L42.7 60 L55.9 60 L80 37 L57 37 L67 14 Z"/>',   // the bolt's lower tip becomes the tail
   car: '<path d="M18 70 L18 58 Q18 54 24 53 L33 51 L40 40 Q42 37 46 37 L60 37 Q64 37 66 40 L73 51 L78 52 Q82 53 82 58 L82 70 Z"/>',
   drone: '<rect x="36" y="44" width="28" height="22" rx="8"/><rect x="18" y="46" width="64" height="6" rx="3"/><rect x="20" y="37" width="6" height="12" rx="2"/><rect x="74" y="37" width="6" height="12" rx="2"/><ellipse cx="23" cy="36" rx="14" ry="3.5"/><ellipse cx="77" cy="36" rx="14" ry="3.5"/>',
+  // a slab of pavers seen from above and in front, one cracked
+  ground: '<path d="M22 52 L36 38 L86 38 L72 52 Z"/><path d="M72 52 L86 38 L86 56 L72 70 Z"/><rect x="22" y="52" width="50" height="18"/><path d="M34.5 52 L48.5 38 M59.5 52 L73.5 38 M29 45 L79 45" fill="none"/><path d="M50 38 L54 41 L50 45 L55 48 L51 52" fill="none" stroke="#6f7fbf" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
   wreck: '<path d="M20 46 L34 51 L34 63 L20 66 Z"/><rect x="33" y="45" width="34" height="25" rx="3"/><path d="M50 45 L52 31 Q54 24 63 24 L73 26 L71 32 L63 31 Q60 31 59 35 L58 45 Z"/>',
 };
 const FACE = { power: -13, wrongtree: -16, drone: -3 };
@@ -84,7 +86,7 @@ const FACE = { power: -13, wrongtree: -16, drone: -3 };
 const UNION = new Set(['wrongtree', 'power', 'drone']);   // the face higher up, where the thing is widest
 // where the tail hangs from: the body's bottom edge [left x, right x, y, how far the tail's top tucks up into the
 // body (default 3; the fence's covers the gaps between its pickets)], so the tail joins the body it belongs to
-const TAIL = { house: [30, 70, 70], shed: [30, 70, 70], fence: [26, 66, 70, 6], wrongtree: [42, 58, 70], power: [42.7, 55.9, 60], wreck: [33, 67, 70], car: [26, 74, 70], drone: [38, 62, 66] };
+const TAIL = { house: [30, 70, 70], shed: [30, 70, 70], fence: [26, 66, 70, 6], wrongtree: [42, 58, 70], power: [42.7, 55.9, 60], wreck: [33, 67, 70], car: [26, 74, 70], drone: [38, 62, 66], ground: [22, 72, 70] };
 function ghostTail([x0, x1, y, tuck = 3]) {
   // the wavy tail drawn for a 40-wide body ending at y 67, stretched to this body's width and down to y 92 (inside
   // the sticker's rim); its top tucks up into the body so the join is hidden under the fill pass
@@ -153,7 +155,7 @@ function broke() {
     '<text x="50" y="91" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="11" fill="#fff">$0</text>');
 }
 
-const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), drone: () => ghost('drone'),
+const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), drone: () => ghost('drone'), ground: () => ghost('ground'),
   cutself: () => lanyard('OOPS!', '#f2c230'), cutother: () => lanyard('SORRY!', '#8e5bd0'), rigcut, lower,
   perch: () => perch('#e0663a', 'GOING DOWN!'), perchother: () => perch('#8e5bd0', 'LOOK OUT!') };
 
@@ -186,6 +188,7 @@ export function stickerInfo(k, t = 0) {
     case 'power': return { name: 'Sorry, Electricity!', desc: 'You sawed through a power line, or your wood brought one down, this job.' };
     case 'car': return { name: 'Sorry, Car!', desc: 'Wood you sent, or a chipper or loader running away from you, smashed part of a parked car this job.' };
     case 'drone': return { name: 'Sorry, Drone!', desc: 'Your camera drone flew into something and broke this job.' };
+    case 'ground': return { name: 'Sorry, Ground!', desc: `You cracked $${CFG.STICKER_GROUND} or more of pavers, driveway or street this job, landing hard on it or with wood, a chipper or a loader you sent.` };
     case 'wreck': return { name: 'Sorry, Chipper!', desc: 'Wood you sent wrecked a chipper this job.' };
     case 'rigcut': return { name: 'Rigged', desc: 'On your spurs, you sawed free wood that was tied to the rigging rope.' };
     case 'lower': return { name: 'Soft landing', desc: `On the rope, you let a piece of ${CFG.STICKER_LOWER_KG} kg or more down onto the ground, and nothing broke for ${CFG.STICKER_LOWER_T} seconds after.` };

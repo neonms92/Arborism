@@ -2511,3 +2511,15 @@ gives pieces that were still loose new bodies where they started. My calls
 spin), pieces don't break buildings, and the frozen pieces stay until the next
 tree.
 
+
+D148 (2026-11-30, owner's ask): Sorry, Ground! ghost sticker, once per player
+per job, when that player has cracked STICKER_GROUND ($100, owner's figure) of
+paving in the job: pavers, driveway slabs and street patches, each counted at
+its *_COST the first time it cracks, as the job is charged (sim/damage.js). So
+one driveway slab ($400) or street patch ($600) gives it at once, pavers ($25)
+take four. Blame (sim/pavers.js, per paver per tick): a player whose own
+capsule landed hard on it, else Awards.culprit of the collider (the wood's
+last sawyer / handler, a chipper's last tower or feeder, the loader's last
+driver). My calls (unreviewed): a player's own hard landing counts; the tally
+is host-only like the other blame and starts again after a host handover; art
+is a ghost slab of pavers with a crack across the top.

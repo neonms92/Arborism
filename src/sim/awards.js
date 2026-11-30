@@ -23,6 +23,8 @@
 //   rigcut   on spurs, sawed free wood that has the rigging rope tied to it (D108)
 //   lower    holding the rope tail, let down a piece of STICKER_LOWER_KG or more onto the ground, and nothing was
 //            damaged (no 'damage' cost) for STICKER_LOWER_T seconds after
+//   ground   the player who has cracked STICKER_GROUND dollars' worth of pavers, driveway slabs and street this job
+//            (each the first time it cracks, at its *_COST): by landing hard on it, or with their wood, chipper or loader
 //   perch    sawed free the wood you are lanyarded to; perchother: wood someone else is lanyarded to
 // All but the tree and chipper tiers come once per player per job; cutother and perchother carry once: 1, and a
 // player's browser keeps them only the first time ever (stickerui.js).
@@ -43,12 +45,13 @@ export class Awards {
     this.yardSaw = new Map();     // yard tree (stand index) -> player who last sawed it
     this.lowered = new Set();     // pieces already let down (one try each)
     this.landing = null;          // {id, piece, until, dmg}: a heavy piece let down, waiting to see that nothing broke
+    this.paving = new Map();      // player id -> $ of paving they cracked this job
   }
 
   /** A new job (a tree has just grown): nothing handed out yet. */
   begin() {
     this.owed = { chop: {}, chip: {}, bin: {} }; this.any = false;
-    this.by.clear(); this.chipBy.clear(); this.sawn.clear(); this.lastSaw = -1; this.lowered.clear(); this.landing = null; this.yardSaw.clear();
+    this.by.clear(); this.chipBy.clear(); this.sawn.clear(); this.lastSaw = -1; this.lowered.clear(); this.landing = null; this.yardSaw.clear(); this.paving.clear();
     this.sim.emit({ t: 'job', id: Math.random().toString(36).slice(2, 10) });
   }
 
@@ -129,6 +132,12 @@ export class Awards {
   }
   /** Something of kind ('house', 'shed', 'fence', 'car', 'wreck') broke, hit by collider h. */
   broke(kind, h) { const id = this.culprit(h); if (id >= 0) this.give(kind, 0, [id]); }
+  /** Player id cracked paving worth cost dollars (sim/damage.js): Sorry, Ground! once it adds up to STICKER_GROUND. */
+  paved(id, cost) {
+    if (id === undefined || id < 0 || !(cost > 0)) return;
+    const n = (this.paving.get(id) || 0) + cost; this.paving.set(id, n);
+    if (n >= CFG.STICKER_GROUND) this.give('ground', 0, [id]);
+  }
   /** A power line snapped: a ghost bolt for whoever sawed it (id), else whoever's wood was on it lately (lines.js). */
   line(id) { if (id !== undefined && id >= 0) this.give('power', 0, [id]); }
   /** Player by sawed through victim's lanyard. */

@@ -25,6 +25,7 @@ export class Pavers {
     this.touch = new Set();          // collider handles that pressed on the ground this step
     this.log = null;                 // set to [] in the console to see every impact: arb.sim.pavers.log = []
     this.vel = new Map();            // body handle -> [vx,vy,vz, wx,wy,wz] at the end of last tick (= before this step)
+    this.blame = new Map();          // paver -> player to blame for this tick's crack there (damage.js reads it for Sorry, Ground!)
   }
 
   /** The ground collider (made again with each new terrain). */
@@ -52,6 +53,7 @@ export class Pavers {
   /** After the physics step. */
   post() {
     const sim = this.sim, pv = sim.world.paving;
+    this.blame.clear();
     if (pv && this.touch.size) {
       const out = [];
       for (const h of this.touch) this.impact(h, pv, out);
@@ -143,7 +145,12 @@ export class Pavers {
     }
     for (const [i, s] of share) {
       const e = E * s[0] / W, t = thrOf(pv.L.list[i].m);
-      if (e >= t) out.push([i, +(s[1] / s[0]).toFixed(3), +(s[2] / s[0]).toFixed(3), +(e / t).toFixed(3)]);
+      if (e >= t) {
+        out.push([i, +(s[1] / s[0]).toFixed(3), +(s[2] / s[0]).toFixed(3), +(e / t).toFixed(3)]);
+        // who cracked it: a player landing hard themselves, else whoever is behind the wood, chipper or loader
+        const by = pl ? pl.id : sim.awards.culprit(h);
+        if (by >= 0) this.blame.set(i, by);
+      }
     }
   }
 }
