@@ -1,12 +1,12 @@
 // The camera drones (src/drone.js, D145, D146) as drawn: a small quadcopter for every player with one out, flying
 // or parked, where aux says it is (eased between packets), its rotors spinning, its shell and arms in the pilot's
 // shirt colour; your own is not drawn while you look through it. Each drone's case (world.drones), open on the
-// ground in the same colour. The pieces of one that broke ('drone' event, off: 'crash'), tumbling down. And the
+// ground in the same colour. The pieces of broken ones (world.droneBits: posed from the host while loose, then where
+// they froze). And the
 // fading of buildings that stand in the way of a top-down or isometric view. No game rules.
 
 import * as THREE from 'three';
-import { CFG, DRONE_CASE as CASE } from '../config.js';
-import { groundY } from '../model/terrain.js';
+import { CFG, DRONE_CASE as CASE, DRONE_BITS } from '../config.js';
 
 const BODY = 0x2b2e33, ARM = 0x3a3e45, PROP = 0xd8dade;
 
@@ -59,13 +59,13 @@ export class DroneView {
     this.scene = scene; this.view = view;
     this.drones = new Map();      // player id -> {g, rotors, led, paint, p, yaw, pitch}
     this.cases = new Map();       // player id -> {g, paint, n}
-    this.bits = [];               // pieces of broken drones: {m, v, w, t}
+    this.bits = new Map();        // piece of a broken drone (world.droneBits id) -> mesh
     this.ghosted = new Map();     // mesh -> its own material (or 'hidden' for glass, which the lamps re-dress each frame)
     this.ghostMats = new Map();
   }
 
   /** aux.pl: draw a drone for each player with one up (not yours while you fly it: hide = your id). */
-  update(dt, aux, hide, shirtOf) {
+  update(dt, aux, hide, shirtOf, src) {
     const seen = new Set();
     if (!this.gone) this.gone = new Set();
     if (aux) for (const a of aux.pl) {
@@ -95,7 +95,7 @@ export class DroneView {
     for (const [id, d] of [...this.drones]) if (!seen.has(id) || this.gone.has(id)) { this.scene.remove(d.g); this.drones.delete(id); }
     for (const id of [...this.gone]) if (!seen.has(id)) this.gone.delete(id);
     this.updateCases(shirtOf);
-    this.updateBits(dt);
+    this.updateBits(src, shirtOf);
   }
 
   /** The cases on the ground: one for each drone out (world.drones). */
@@ -116,37 +116,30 @@ export class DroneView {
     }
   }
 
-  /** World events: a drone that broke falls apart where it was. */
+  /** World events: a drone that is gone is not drawn, though aux may still say where it was for a moment. */
   onEvent(ev) {
     if (ev.t !== 'drone' || !ev.off) return;
     if (!this.gone) this.gone = new Set();
-    this.gone.add(ev.id);                                   // (aux may still say where it was for a moment)
-    if (ev.off !== 'crash' || !ev.p) return;
-    const col = this.view.shirtOf(ev.id), mat = new THREE.MeshLambertMaterial({ color: col, flatShading: true }), dark = new THREE.MeshLambertMaterial({ color: ARM, flatShading: true });
-    const parts = [[0.16, 0.05, 0.2, dark], [0.12, 0.04, 0.14, mat], [0.025, 0.018, 0.22, mat], [0.025, 0.018, 0.22, mat], [0.025, 0.018, 0.22, mat], [0.025, 0.018, 0.22, mat],
-      [0.2, 0.004, 0.022, new THREE.MeshLambertMaterial({ color: PROP })], [0.2, 0.004, 0.022, new THREE.MeshLambertMaterial({ color: PROP })]];
-    for (const [x, y, z, m] of parts) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), m); mesh.castShadow = true;
-      mesh.position.fromArray(ev.p); mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-      this.scene.add(mesh);
-      const a = Math.random() * Math.PI * 2, s = 1 + Math.random() * 2;
-      this.bits.push({ m: mesh, v: new THREE.Vector3(Math.cos(a) * s, 1 + Math.random() * 2, Math.sin(a) * s), w: new THREE.Vector3(Math.random() * 12 - 6, Math.random() * 12 - 6, Math.random() * 12 - 6), t: 0 });
-    }
+    this.gone.add(ev.id);
   }
 
-  /** The pieces fall, bounce on the ground, lie there a while and go. */
-  updateBits(dt) {
+  /** The pieces of broken drones: where the host has them while loose (src.pose), else where the model says they lie. */
+  updateBits(src, shirtOf) {
     if (!this.gone) this.gone = new Set();
-    const t = this.view.world.terrain;
-    for (let i = this.bits.length - 1; i >= 0; i--) {
-      const b = this.bits[i], P = b.m.position;
-      b.t += dt;
-      if (b.t > 6) { this.scene.remove(b.m); b.m.geometry.dispose(); this.bits.splice(i, 1); continue; }
-      b.v.y -= CFG.GRAVITY * dt;
-      P.addScaledVector(b.v, dt);
-      const g = groundY(t, P.x, P.z) + 0.01;
-      if (P.y < g) { P.y = g; b.v.y = Math.abs(b.v.y) * 0.3; b.v.x *= 0.5; b.v.z *= 0.5; b.w.multiplyScalar(0.5); if (b.v.y < 0.3) { b.v.set(0, 0, 0); b.w.set(0, 0, 0); } }
-      b.m.rotation.x += b.w.x * dt; b.m.rotation.y += b.w.y * dt; b.m.rotation.z += b.w.z * dt;
+    const list = this.view.world.droneBits;
+    for (const [id, m] of [...this.bits]) if (!list.has(id)) { this.scene.remove(m); m.geometry.dispose(); this.bits.delete(id); }
+    for (const [id, b] of list) {
+      let m = this.bits.get(id);
+      if (!m) {
+        const D = DRONE_BITS[b.k] || DRONE_BITS[0], h = D[0];
+        const col = D[2] === 'paint' ? (b.c >= 0 ? b.c : shirtOf(b.o)) : D[2] === 'prop' ? PROP : ARM;
+        m = new THREE.Mesh(new THREE.BoxGeometry(2 * h[0], 2 * h[1], 2 * h[2]), new THREE.MeshLambertMaterial({ color: col, flatShading: true }));
+        m.castShadow = true; m.receiveShadow = true;
+        this.scene.add(m); this.bits.set(id, m);
+      }
+      const pose = !b.fz && src && src.pose ? src.pose(id) : null;
+      if (pose) { m.position.set(pose.p.x, pose.p.y, pose.p.z); m.quaternion.set(pose.q.x, pose.q.y, pose.q.z, pose.q.w); }
+      else { m.position.fromArray(b.p); m.quaternion.fromArray(b.q); }
     }
   }
 

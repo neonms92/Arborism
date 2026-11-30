@@ -471,6 +471,7 @@ export class Sim {
     if (this.tick % 30 === 15) this.awards.check();
     if (this.tick % 6 === 3) this.awards.lowering();
     if (this.tick % 30 === 0 && this.builds.born.size) this.builds.freezeDue();
+    if (this.tick % 30 === 10 && this.drones.bits.size) this.drones.freezeDue();
   }
 
   onContact(e) {
@@ -543,9 +544,10 @@ export class Sim {
     this.bins.eachBody(fn);
     this.loader.eachBody(fn);
     this.builds.eachBody(fn);
+    this.drones.eachBody(fn);
   }
   pose(id) {
-    const b = id >= PLAYER_BODY_ID ? this.players.list.get(id - PLAYER_BODY_ID)?.body : (id >= CHIPPER_BODY_ID && id < CHIPPER_BODY_ID + 1000 && this.chipper.bodyOf(id)) || this.bodies.get(id) || this.builds.body(id) || this.chipper.partBody(id) || this.bins.body(id) || this.loader.bodyOf(id);
+    const b = id >= PLAYER_BODY_ID ? this.players.list.get(id - PLAYER_BODY_ID)?.body : (id >= CHIPPER_BODY_ID && id < CHIPPER_BODY_ID + 1000 && this.chipper.bodyOf(id)) || this.bodies.get(id) || this.builds.body(id) || this.chipper.partBody(id) || this.bins.body(id) || this.loader.bodyOf(id) || this.drones.body(id);
     return b ? { p: b.translation(), q: b.rotation() } : null;
   }
   /** Jump the clock to the next sunrise, noon, sunset or midnight (the Tab menu). */

@@ -7,8 +7,12 @@
 //   - its own case, once it has been away from it: it goes back in, and both are put away ('drone' off: 'dock')
 // The drone is not a Rapier body: it pushes nothing. Its path since the last check is swept with a ball DRONE_R
 // round, so a fast drone does not pass through a branch between two inputs. Runs in a worker: no DOM.
+//
+// A broken drone falls apart (D147): its pieces (DRONE_BITS) are loose Rapier bodies that tumble and clatter like any
+// other debris, in snapshots like the rest, and DEBRIS_FREEZE seconds later, once they have come to rest, a
+// 'dronefreeze' event leaves them as scenery where they lie, as a broken building's pieces are (D94).
 
-import { CFG, MODE, DRONE_CASE as CASE } from '../config.js';
+import { CFG, MODE, DRONE_CASE as CASE, DRONE_BITS } from '../config.js';
 
 const AWAY = 1;               // m from its case before it can go back in
 
@@ -16,6 +20,7 @@ export class Drones {
   constructor(sim) {
     this.sim = sim;
     this.st = new Map();      // player id -> {n: the launch, prev: [x, y, z] last checked, armed: has been away from the case}
+    this.bits = new Map();    // piece of a broken drone (world.droneBits id) -> {body, t0: the tick it was made}
   }
 
   /** Player p pressed {drone} with none out: put its case down and say where the drone starts. */
@@ -75,9 +80,10 @@ export class Drones {
     return 'something';
   }
 
-  /** After the physics step: what each drone touched since the last check. */
+  /** After the physics step: what each drone touched since the last check, and the pieces of broken ones. */
   step() {
     const sim = this.sim, w = sim.world;
+    this.stepBits();
     for (const id of [...this.st.keys()]) if (!w.drones.has(id)) this.st.delete(id);
     for (const [id, d] of w.drones) {
       const p = sim.players.list.get(id);
@@ -117,10 +123,48 @@ export class Drones {
     return null;
   }
 
+  // ---- the pieces of broken drones ----
+  /** Bodies for new pieces (and for pieces a new host finds still loose); none for pieces gone from the model. */
+  stepBits() {
+    const sim = this.sim, R = sim.R, w = sim.world;
+    for (const [id, b] of [...this.bits]) { const m = w.droneBits.get(id); if (!m || m.fz) { sim.rapier.removeRigidBody(b.body); this.bits.delete(id); } }
+    for (const [id, m] of w.droneBits) {
+      if (m.fz || this.bits.has(id)) continue;
+      const D = DRONE_BITS[m.k] || DRONE_BITS[0], a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 2;
+      // knocked apart: out every way and a little up, spinning
+      const body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(m.p[0], m.p[1], m.p[2]).setRotation({ x: m.q[0], y: m.q[1], z: m.q[2], w: m.q[3] })
+        .setLinvel(Math.cos(a) * sp, 0.5 + Math.random() * 1.5, Math.sin(a) * sp).setAngvel({ x: Math.random() * 16 - 8, y: Math.random() * 16 - 8, z: Math.random() * 16 - 8 })
+        .setLinearDamping(0.05).setAngularDamping(0.3).setCcdEnabled(true));
+      sim.rapier.createCollider(R.ColliderDesc.cuboid(D[0][0], D[0][1], D[0][2]).setMass(D[1]).setFriction(0.6).setRestitution(0.35), body);
+      this.bits.set(id, { body, t0: sim.tick });
+    }
+  }
+  /** Calls fn(id, translation, rotation, awake) for every loose piece (snapshots). */
+  eachBody(fn) { for (const [id, b] of this.bits) fn(id, b.body.translation(), b.body.rotation(), !b.body.isSleeping()); }
+  body(id) { const b = this.bits.get(id); return b ? b.body : null; }
+  /** Pieces old and slow enough to be scenery now: one 'dronefreeze' event (as Builds.freezeDue). */
+  freezeDue() {
+    const sim = this.sim, age = CFG.DEBRIS_FREEZE * 60, list = [];
+    for (const [id, { body, t0 }] of this.bits) {
+      if (sim.tick - t0 < age) continue;
+      if (!body.isSleeping() && sim.tick - t0 < 2 * age) { const v = body.linvel(), vx = v.x, vy = v.y, vz = v.z; if (Math.hypot(vx, vy, vz) > CFG.DEBRIS_FREEZE_V) continue; }
+      const t = body.translation(), p = [+t.x.toFixed(4), +t.y.toFixed(4), +t.z.toFixed(4)];
+      const r = body.rotation(), q = [+r.x.toFixed(5), +r.y.toFixed(5), +r.z.toFixed(5), +r.w.toFixed(5)];
+      list.push({ id, p, q });
+    }
+    if (list.length) sim.emit({ t: 'dronefreeze', list });   // (stepBits then drops their bodies)
+  }
+
   /** The drone is gone: back in its case ('dock') or broken ('crash', at world point at, on `what`: words). */
   end(p, how, at, what = '') {
     const sim = this.sim, yaw = p.dr ? p.dr[3] : 0;
-    sim.emit({ t: 'drone', id: p.id, off: how, p: at.map((x) => +x.toFixed(3)), ry: +yaw.toFixed(3), ...(what ? { what } : {}) });
+    let bits = null, col = -1;
+    if (how === 'crash') {          // its pieces, each a little way from where it broke, in the pilot's colour
+      const w = sim.world, P = w.players.get(p.id);
+      col = P && P.color >= 0 ? P.color : -1;
+      bits = DRONE_BITS.map((_, k) => [w.newId(), k, ...at.map((x, j) => +(x + (j === 1 ? 0.04 * k : (Math.random() - 0.5) * 0.2)).toFixed(3))]);
+    }
+    sim.emit({ t: 'drone', id: p.id, off: how, p: at.map((x) => +x.toFixed(3)), ry: +yaw.toFixed(3), ...(what ? { what } : {}), ...(bits ? { bits, col } : {}) });
     this.st.delete(p.id);
     p.dr = null;
     if (how === 'crash') {
