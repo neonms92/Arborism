@@ -207,6 +207,11 @@ export const CFG = {
   GOE_REPLAN: 3,           // s between fresh paths (wood moves)
   GOE_BOX: [0.37, 0.88, 0.16],   // m, half sizes: the box he is while switched off (arms' width, his height, the torso's depth) (D118)
   GOE_OFF_FRICTION: 0.4,   // friction of that box on what it lies or slides on
+  GOE_RISE_W: 2.0,         // rad/s: switched on while tipped over, he turns himself upright this fast (D151)...
+  GOE_RISE_F: 1200,        // N: ...pushing his top end round with at most this (lying flat, his own weight takes ~420)
+  GOE_RISE_DONE: 0.1,      // rad: this near upright (and not tipping) he stands up on his legs...
+  GOE_RISE_REST: 0.3,      // rad: ...or this near and at rest (flat on a slope, he cannot get nearer)
+  GOE_RISE_MAX: 4,         // s: held down longer than this (a log on him), he stands up anyway at the nearest clear spot
   GOE_BUTTON: [0.28, 0.33],      // m: his power button, on top of his right shoulder ([right, up] from his middle)
   GOE_FOLLOW_FAR: 3.5,     // m: his owner further off than this and he walks after them (D134)...
   GOE_FOLLOW_NEAR: 2.0,    // m: ...until he is this close

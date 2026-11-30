@@ -30,7 +30,7 @@ export function cleanDrone(d) {
   return [d[0], d[1], d[2], d[3], d[4], Math.max(0, Math.min(100, d[5] || 0)), d[6] ? 1 : 0];
 }
 const UP = new THREE.Vector3(0, 1, 0);
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export class Players {
   constructor(sim) { this.sim = sim; this.list = new Map(); }
@@ -79,31 +79,95 @@ export class Players {
     this.sim.emit({ t: 'player', id, leave: 1 });
   }
   // ---- G.O.E.'s power (D118): switched off, a bot is a rigid box that tips, slides and can be grabbed ----
-  /** Switch bot p off (on = false) or back on. Off: his capsule becomes a box the size of him, free to turn; on: he
-   *  stands back up, upright, at the nearest clear spot where he lay. Anyone holding him lets go when he wakes. */
+  /** Is bot p switched on (working, or still getting up)? */
+  isOn(p) { return !p.off || !!p.rise; }
+  /** Switch bot p off (on = false) or back on. Off: his capsule becomes a box the size of him, free to turn. On: he
+   *  gets up (D151): still that box, he turns himself upright with his own torque (riseStep), then stands as a capsule.
+   *  Anyone holding him lets go when he wakes. */
   setPower(p, on) {
-    if (!p.bot || !!p.off === !on) return;
-    const sim = this.sim, R = sim.R, body = p.body;
-    if (!on) { sawOff(sim, p); if (p.mode === MODE.ROPE) this.leaveRope(p); this.toGround(p); p.grab = null; p.ch = null; }
-    sim.colPlayer.delete(p.col.handle);
-    sim.rapier.removeCollider(p.col, false);
+    if (!p.bot || this.isOn(p) === on) return;
     if (on) {
       for (const o of this.list.values()) if (o.grab && o.grab.bot === p.id) o.grab = null;
-      const r = body.rotation(), yaw = Math.atan2(2 * (r.w * r.y + r.x * r.z), 1 - 2 * (r.y * r.y + r.x * r.x));   // the way his front faced, if upright
-      p.col = sim.rapier.createCollider(R.ColliderDesc.capsule(CFG.P_HALF, CFG.P_RADIUS).setMass(CFG.P_MASS)
-        .setFriction(0).setFrictionCombineRule(R.CoefficientCombineRule.Min).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(300), body);
-      body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); body.setAngvel({ x: 0, y: 0, z: 0 }, true); body.lockRotations(true, true);
-      const t = body.translation(), c = this.safeSpot(p, t.x, t.z, 0, 0.3);   // (a distance of 0 there would be no angle step)
-      body.setTranslation({ x: c[0], y: c[1], z: c[2] }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      p.input.yaw = yaw; p.vPre.set(0, 0, 0); p.hit = 0; p.off = false;
-    } else {
-      const H = CFG.GOE_BOX;
-      p.col = sim.rapier.createCollider(R.ColliderDesc.cuboid(H[0], H[1], H[2]).setMass(CFG.P_MASS).setFriction(CFG.GOE_OFF_FRICTION), body);
-      // the box turns with the way he faced (the capsule never turns: his facing was only his look yaw)
-      const y = p.input.yaw / 2;
-      body.lockRotations(false, true); body.setRotation({ x: 0, y: Math.sin(y), z: 0, w: Math.cos(y) }, true);
-      p.off = true;
+      p.rise = { t: 0, still: 0, rest: 0 };
+      p.body.wakeUp();
+      return;
     }
+    if (p.rise) { p.rise = null; return; }             // switched off again while getting up: he is still the box
+    const sim = this.sim, R = sim.R, body = p.body;
+    sawOff(sim, p); if (p.mode === MODE.ROPE) this.leaveRope(p); this.toGround(p); p.grab = null; p.ch = null;
+    sim.colPlayer.delete(p.col.handle);
+    sim.rapier.removeCollider(p.col, false);
+    const H = CFG.GOE_BOX;
+    p.col = sim.rapier.createCollider(R.ColliderDesc.cuboid(H[0], H[1], H[2]).setMass(CFG.P_MASS).setFriction(CFG.GOE_OFF_FRICTION), body);
+    // the box turns with the way he faced (the capsule never turns: his facing was only his look yaw)
+    const y = p.input.yaw / 2;
+    body.lockRotations(false, true); body.setRotation({ x: 0, y: Math.sin(y), z: 0, w: Math.cos(y) }, true);
+    p.off = true;
+    sim.colPlayer.set(p.col.handle, p.id);
+  }
+  /** Getting up (D151), each tick while p.rise. He pushes his higher end (head, or feet when he is on his head) up and
+   *  round, levering about the end on the ground, as arms on the ground would: a force at that end, steering its
+   *  speed to swing him upright at GOE_RISE_W, at most GOE_RISE_F (lying flat it takes about half his weight, so a
+   *  heavy log on him holds him down). A small torque stops him spinning about the vertical. Near enough upright and
+   *  still, he stands (stand); held down for GOE_RISE_MAX, he stands anyway where he can.
+   *  (A torque about his middle was tried first: it drives his low end into the ground and the contact throws him.) */
+  riseStep(p, dt) {
+    const r = p.rise, body = p.body; r.t += dt;
+    const q = body.rotation(); _q.set(q.x, q.y, q.z, q.w);
+    const wv = body.angvel(), w = { x: wv.x, y: wv.y, z: wv.z };   // (Rapier hands back a reused buffer)
+    const lv = body.linvel(), v = { x: lv.x, y: lv.y, z: lv.z };
+    const ct = body.worldCom(), c = { x: ct.x, y: ct.y, z: ct.z };
+    const up = _a.set(0, 1, 0).applyQuaternion(_q);
+    const tilt = Math.acos(Math.max(-1, Math.min(1, up.y)));
+    const tip = Math.hypot(w.x, w.z);
+    if (tilt < CFG.GOE_RISE_DONE && tip < 0.5) r.still += dt; else r.still = 0;
+    if (tilt < CFG.GOE_RISE_REST && tip < 0.15) r.rest += dt; else r.rest = 0;   // feet flat on a slope: as near as he gets
+    if (r.still > 0.1 || r.rest > 0.2 || r.t > CFG.GOE_RISE_MAX) { this.stand(p); return; }
+    // the level axis to turn about to bring his up to the sky (upside down, any will do: his own right)
+    const ax = _b.set(-up.z, 0, up.x);
+    if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0).applyQuaternion(_q).setY(0);
+    if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0);
+    ax.normalize();
+    const H = CFG.GOE_BOX, m = body.mass(), e = up.y >= 0 ? 1 : -1, arm = 2 * H[1];
+    // the end that moves: its place, its speed, and the way it goes as he turns upright (ax x up, for the head)
+    const end = _c.copy(up).multiplyScalar(e * H[1]).add(c);
+    const rx = end.x - c.x, ry = end.y - c.y, rz = end.z - c.z;
+    const ve = { x: v.x + w.y * rz - w.z * ry, y: v.y + w.z * rx - w.x * rz, z: v.z + w.x * ry - w.y * rx };
+    const tg = _d.copy(ax).cross(up).multiplyScalar(e).normalize();
+    // the speed wanted along that way (easing off over the last half radian), and none sideways (along ax)
+    // (his turning speed is what is steered: his low end may slide, so the end's own speed would not say it)
+    const want = Math.min(CFG.GOE_RISE_W, CFG.GOE_RISE_W * tilt / 0.5) * arm;
+    const along = (w.x * ax.x + w.y * ax.y + w.z * ax.z) * arm, side = ve.x * ax.x + ve.y * ax.y + ve.z * ax.z;
+    // the end's effective mass swinging about the other end, (I + m hy^2) / (2 hy)^2, is about m / 3 (less when that
+    // end slides); closing the gap over 0.15 s keeps the swing from hunting
+    const k = m / 4 / 0.15;
+    // (plus holding his weight about the low end: lifting it while he lies, holding it back as he tips off his head)
+    const fT = k * (want - along) + e * m * CFG.GRAVITY * Math.sin(tilt) / 2, fS = -k * side;
+    let fx = tg.x * fT + ax.x * fS, fy = tg.y * fT + ax.y * fS, fz = tg.z * fT + ax.z * fS;
+    const n = Math.hypot(fx, fy, fz); if (n > CFG.GOE_RISE_F) { const s = CFG.GOE_RISE_F / n; fx *= s; fy *= s; fz *= s; }
+    body.addForceAtPoint({ x: fx, y: fy, z: fz }, { x: end.x, y: end.y, z: end.z }, true);
+    const Iy = m / 3 * (H[0] * H[0] + H[2] * H[2]);
+    body.addTorque({ x: 0, y: -Iy * w.y / Math.max(dt, 0.06), z: 0 }, true);
+  }
+  /** Bot p, switched on, stands up as a capsule where his box is now (or the nearest clear spot), facing where it faced. */
+  stand(p) {
+    const sim = this.sim, R = sim.R, body = p.body;
+    p.rise = null;
+    for (const o of this.list.values()) if (o.grab && o.grab.bot === p.id) o.grab = null;
+    sim.colPlayer.delete(p.col.handle);
+    sim.rapier.removeCollider(p.col, false);
+    // the way his front (-z) faced, flattened
+    const r = body.rotation(); _q.set(r.x, r.y, r.z, r.w);
+    const f = _a.set(0, 0, -1).applyQuaternion(_q), u = _b.set(0, 1, 0).applyQuaternion(_q);
+    if (Math.hypot(f.x, f.z) < 0.3) f.copy(u).multiplyScalar(-Math.sign(f.y) || 1);   // face down or up: his head's way, or his feet's
+    const yaw = Math.atan2(-f.x, -f.z);
+    p.col = sim.rapier.createCollider(R.ColliderDesc.capsule(CFG.P_HALF, CFG.P_RADIUS).setMass(CFG.P_MASS)
+      .setFriction(0).setFrictionCombineRule(R.CoefficientCombineRule.Min).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(300), body);
+    body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); body.setAngvel({ x: 0, y: 0, z: 0 }, true); body.lockRotations(true, true);
+    const t = body.translation(), here = [t.x, Math.max(t.y, sim.groundY(t.x, t.z) + CFG.P_HALF + CFG.P_RADIUS), t.z];
+    const c = this.clearAt(p, here) ? here : this.safeSpot(p, t.x, t.z, 0, 0.3);   // (a distance of 0 there would be no angle step)
+    body.setTranslation({ x: c[0], y: c[1], z: c[2] }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    p.input.yaw = yaw; p.vPre.set(0, 0, 0); p.hit = 0; p.off = false;
     sim.colPlayer.set(p.col.handle, p.id);
   }
   /** The point world w on bot o, in his own frame (x his right, y up, -z his front). */
@@ -379,7 +443,7 @@ export class Players {
     if (g.bot !== undefined) {
       // switched-off G.O.E., anywhere on his box: held like a bin
       const o = this.list.get(g.bot);
-      if (!o || !o.off) { p.grab = null; return; }
+      if (!o || !o.off || o.rise) { p.grab = null; return; }
       return this.holdBody(p, g, o.body, this.botWorld(o, g.p, _b), Math.min(CFG.P_MASS, o.body.mass()), dt, `${this.name(o.id)} pulled out of your hands`);
     }
     const ch = g.chip ? sim.chipper.unit(g.k) : null, bin = g.bin !== undefined ? sim.bins.unit(g.bin) : null;
@@ -487,11 +551,12 @@ export class Players {
   prePlayer(p, dt) {
     const sim = this.sim, inp = p.input, w = sim.world;
     const pressed = {};
-    p.body.resetForces(true);          // the legs' hold on a slope (ground) is set again each tick it applies
+    p.body.resetForces(true); p.body.resetTorques(true);   // (G.O.E. getting up turns himself, riseStep) the legs' hold on a slope (ground) is set again each tick it applies
     if (p.off) {                       // switched off (G.O.E.): a box with no legs, no hands and no say
       for (const k of COUNTERS) p.last[k] = inp.c[k];
       p.prompt = ''; p.grab = null; p.walk = null;
       const v = p.body.linvel(); p.vPre.set(v.x, v.y, v.z);
+      if (p.rise) this.riseStep(p, dt);
       return;
     }
     for (const k of COUNTERS) { pressed[k] = p.primed && inp.c[k] !== p.last[k]; p.last[k] = inp.c[k]; }
@@ -670,14 +735,14 @@ export class Players {
     if (racked) {
       if (pressed.interact) { p.chLock.add('lanyard'); sim.goe.unrack(racked.slot, p, racked.point); }
       first = '{interact}: grab G.O.E.';
-    } else if (bot && (bot.button || bot.o.off)) {
+    } else if (bot && (bot.button || (bot.o.off && !bot.o.rise))) {
       const nm = this.name(bot.o.id);
       if (pressed.interact) {
         p.chLock.add('lanyard');
-        if (bot.button) { this.setPower(bot.o, !!bot.o.off); this.sim.goe.switched(bot.o, p); }
+        if (bot.button) { this.setPower(bot.o, !this.isOn(bot.o)); this.sim.goe.switched(bot.o, p); }
         else p.grab = { bot: bot.o.id, p: bot.local, L0: Math.max(0.2, this.hands(p, _a).distanceTo(bot.point)), prev: 0 };
       }
-      first = bot.button ? (bot.o.off ? `{interact}: switch ${nm} on` : `{interact}: switch ${nm} off`) : `{interact}: grab ${nm}`;
+      first = bot.button ? (!this.isOn(bot.o) ? `{interact}: switch ${nm} on` : `{interact}: switch ${nm} off`) : `{interact}: grab ${nm}`;
     } else if (ld && !p.chips && !p.grab) {
       // the grapple loader: {interact} anywhere on it steps up onto its platform and takes the controls
       if (pressed.interact) { sim.loader.mount(p); p.chLock.add('lanyard'); }
@@ -851,7 +916,7 @@ export class Players {
       if (p.place) this.placeClear(p);
       if (p.mode === MODE.CLIMB || p.mode === MODE.DRIVE || p.mode === MODE.CLAW) continue;    // (a driver's jolts: sim/loader.js post)
       const v = p.body.linvel();
-      if (p.off) { const t = p.body.translation(); if (t.y < this.sim.groundY(t.x, t.z) - 20) this.setPower(p, true); continue; }   // a switched-off box feels nothing
+      if (p.off) { const t = p.body.translation(); if (t.y < this.sim.groundY(t.x, t.z) - 20) { this.setPower(p, true); this.stand(p); } continue; }   // a switched-off box feels nothing
       const dv = Math.hypot(v.x - p.vPre.x, v.y - p.vPre.y, v.z - p.vPre.z);
       if (dv > CFG.DV_SHAKEN && !this.soft(p)) this.impact(p, dv);
       const t = p.body.translation();
@@ -864,7 +929,7 @@ export class Players {
     for (const p of this.list.values()) {
       const s = p.saw;
       out.push({
-        id: p.id, m: p.mode, inj: p.inj, sk: p.shakenT > 0 ? 1 : 0, ck: +(p.chips || 0).toFixed(4), hd: p.held ? 1 : 0, gk: p.grab && p.grab.chip ? p.grab.k || 0 : 0, gr: p.grab && p.grab.bot === undefined ? [p.grab.chip ? -1 : p.grab.bin !== undefined ? -2 - p.grab.bin : p.grab.seg, ...p.grab.p.map((x) => +x.toFixed(3))] : 0, gb: p.grab && p.grab.bot !== undefined ? [p.grab.bot, ...p.grab.p.map((x) => +x.toFixed(3))] : 0, of: p.off ? 1 : 0, ch: p.ch ? +Math.min(1, p.ch.t / Math.max(1e-3, p.ch.need)).toFixed(2) : 0, yaw: +p.input.yaw.toFixed(2), pt: +p.input.pitch.toFixed(2), pr: p.prompt,
+        id: p.id, m: p.mode, inj: p.inj, sk: p.shakenT > 0 ? 1 : 0, ck: +(p.chips || 0).toFixed(4), hd: p.held ? 1 : 0, gk: p.grab && p.grab.chip ? p.grab.k || 0 : 0, gr: p.grab && p.grab.bot === undefined ? [p.grab.chip ? -1 : p.grab.bin !== undefined ? -2 - p.grab.bin : p.grab.seg, ...p.grab.p.map((x) => +x.toFixed(3))] : 0, gb: p.grab && p.grab.bot !== undefined ? [p.grab.bot, ...p.grab.p.map((x) => +x.toFixed(3))] : 0, of: p.off ? (p.rise ? 2 : 1) : 0, ch: p.ch ? +Math.min(1, p.ch.t / Math.max(1e-3, p.ch.need)).toFixed(2) : 0, yaw: +p.input.yaw.toFixed(2), pt: +p.input.pitch.toFixed(2), pr: p.prompt,
         // [seg, t, side, end stop, armed, riding]: enough for a client to carry on climbing from (net/predict.js)
         cl: p.cl ? [p.cl.seg, +p.cl.t.toFixed(5), p.cl.side.map((x) => +x.toFixed(4)), p.cl.end || 0, p.cl.armed ? 1 : 0, p.ride ? 1 : 0] : 0, n: p.inN || 0,
         dr: p.dr ? p.dr.slice(0, 5).map((x) => +x.toFixed(2)) : 0, dk: p.dr && p.dr[6] ? 1 : 0,   // the camera drone: [x, y, z, yaw, pitch]; dk: parked

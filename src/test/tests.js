@@ -5,6 +5,7 @@
 // Values are in the manifest's units; `scale` converts a cfg param to CFG units.
 // A criterion: { text, ok, value?, limit?, margin? } (margin > 0 = inside the limit, as a fraction of it).
 
+import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, TEST_DEFAULTS } from '../config.js';
 import { segLen, segAxis, segMass, lerp3 } from '../model/world.js';
 import { layout, gridFor, kerfStrain } from '../model/fibres.js';
@@ -13,6 +14,7 @@ import { frameApply } from '../model/flex.js';
 import { DEG, Member, dot, sub, norm } from './harness.js';
 import { cantilever, yieldMoment, edgeStress, bimodularCircle } from './analytic.js';
 import { TRUCK, worldToFrame } from '../model/loader.js';
+import { Goe } from '../sim/goe.js';
 
 // ---------- criteria ----------
 const rel = (lim) => Math.abs(lim) || 1;
@@ -890,6 +892,53 @@ export const TESTS = [
       is('the pole above came free', m.upperSegs > 0, m.upperSegs),
     ],
     view: () => ({ target: [5, 2, 3], dist: 18, yaw: -0.6, pitch: 0.4 }),
+  },
+  {
+    id: 'FM-55', title: 'G.O.E. switched on while tipped over gets up smoothly', time: 12,
+    params: { TILT: P([20, 180], [0, 180], 90, '°'), ROLL: P([0, 90], [0, 90], 0, '°') },
+    async run(env, p) {
+      // a switched-off G.O.E. dropped at the origin tipped TILT backwards (about his right) then ROLL onto his side;
+      // his owner stands 4 m off. Once he lies still, his button is pressed.
+      const ctx = await env.ctx(), sim = ctx.sim, pl = sim.players;
+      pl.add(1, 'Tester', 0x3a9be8, [], false, [-4, 0]);
+      const g = new Goe(sim, 0, 1), b = g.spawn([0, 0]);
+      sim.goe.bots.set(b.id, g);
+      pl.setPower(b, false);
+      const qa = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), p.TILT * DEG);
+      const qb = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), p.ROLL * DEG);
+      const q = qb.multiply(qa);
+      b.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+      b.body.setTranslation({ x: 0, y: sim.groundY(0, 0) + 1.0, z: 0 }, true);
+      await ctx.run(3);
+      const tiltOf = () => { const r = b.body.rotation(); return Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (r.x * r.x + r.z * r.z)))) / DEG; };
+      const m = { tilt0: +tiltOf().toFixed(1), stood: false, riseT: NaN, maxW: 0, jump: NaN, tiltAtStand: NaN, inj: 0 };
+      pl.setPower(b, true);
+      const t0 = sim.tick; let last = null, lastTilt = 0;
+      await ctx.run(8, () => {
+        if (b.off) {
+          const w = b.body.angvel(), t = b.body.translation();
+          m.maxW = Math.max(m.maxW, Math.hypot(w.x, w.y, w.z)); last = { x: t.x, y: t.y, z: t.z }; lastTilt = tiltOf();
+          return false;
+        }
+        const t = b.body.translation();
+        m.stood = true; m.riseT = +((sim.tick - t0) * CFG.TICK).toFixed(2);
+        m.jump = last ? +Math.hypot(t.x - last.x, t.y - last.y, t.z - last.z).toFixed(3) : 0;
+        m.tiltAtStand = +lastTilt.toFixed(1);
+        return true;
+      });
+      await ctx.run(1);
+      m.maxW = +m.maxW.toFixed(2); m.inj = b.inj; m.mode = b.mode;
+      return m;
+    },
+    judge: (m) => [
+      is('stood up on his legs', m.stood, m.riseT),
+      le('within 4 s of the button (s)', m.riseT, 4),
+      le('near upright when he stands (°, no snap)', m.tiltAtStand, 8),
+      le('no jump when he stands (m)', m.jump, 0.15),
+      le('turns no faster than 1.5 x GOE_RISE_W (rad/s)', m.maxW, 1.5 * CFG.GOE_RISE_W),
+      is('unhurt', m.inj === 0, m.inj),
+    ],
+    view: () => ({ target: [0, 0.8, 0], dist: 5, yaw: -0.8, pitch: 0.3 }),
   },
   {
     id: 'FM-40', title: 'A generated tree stands up', time: 30, exploreN: 2000, seed: TREE_SEED,

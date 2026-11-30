@@ -837,3 +837,20 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   odd numbers. Slenderness is enforced by clamping the diameter.
 - **FM-41** loads each limb (a chain that starts on the trunk) at 2/3 of its
   length for 3 s, then waits 1 s before the next.
+
+
+### FM-55 G.O.E. switched on while tipped over gets up smoothly
+
+*Why (owner, 2026-11-30, D151):* power-on should have him right himself
+smoothly, not snap upright.
+
+- **Scenario:** a switched-off G.O.E. dropped at the origin, turned TILT
+  backwards about his right then ROLL about his front, settles for 3 s (on his
+  back, side, front or head); his owner stands 4 m off. His power is switched
+  on and the run goes on until he stands (8 s at most).
+- **Parameters:** TILT 20 – 180°, ROLL 0 – 90°.
+- **Pass if:** he stands on his legs; within 4 s; under 8° from upright when
+  he turns into the standing capsule; it moves him under 0.15 m; he turns no
+  faster than 1.5 × GOE_RISE_W; unhurt.
+- **Measured on 2026-11-30:** 21 / 21 must points; up in 1.4 – 2.2 s,
+  at most 2.3 rad/s.

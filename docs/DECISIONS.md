@@ -2541,3 +2541,28 @@ inline-block slots with a min-width (tension 7.5ch, wraps 2ch, holder name
 holder is named with playerName, so G.O.E. reads "G.O.E." instead of his
 player id (P96 for the second rack slot). My calls (unreviewed): the widths;
 "tied off" vs "held by" still swap widths, since that changes rarely.
+
+D151 (2026-11-30, owner's ask): switched on while tipped over, G.O.E. gets
+up smoothly instead of snapping upright. He stays the switched-off box
+(players.isOn: `p.rise` set, eyes and lamp on, aux `of: 2`) and pushes his
+higher end (head, or feet when he is on his head) up and round with a force
+at that end (players.riseStep), as arms on the ground would: it steers his
+turning speed towards GOE_RISE_W (2 rad/s, easing off over the last half
+radian), adds half his weight times sin(tilt) to hold up his weight about the
+low end, damps sideways and vertical-axis spin, and is capped at GOE_RISE_F
+(1200 N; lying flat takes about 420 N). Within GOE_RISE_DONE (0.1 rad) of
+upright and not tipping, or within GOE_RISE_REST (0.3 rad) and at rest for
+0.2 s (his feet flat on a slope can hold him a few degrees off), he turns into
+the standing capsule where he is (a clear spot, else the nearest one as
+before). Held down for GOE_RISE_MAX (4 s,
+a log on him), he stands at the nearest clear spot as before. His button
+while getting up switches him off again; he cannot be grabbed while getting
+up. A torque about his middle was tried first: it drives his low end into
+the ground and the contact throws him. Finding on the way: prePlayer called
+resetForces but not resetTorques, so any torque on a player body (a force at
+a point included) piled up tick on tick; it now resets both. FM-55 (21 / 21
+must points): up in 1.4 – 2.2 s from his back, side, front or head, no more
+than 2.3 rad/s, under 4° at the switch, no jump. My calls (unreviewed): the speed,
+the force cap, the 4 s give-up, and that a falling-through-the-world rescue
+still stands him at once.
+
