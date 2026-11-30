@@ -4,12 +4,11 @@
 // out with the wreck). No game rules.
 
 import * as THREE from 'three';
-import { SHAPE, CHIPPER_BODY_ID, pileShape, chipToWorld, WRECK, cageArc, floodLamps } from '../model/chipper.js';
+import { SHAPE, CHIPPER_BODY_ID, pileShape, chipToWorld, WRECK, cageArc, floodLamps, CHUTE } from '../model/chipper.js';
 import { CFG } from '../config.js';
 import { compose } from '../model/builds.js';
 import { groundY } from '../model/terrain.js';
 
-const CHUTE = [[0.2, 0.45, 0.3], [0.2, 1.45, 0.35], [0.2, 1.75, 0.8], [0.2, 1.55, 1.35]];   // discharge chute, chipper-local
 const SPRAY = 48;
 const _lit = new THREE.Color(0xfff6dc);    // a floodlight's lens when it is on
 

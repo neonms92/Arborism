@@ -33,7 +33,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
 import { segMass } from '../model/world.js';
-import { SHAPE, parkedPose, pileShape, chipToWorld, CHIPPER_BODY_ID, WRECK, cageArc } from '../model/chipper.js';
+import { SHAPE, parkedPose, pileShape, chipToWorld, CHIPPER_BODY_ID, WRECK, cageArc, frameParts } from '../model/chipper.js';
 import { compose } from '../model/builds.js';
 
 const THROAT = 0.3;                  // m: the feed point counts as in the mouth within this of the hopper's axis
@@ -134,6 +134,13 @@ export class Chippers {
   eachBody(fn) { for (const u of this.units) u.eachBody(fn); }
   eachRigid(fn) { for (const u of this.units) u.eachRigid(fn); }
   solid(h) { return this.units.some((u) => u.solid(h)); }
+  /** Is collider h a chipper's roll cage dome? (A drone goes by the frame instead: frameHit.) */
+  isCage(h) { return this.units.some((u) => u.cageCol === h); }
+  /** A chipper's cage collider handle if a drone's shape at (pos, rot) touches its frame, engine cover, chute or rack, else null (D155). */
+  frameHit(shape, pos, rot) {
+    for (const u of this.units) { const h = u.frameHit(shape, pos, rot); if (h !== null) return h; }
+    return null;
+  }
   has(h) { return this.units.some((u) => u.has(h)); }
   partBody(id) { for (const u of this.units) { const b = u.partBody(id); if (b) return b; } return null; }
   /** The body of transform snapshot id (CHIPPER_BODY_ID + k), or null. */
@@ -211,6 +218,8 @@ export class Chipper {
   constructor(sim, k = 0) {
     this.sim = sim; this.k = k;
     this.body = null;
+    this.cageCol = null;             // the roll cage dome's collider handle
+    this.frame = null;               // Rapier shapes of what a drone hits above the chassis (frameHit)
     this.cols = new Set();           // collider handles of the chipper
     this.feeding = new Map();        // piece id -> {seg, p: piece-local feed point} (seg -1: pick one)
     this.parts = new Map();          // wreck part body id -> RigidBody, once it has crumpled
@@ -272,7 +281,7 @@ export class Chipper {
     // the roll cage: the hull of its two hoops, a dome over the chassis that rolls it back onto its wheels (D91)
     const arc = cageArc(), hull = new Float32Array(arc.length * 6);
     arc.forEach(([y, z], i) => hull.set([S.CAGE.x0, y, z, S.CAGE.x1, y, z], i * 6));
-    add(R.ColliderDesc.convexHull(hull), [0, 0, 0], M * 0.01);
+    add(R.ColliderDesc.convexHull(hull), [0, 0, 0], M * 0.01); this.cageCol = [...this.cols].pop();
     box(S.HOPPER, M * 0.08); this.hopperCol = [...this.cols].pop();
     box(S.DRAWBAR, M * 0.02);
     add(R.ColliderDesc.cuboid(S.GRIP_H[0], S.GRIP_H[1], S.GRIP_H[2]), S.GRIP, M * 0.005);
@@ -284,7 +293,7 @@ export class Chipper {
 
   removeBody() {
     if (this.body) this.sim.rapier.removeRigidBody(this.body);
-    this.body = null; this.cols.clear(); this.feeding.clear(); this.busy = 0; this.hit = null;
+    this.body = null; this.cageCol = null; this.cols.clear(); this.feeding.clear(); this.busy = 0; this.hit = null;
   }
 
   // ---- crumpling: like a shed module (sim/builds.js), it gives way to a hard enough hit and slumps into parts ----
@@ -338,6 +347,28 @@ export class Chipper {
   eachBody(fn) {
     if (this.body) fn(CHIPPER_BODY_ID + this.k, this.body.translation(), this.body.rotation(), !this.body.isSleeping());
     for (const [id, b] of this.parts) fn(id, b.translation(), b.rotation(), !b.isSleeping());
+  }
+
+  /** The chipper's body's handle on a drone's shape at (pos, rot): its cage collider if it touches the frame and the
+   *  rest above the chassis as drawn (model/chipper.js frameParts), else null. */
+  frameHit(shape, pos, rot) {
+    if (!this.body || this.cageCol === null) return null;
+    const t = this.body.translation();
+    if (Math.hypot(pos.x - t.x, pos.y - t.y, pos.z - t.z) > 3.5) return null;
+    const R = this.sim.R, q = this.body.rotation(), Q = new THREE.Quaternion(q.x, q.y, q.z, q.w), T = new THREE.Vector3(t.x, t.y, t.z);
+    if (!this.frame) {
+      const up = new THREE.Vector3(0, 1, 0);
+      this.frame = frameParts().map((f) => {
+        if (f.h) return { shape: new R.Cuboid(f.h[0], f.h[1], f.h[2]), c: new THREE.Vector3(...f.c), q: new THREE.Quaternion() };
+        const a = new THREE.Vector3(...f.a), b = new THREE.Vector3(...f.b), d = b.clone().sub(a), L = d.length();
+        return { shape: new R.Capsule(L / 2, f.r), c: a.add(b).multiplyScalar(0.5), q: new THREE.Quaternion().setFromUnitVectors(up, d.normalize()) };
+      });
+    }
+    for (const f of this.frame) {
+      const c = f.c.clone().applyQuaternion(Q).add(T), fq = Q.clone().multiply(f.q);
+      if (shape.intersectsShape(pos, rot, f.shape, { x: c.x, y: c.y, z: c.z }, { x: fq.x, y: fq.y, z: fq.z, w: fq.w })) return this.cageCol;
+    }
+    return null;
   }
 
   /** Is collider h the chipper or one of its wreck parts (something heavy that can crack pavers and break structures)? */

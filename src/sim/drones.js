@@ -6,8 +6,10 @@
 //     Sorry, Drone! sticker (once per job)
 //   - the ground: only faster than DRONE_SAFE_V (the pilot's machine says how fast it was going when it touched)
 //   - its own case, once it has been away from it: it goes back in, and both are put away ('drone' off: 'dock')
-// The drone is not a Rapier body: it pushes nothing. Its path since the last check is swept with a ball DRONE_R
-// round, so a fast drone does not pass through a branch between two inputs. Runs in a worker: no DOM.
+// The drone is not a Rapier body: it pushes nothing. Its path since the last check is swept with a flat disc DRONE_R
+// round and 2 DRONE_HH thick (D155), so a fast drone does not pass through a branch between two inputs, and it fits
+// through the gaps a fence's rails and the chipper's roll cage leave. The cage's collider is a solid dome (D91), so
+// for a drone it is the frame as drawn instead (sim/chipper.js frameHit). Runs in a worker: no DOM.
 //
 // A broken drone falls apart (D147): its pieces (DRONE_BITS) are loose Rapier bodies that tumble and clatter like any
 // other debris, in snapshots like the rest, and DEBRIS_FREEZE seconds later, once they have come to rest, a
@@ -53,13 +55,17 @@ export class Drones {
 
   /** The first thing solid but the ground within r of point c (a collider handle), or null. The pilot counts only
    *  with pilot = true. Players count however they are (a climber on moving wood is a sensor), standing or limp. */
-  blocked(p, c, r, pilot = false) {
-    const sim = this.sim, R = sim.R, shape = new R.Ball(r);
+  blocked(p, c, r, pilot = false, shape = new this.sim.R.Ball(r)) {
+    const sim = this.sim, ch = sim.chipper, at = { x: c[0], y: c[1], z: c[2] }, I = { x: 0, y: 0, z: 0, w: 1 };
     let hit = null;
-    sim.rapier.intersectionsWithShape({ x: c[0], y: c[1], z: c[2] }, { x: 0, y: 0, z: 0, w: 1 }, shape, (col) => { hit = col.handle; return false; },
-      undefined, undefined, undefined, pilot ? undefined : p.body, (col) => (!col.isSensor() || sim.colPlayer.has(col.handle)) && col.handle !== sim.groundCol.handle);
-    return hit;
+    sim.rapier.intersectionsWithShape(at, I, shape, (col) => { hit = col.handle; return false; },
+      undefined, undefined, undefined, pilot ? undefined : p.body,
+      (col) => (!col.isSensor() || sim.colPlayer.has(col.handle)) && col.handle !== sim.groundCol.handle && !ch.isCage(col.handle));
+    return hit !== null ? hit : ch.frameHit(shape, at, I);
   }
+
+  /** The drone's own shape for touching things: a disc about y (D155). */
+  disc() { return this.discShape || (this.discShape = new this.sim.R.Cylinder(CFG.DRONE_HH, CFG.DRONE_R)); }
 
   /** What collider h is, in words for the toast: 'a tree', 'a house', 'the chipper'... */
   what(h) {
@@ -125,12 +131,16 @@ export class Drones {
     return Math.hypot(ex, ey, ez);
   }
 
-  /** What a ball DRONE_R round, moved from a to b, first touches, solid but the ground (and the pilot unless pilot) (a collider handle), or null. */
+  /** What the drone's disc, moved from a to b, first touches, solid but the ground (and the pilot unless pilot) (a collider handle), or null. */
   sweep(p, a, b, pilot = false) {
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.min(60, Math.ceil(L / (CFG.DRONE_R * 0.75)));
+    if (this.discShape && (this.discShape.radius !== CFG.DRONE_R || this.discShape.halfHeight !== CFG.DRONE_HH)) this.discShape = null;
+    const shape = this.disc(), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz);
+    // steps no longer than the disc is deep along the way it moves, so the samples overlap
+    const e = L > 1e-6 ? (CFG.DRONE_R * Math.hypot(dx, dz) + CFG.DRONE_HH * Math.abs(dy)) / L : 1;
+    const n = Math.min(150, Math.ceil(L / e));
     for (let i = n ? 1 : 0; i <= n; i++) {
       const k = n ? i / n : 1;
-      const h = this.blocked(p, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], CFG.DRONE_R, pilot);
+      const h = this.blocked(p, [a[0] + dx * k, a[1] + dy * k, a[2] + dz * k], CFG.DRONE_R, pilot, shape);
       if (h !== null) return h;
     }
     return null;
