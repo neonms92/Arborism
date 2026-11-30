@@ -260,7 +260,7 @@ export class Goe {
       this.aid = { id: down.id, woke: !sim.players.isOn(p) };
       if (this.aid.woke) { sim.players.setPower(p, true); sim.toast(`${GOE_NAME} switched himself on to help ${sim.players.name(down.id)}`); }
     }
-    if (p.off) return;                 // (switched on, he is getting up first: players.riseStep)
+    if (p.box) return;                 // limp (off, down) or getting up first: players.riseStep
     if (p.inj >= INJ.DOWN || p.shakenT > 0) return;
     if (this.aid && this.aidStep(dt)) return;
 

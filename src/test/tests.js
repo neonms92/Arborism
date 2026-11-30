@@ -6,7 +6,7 @@
 // A criterion: { text, ok, value?, limit?, margin? } (margin > 0 = inside the limit, as a fraction of it).
 
 import * as THREE from '../../vendor/three/three.module.js';
-import { CFG, TEST_DEFAULTS } from '../config.js';
+import { CFG, INJ, TEST_DEFAULTS } from '../config.js';
 import { segLen, segAxis, segMass, lerp3 } from '../model/world.js';
 import { layout, gridFor, kerfStrain } from '../model/fibres.js';
 import { generateTree } from '../model/treegen.js';
@@ -915,7 +915,7 @@ export const TESTS = [
       pl.setPower(b, true);
       const t0 = sim.tick; let last = null, lastTilt = 0;
       await ctx.run(8, () => {
-        if (b.off) {
+        if (b.box) {
           const w = b.body.angvel(), t = b.body.translation();
           m.maxW = Math.max(m.maxW, Math.hypot(w.x, w.y, w.z)); last = { x: t.x, y: t.y, z: t.z }; lastTilt = tiltOf();
           return false;
@@ -939,6 +939,49 @@ export const TESTS = [
       is('unhurt', m.inj === 0, m.inj),
     ],
     view: () => ({ target: [0, 0.8, 0], dist: 5, yaw: -0.8, pitch: 0.3 }),
+  },
+  {
+    id: 'FM-56', title: 'A player knocked DOWN goes limp, and a salad gets them back up smoothly', time: 14,
+    params: { V: P([0, 3], [0, 4], 1.5, 'm/s') },
+    async run(env, p) {
+      // a player walking at V across flat ground takes a DOWN impact; 4 s later they are healed (a salad's heal)
+      const ctx = await env.ctx(), sim = ctx.sim, pl = sim.players;
+      pl.add(1, 'Tester', 0x3a9be8, [], false, [0, 0]);
+      const b = pl.list.get(1);
+      await ctx.run(1);
+      b.body.setLinvel({ x: p.V, y: 0, z: 0 }, true);
+      pl.impact(b, CFG.DV_DOWN + 1);
+      const tiltOf = () => { const r = b.body.rotation(); return Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (r.x * r.x + r.z * r.z)))) / DEG; };
+      const m = { limp: !!b.box, down: b.inj === INJ.DOWN, lying: NaN, stood: false, riseT: NaN, maxW: 0, jump: NaN, tiltAtStand: NaN };
+      await ctx.run(4);
+      m.lying = +tiltOf().toFixed(1);
+      pl.heal(b);
+      const t0 = sim.tick; let last = null, lastTilt = 0;
+      await ctx.run(8, () => {
+        if (b.box) {
+          const w = b.body.angvel(), t = b.body.translation();
+          m.maxW = Math.max(m.maxW, Math.hypot(w.x, w.y, w.z)); last = { x: t.x, y: t.y, z: t.z }; lastTilt = tiltOf();
+          return false;
+        }
+        const t = b.body.translation();
+        m.stood = true; m.riseT = +((sim.tick - t0) * CFG.TICK).toFixed(2);
+        m.jump = last ? +Math.hypot(t.x - last.x, t.y - last.y, t.z - last.z).toFixed(3) : 0;
+        m.tiltAtStand = +lastTilt.toFixed(1);
+        return true;
+      });
+      m.maxW = +m.maxW.toFixed(2); m.inj = b.inj;
+      return m;
+    },
+    judge: (m) => [
+      is('limp (a box) once DOWN', m.limp && m.down, m.limp),
+      ge('toppled over (° from upright, 4 s on)', m.lying, 60),
+      is('healed, stood up on their legs', m.stood, m.riseT),
+      le('within 4 s of the salad (s)', m.riseT, 4),
+      le('near upright when they stand (°, no snap)', m.tiltAtStand, 8),
+      le('no jump when they stand (m)', m.jump, 0.15),
+      le('turns no faster than 1.5 x GOE_RISE_W getting up (rad/s)', m.maxW, 1.5 * CFG.GOE_RISE_W),
+    ],
+    view: () => ({ target: [2, 0.8, 0], dist: 6, yaw: -0.8, pitch: 0.3 }),
   },
   {
     id: 'FM-40', title: 'A generated tree stands up', time: 30, exploreN: 2000, seed: TREE_SEED,

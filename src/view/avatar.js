@@ -160,7 +160,12 @@ export class Avatar {
   /** G.O.E. on or switched off: his eyes lit yellow or dark gray. */
   /** G.O.E.'s owner band: the owner's shirt colour, or none (-1: still on the truck, or nobody's). */
   setBand(c) { if (this.band) { this.band.visible = c >= 0; if (c >= 0) this.bandMat.color.setHex(c); } }
-  setPower(on) { if (this.botEyes) this.botEyes.color.setHex(on ? 0xffd21a : 0x3a3c3e); }
+  /** ...and down (D152): switched on, his eyes flash red (t: seconds, for the flash), GOE_DOWN_FLASH times a second. */
+  setPower(on, down = false, t = 0) {
+    if (!this.botEyes) return;
+    const lit = (t * CFG.GOE_DOWN_FLASH) % 1 < 0.5;
+    this.botEyes.color.setHex(!on ? 0x3a3c3e : !down ? 0xffd21a : lit ? 0xff2a1a : 0x4a1210);
+  }
 
   /** The eyes: 'open', 'blink', 'wince', 'worry' or 'x'. tick(dt) says whether a blink is due. */
   blinking(dt) {

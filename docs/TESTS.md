@@ -854,3 +854,17 @@ smoothly, not snap upright.
   faster than 1.5 × GOE_RISE_W; unhurt.
 - **Measured on 2026-11-30:** 21 / 21 must points; up in 1.4 – 2.2 s,
   at most 2.3 rad/s.
+### FM-56 A player knocked DOWN goes limp, and a salad gets them back up smoothly
+
+*Why (owner, 2026-11-30, D152):* downed players ragdoll like a switched-off
+G.O.E. and right themselves like his power-on once healed with a salad.
+
+- **Scenario:** a player on flat ground moving at V takes a DOWN impact
+  (players.impact). 4 s later they are healed (players.heal, what a salad
+  does), and the run goes on until they stand (8 s at most).
+- **Parameters:** V 0 – 3 m/s.
+- **Pass if:** limp (a box) once DOWN; toppled (≥ 60° from upright) 4 s on;
+  stands within 4 s of the heal; under 8° from upright at the switch; it
+  moves them under 0.15 m; turns no faster than 1.5 × GOE_RISE_W.
+- **Measured on 2026-11-30:** 19 / 19 must points; lying at 90°, up in
+  1.4 – 1.6 s, at most 2.3 rad/s.

@@ -462,7 +462,7 @@ export class View {
       if (a.of && pose) pm.group.quaternion.set(pose.q.x, pose.q.y, pose.q.z, pose.q.w);   // G.O.E. switched off: a box that tips (D118)
       else { pm.group.rotation.set(0, a.yaw, a.inj === INJ.DOWN ? Math.PI / 2 : 0); }
       pm.av.setPitch(a.of || a.inj === INJ.DOWN ? 0 : a.pt);   // the head nods with where they look
-      pm.av.setPower(a.of !== 1);   // (2: switched on and getting up, D151)
+      pm.av.setPower(a.of !== 1, a.inj === INJ.DOWN, performance.now() / 1000);   // (of 2: limp but on, D151, D152; down: red flashing eyes)
       pm.group.visible = a.id !== me || !!this.droneCam;   // first person: you do not see your own body (but you do from your drone)
       pm.av.setRemote(!!a.dr && !a.dk);               // flying a drone: the remote in both hands (parked, it is put away)
       pm.salad.visible = !!a.hd;
@@ -487,7 +487,16 @@ export class View {
     } else if (mePos) {                               // first person
       this.camera.position.copy(mePos).addScaledVector(Y, CFG.EYE);
       let pitch = inp.pitch, yaw = inp.yaw, roll = 0;
-      if (meA && meA.inj === INJ.DOWN) {
+      if (meA && meA.of) {
+        // limp (down, D152), or getting back up: the eyes are where the box's head is, kept off the ground
+        const pose = src.pose(60000 + me);
+        if (pose) {
+          const h = _v.set(0, CFG.EYE, 0).applyQuaternion(_q2.set(pose.q.x, pose.q.y, pose.q.z, pose.q.w)).add(mePos);
+          this.camera.position.copy(h);
+          this.camera.position.y = Math.max(h.y, groundY(this.world.terrain, h.x, h.z) + CFG.DOWN_EYE);
+        }
+        if (meA.inj === INJ.DOWN) roll = Math.PI / 2;
+      } else if (meA && meA.inj === INJ.DOWN) {
         // down: the eyes are on the ground, the head turned on its side
         this.camera.position.y = groundY(this.world.terrain, mePos.x, mePos.z) + CFG.DOWN_EYE;
         roll = Math.PI / 2;
