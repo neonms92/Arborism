@@ -69,6 +69,27 @@ export function cageArc() {
   return out;
 }
 
+/** The discharge chute's centre line, chipper-local; the tube is CHUTE_R round (view/chipper.js draws it). */
+export const CHUTE = [[0.2, 0.45, 0.3], [0.2, 1.45, 0.35], [0.2, 1.75, 0.8], [0.2, 1.55, 1.35]];
+export const CHUTE_R = 0.13, CAGE_TUBE = 0.025;
+
+/** What a drone hits of the chipper above its chassis, as drawn (D154): the roll cage's open frame (its collider is
+ *  a solid dome, D91), the engine cover, the chute and the salad rack, none of which has a collider of its own.
+ *  Chipper-local: capsules {a, b, r} and boxes {c, h}. */
+export function frameParts() {
+  const C = SHAPE.CAGE, arc = cageArc(), foot = arc[0], out = [], r = CAGE_TUBE;
+  const cap = (a, b, rr = r) => out.push({ a, b, r: rr });
+  for (const x of [C.x0, C.x1]) {
+    for (let i = 0; i + 1 < arc.length; i += 4) { const j = Math.min(arc.length - 1, i + 4); cap([x, arc[i][0], arc[i][1]], [x, arc[j][0], arc[j][1]]); }
+    for (const s of [-1, 1]) cap([x, foot[0], s * foot[1]], [x, foot[0], s * SHAPE.CHASSIS.h[2]]);
+  }
+  for (let j = 0; j <= 4; j++) { const [y, z] = arc[Math.round(j * (arc.length - 1) / 4)]; cap([C.x0, y, z], [C.x1, y, z]); }
+  for (let i = 0; i + 1 < CHUTE.length; i++) cap(CHUTE[i], CHUTE[i + 1], CHUTE_R);
+  out.push({ c: [0.75, 0.6, 0], h: [0.45, 0.15, 0.55] });                   // the engine cover
+  out.push({ c: SHAPE.RACK.c, h: SHAPE.RACK.h });                            // the salad rack
+  return out;
+}
+
 
 export const REPOSE = 0.65;               // rad, slope of a chip pile
 const PILE_JOIN = 1.0;                    // m: chips landing this close to a pile's centre go on that pile

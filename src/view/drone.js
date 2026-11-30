@@ -4,9 +4,35 @@
 // ground in the same colour. The pieces of broken ones (world.droneBits: posed from the host while loose, then where
 // they froze). And the
 // fading of buildings that stand in the way of a top-down or isometric view. No game rules.
+//
+// Its lights (D154), as on a real one flown at night (FAA Part 107.29): a white anti-collision strobe on top of the
+// shell, seen from every side and flashing once every DRONE_STROBE_T seconds, mounted on top so none of it shines
+// down into the camera; a red light on the left (port) front arm and a green one on the right (starboard), as on an
+// aircraft, so you can tell whether it is coming or going. Each has a glow that shows at night and a dim real
+// light (DRONE_STROBE, DRONE_NAV) that lights what is near, for the DRONE_LIGHTS drones nearest the eye; by day
+// neither shows. The strobe's real light shines up and out, none below the drone.
 
 import * as THREE from 'three';
 import { CFG, DRONE_CASE as CASE, DRONE_BITS } from '../config.js';
+import { touchFirst } from '../touch.js';
+
+const RED = 0xff2a1a, GREEN = 0x2aff5a, STROBE = 0xf4f8ff;
+const NAV = [[-0.2, 0.004, -0.16, RED], [0.2, 0.004, -0.16, GREEN]];   // port (-x: the drone faces -z) and starboard
+const TOP = 0.078;                                                    // the strobe, on top of the shell
+let glowTex = null;
+function glow(color, size) {
+  if (!glowTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.15, 'rgba(255,255,255,0.8)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.15)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    glowTex = new THREE.CanvasTexture(c);
+  }
+  // the same size on screen however far off (it is a light seen from afar, not a thing), drawn over the night
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false, fog: false }));
+  sp.scale.setScalar(size); sp.renderOrder = 4; sp.userData.size = size;
+  return sp;
+}
 
 const BODY = 0x2b2e33, ARM = 0x3a3e45, PROP = 0xd8dade;
 
@@ -29,11 +55,30 @@ function droneMesh() {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.1, 16), new THREE.MeshBasicMaterial({ color: PROP, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
     disc.rotation.x = -Math.PI / 2; rotor.add(disc);
     g.add(rotor); rotors.push(rotor);
-    if (z < 0) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), led); l.position.set(x, -0.012, z); g.add(l); }   // the front lights
   }
-  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff3a2a })); tail.position.set(0, 0, 0.115); g.add(tail);
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), led); tail.position.set(0, 0, 0.115); g.add(tail);   // in the pilot's colour
+  // the lights (D154): lamp, its glow, and an anchor for its real light
+  const bulb = new THREE.SphereGeometry(0.013, 8, 6), lamps = [];
+  const lamp = (x, y, z, color, size) => {
+    const mat = new THREE.MeshBasicMaterial({ color }), m = new THREE.Mesh(bulb, mat); m.position.set(x, y, z); g.add(m);
+    const sp = glow(color, size); sp.position.set(x, y, z); g.add(sp);
+    lamps.push({ m, mat, sp, color: new THREE.Color(color) });
+  };
+  lamp(0, TOP, 0, STROBE, 0.09);
+  for (const [x, y, z, c] of NAV) lamp(x, y, z, c, 0.04);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.012, 8), new THREE.MeshLambertMaterial({ color: BODY })); base.position.y = TOP - 0.01; g.add(base);
+  for (const [x, y, z] of NAV) { const pod = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.016, 0.02), new THREE.MeshLambertMaterial({ color: ARM })); pod.position.set(x * 0.94, y, z); g.add(pod); }
   g.traverse((o) => { if (o.isMesh && o.material.isMeshLambertMaterial) o.castShadow = true; });
-  return { g, rotors, led, paint };
+  return { g, rotors, led, paint, lamps };
+}
+
+/** Is the strobe of drone d (player id) lit at time t (s)? One short flash a period, each drone at its own phase;
+ *  a frame that starts a new period always shows it, so a slow frame rate does not skip flashes. */
+function strobeOn(d, id, t) {
+  const T = Math.max(0.2, CFG.DRONE_STROBE_T), u = t + ((id * 0.618) % 1) * T, n = Math.floor(u / T);
+  const on = u - n * T < 0.09 || (d.flashN !== undefined && n !== d.flashN);
+  d.flashN = n;
+  return on;
 }
 
 /** A drone's case, open: a hard shell in the pilot's colour, dark foam inside, the lid tipped back. Its foot at y 0. */
@@ -62,11 +107,14 @@ export class DroneView {
     this.bits = new Map();        // piece of a broken drone (world.droneBits id) -> mesh
     this.ghosted = new Map();     // mesh -> its own material (or 'hidden' for glass, which the lamps re-dress each frame)
     this.ghostMats = new Map();
+    this.lights = [];             // real lights for the drones nearest the eye: {S: strobe SpotLight, R, G: PointLights}
+    this.t = 0;
   }
 
   /** aux.pl: draw a drone for each player with one up (not yours while you fly it: hide = your id). */
   update(dt, aux, hide, shirtOf, src) {
     const seen = new Set();
+    this.t += dt; this.dark = this.view.sky ? this.view.sky.dark || 0 : 0;
     if (!this.gone) this.gone = new Set();
     if (aux) for (const a of aux.pl) {
       if (!a.dr) continue;
@@ -91,11 +139,50 @@ export class DroneView {
       for (const r of d.rotors) r.rotation.y += dt * 70;
       d.led.color.setHex(shirtOf(a.id)); d.paint.color.setHex(shirtOf(a.id));
       d.g.visible = a.id !== hide;
+      this.lamps(d, a.id);
     }
     for (const [id, d] of [...this.drones]) if (!seen.has(id) || this.gone.has(id)) { this.scene.remove(d.g); this.drones.delete(id); }
+    this.realLights();
     for (const id of [...this.gone]) if (!seen.has(id)) this.gone.delete(id);
     this.updateCases(shirtOf);
     this.updateBits(src, shirtOf);
+  }
+
+  /** Drone d's lamps this frame: the strobe flashing, the glows as bright as it is dark. */
+  lamps(d, id) {
+    const dark = this.dark, on = strobeOn(d, id, this.t);
+    d.strobe = on;
+    d.lamps.forEach((L, i) => {
+      const lit = i ? 1 : on ? 1 : 0;
+      L.mat.color.copy(L.color).multiplyScalar(lit ? 1 : 0.35);
+      L.sp.visible = lit > 0 && dark > 0.02;
+      L.sp.material.opacity = Math.min(1, dark * 1.3);
+      L.sp.scale.setScalar(L.sp.userData.size * (0.5 + 0.5 * dark));
+    });
+  }
+
+  /** CFG.DRONE_LIGHTS sets of real lights (DRONE_LIGHTS_PHONE on a phone) on the drones nearest the eye, as dim as the
+   *  lamps are: lights in the scene, so a drone you fly (not drawn) still lights what is round it. */
+  realLights() {
+    const want = Math.max(0, Math.round(touchFirst() ? CFG.DRONE_LIGHTS_PHONE : CFG.DRONE_LIGHTS));
+    while (this.lights.length < want) {
+      const S = new THREE.SpotLight(STROBE, 0, 0, 1.45, 0.6, 2), R = new THREE.PointLight(RED, 0, 0, 2), G = new THREE.PointLight(GREEN, 0, 0, 2);
+      this.scene.add(S, S.target, R, G); this.lights.push({ S, R, G });
+    }
+    while (this.lights.length > want) { const L = this.lights.pop(); for (const o of [L.S, L.S.target, L.R, L.G]) this.scene.remove(o); L.S.dispose(); L.R.dispose(); L.G.dispose(); }
+    if (!this.lights.length) return;
+    const eye = this.view.camera.position, dark = this.dark;
+    const near = [...this.drones.values()].sort((a, b) => a.p.distanceToSquared(eye) - b.p.distanceToSquared(eye));
+    this.lights.forEach((L, i) => {
+      const d = near[i];
+      if (!d || dark <= 0.02) { L.S.intensity = L.R.intensity = L.G.intensity = 0; return; }
+      d.g.updateMatrixWorld();
+      d.lamps[0].m.getWorldPosition(L.S.position);
+      L.S.target.position.copy(L.S.position); L.S.target.position.y += 1; L.S.target.updateMatrixWorld();   // up and out, never down
+      L.S.distance = CFG.DRONE_STROBE_REACH; L.S.intensity = d.strobe ? CFG.DRONE_STROBE * dark : 0;
+      d.lamps[1].m.getWorldPosition(L.R.position); d.lamps[2].m.getWorldPosition(L.G.position);
+      L.R.distance = L.G.distance = CFG.DRONE_NAV_REACH; L.R.intensity = L.G.intensity = CFG.DRONE_NAV * dark;
+    });
   }
 
   /** The cases on the ground: one for each drone out (world.drones). */

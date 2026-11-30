@@ -2600,3 +2600,38 @@ drones, flying or parked, whose swept paths come within 2 x DRONE_R in a tick
 both break: each pilot pays DRONE_CRASH_COST and gets the sticker, and the toast
 names the other pilot's drone.
 
+
+D154 (2026-11-30, owner's ask): drone lights, pitch-following flight, and a
+drone fits through fences and the chipper's cage.
+Lights (view/drone.js), as FAA Part 107.29 asks of a drone flown at night: a
+white anti-collision strobe on top of the shell (one 0.09 s flash every
+DRONE_STROBE_T = 1 s, each drone at its own phase; a frame that starts a new
+period always shows it, so a slow frame rate never skips a flash), a red light
+on the left (port) front arm and a green one on the right (starboard). Each has
+a glow sprite the same size on screen at any distance, as bright as the sky is
+dark (sky.dark), so they show at night and not by day. The two front LEDs in
+the pilot's colour went (they would muddle red and green); the rear tail light
+is now in the pilot's colour. Real light: for the DRONE_LIGHTS (2; phone 1)
+drones nearest the eye, a SpotLight from the strobe aimed straight up with a
+wide cone (none of it shines below the drone, so nothing bleeds into the
+camera) at DRONE_STROBE cd while it flashes, and a red and a green PointLight
+at DRONE_NAV cd, reach DRONE_NAV_REACH; all times sky.dark. Your own drone is
+not drawn while you fly it, but its real lights still light what is round it.
+Flight (src/drone.js): forward and back go along the camera's look, so looking
+down and pushing forward descends; strafing stays level; climb / descend keys
+still add straight up and down.
+Hitboxes: the fences' colliders were already their posts and rails, but the
+drone's host test was a ball DRONE_R = 0.2 m round, 0.4 m tall, which no gap
+between rails (0.28 m on a split rail fence, 0.41 m on a two-rail) lets
+through. It is now a flat disc, DRONE_R round and 2 x DRONE_HH (0.12 m) thick,
+swept in steps no longer than the disc is deep along the way it moves. The
+chipper's roll cage collider is a solid dome (D91, it is what rolls it back
+upright), so for a drone the dome is skipped and its frame as drawn is tested
+instead: the two hoops, five rails and feet as 25 mm capsules, the chute as
+13 cm capsules, the engine cover and salad rack as boxes
+(model/chipper.js frameParts, sim/chipper.js frameHit). The chassis, hopper,
+wheels and drawbar keep their own colliders. Checked headless (maple): the disc
+crosses between rails and under the low rail of two-rail and split rail fences
+and through the chipper's cage over the chassis; it hits a rail, a hoop and the
+engine cover. My calls (unreviewed): the disc size, strobe period and glow sizes,
+light strengths, nav lights on the front arms.
