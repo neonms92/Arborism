@@ -250,17 +250,17 @@ export class Goe {
     // his owner left the game: he switches himself off (switched on again by hand, he works for whoever did it)
     const own = sim.players.list.get(this.owner);
     if (!own || own.bot) {
-      if (!p.off) { sim.players.setPower(p, false); sim.toast(`${GOE_NAME} switched himself off: nobody to work for`); }
+      if (sim.players.isOn(p)) { sim.players.setPower(p, false); sim.toast(`${GOE_NAME} switched himself off: nobody to work for`); }
       this.aid = null;
       return;
     }
     // a person down: off to help them, switching himself on for it if he is off
     const down = this.aid ? null : this.downed();
     if (down && !this.aid) {
-      this.aid = { id: down.id, woke: !!p.off };
-      if (p.off) { sim.players.setPower(p, true); sim.toast(`${GOE_NAME} switched himself on to help ${sim.players.name(down.id)}`); }
+      this.aid = { id: down.id, woke: !sim.players.isOn(p) };
+      if (this.aid.woke) { sim.players.setPower(p, true); sim.toast(`${GOE_NAME} switched himself on to help ${sim.players.name(down.id)}`); }
     }
-    if (p.off) return;
+    if (p.off) return;                 // (switched on, he is getting up first: players.riseStep)
     if (p.inj >= INJ.DOWN || p.shakenT > 0) return;
     if (this.aid && this.aidStep(dt)) return;
 
@@ -354,11 +354,12 @@ export class Goe {
   /** Someone pressed his button (players.act): switched off by hand, he drops what he was doing for whoever is down. */
   switched(p, by) {
     if (p !== this.p) return;
-    if (p.off && this.aid) { this.passed.add(this.aid.id); this.aid = null; }
-    if (p.off) this.path = null;
+    const on = this.sim.players.isOn(p);
+    if (!on && this.aid) { this.passed.add(this.aid.id); this.aid = null; }
+    if (!on) this.path = null;
     // switched on with nobody to work for: he works for whoever did it (D134)
     const own = this.sim.players.list.get(this.owner);
-    if (!p.off && (!own || own.bot) && by && !by.bot) { this.setOwner(by.id); this.sim.toast(`${GOE_NAME} works for ${this.sim.players.name(by.id)} now`); }
+    if (on && (!own || own.bot) && by && !by.bot) { this.setOwner(by.id); this.sim.toast(`${GOE_NAME} works for ${this.sim.players.name(by.id)} now`); }
   }
   /** One tick of helping the person in this.aid. true while that is what he is doing. */
   aidStep(dt) {

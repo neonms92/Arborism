@@ -81,7 +81,7 @@ export function resume(sim, st) {
       p.cl.end = a.cl[3] || 0; p.cl.armed = !!a.cl[4];
     }
     if (a) { p.inj = a.inj || 0; }
-    if (m.bot && a && a.of) sim.players.setPower(p, false);
+    if (m.bot && a && a.of) { sim.players.setPower(p, false); if (a.of === 2) sim.players.setPower(p, true); }   // (2: getting up, D151)
   }
 
   // rope and clock

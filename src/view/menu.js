@@ -268,6 +268,8 @@ export const ROWS = [
   ['GOE_LOWER_V', 'G.O.E.: how fast he lets wood down on the rope (m/s)', 0.1, 3, 0.05, 1, true],
   ['GOE_FOLLOW_FAR', 'G.O.E.: how far his owner gets before he follows (m)', 1, 15, 0.5, 1, true],
   ['GOE_FOLLOW_NEAR', 'G.O.E.: how close he follows his owner (m)', 1, 10, 0.5, 1, true],
+  ['GOE_RISE_W', 'G.O.E.: how fast he gets up when switched on (rad/s)', 0.3, 8, 0.1, 1, true],
+  ['GOE_RISE_F', 'G.O.E.: his strength getting up (N)', 100, 5000, 50, 1, true],
   ['GOE_REST_T', 'G.O.E.: how long wood lies still before he unties it (s)', 0.2, 10, 0.1, 1, true],
   ['Concrete pavers'],
   ['PAVER_CRACK_E', 'Impact energy that cracks a paver (J)', 50, 10000, 50, 1, true],

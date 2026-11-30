@@ -462,7 +462,7 @@ export class View {
       if (a.of && pose) pm.group.quaternion.set(pose.q.x, pose.q.y, pose.q.z, pose.q.w);   // G.O.E. switched off: a box that tips (D118)
       else { pm.group.rotation.set(0, a.yaw, a.inj === INJ.DOWN ? Math.PI / 2 : 0); }
       pm.av.setPitch(a.of || a.inj === INJ.DOWN ? 0 : a.pt);   // the head nods with where they look
-      pm.av.setPower(!a.of);
+      pm.av.setPower(a.of !== 1);   // (2: switched on and getting up, D151)
       pm.group.visible = a.id !== me || !!this.droneCam;   // first person: you do not see your own body (but you do from your drone)
       pm.av.setRemote(!!a.dr && !a.dk);               // flying a drone: the remote in both hands (parked, it is put away)
       pm.salad.visible = !!a.hd;
@@ -523,7 +523,7 @@ export class View {
 
   // a headlamp shines where its wearer looks (your own from the camera, so it follows your view exactly)
   poseLamp(pm, a, mine) {
-    const on = a.of ? 0 : this.sky.lamps, L = pm.lamp;      // switched off, G.O.E.'s lamp is too
+    const on = a.of === 1 ? 0 : this.sky.lamps, L = pm.lamp;      // switched off, G.O.E.'s lamp is too
     L.intensity = CFG.HEADLAMP * on; L.angle = CFG.HEADLAMP_ANGLE;
     pm.lampMat.color.setHex(on > 0.5 ? 0xfff6c8 : 0x555555);
     if (mine) {
