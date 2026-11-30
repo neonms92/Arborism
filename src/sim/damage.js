@@ -70,7 +70,12 @@ export class Damage {
       const add = new Map();
       for (const [i, , , a] of ev.h) add.set(i, (add.get(i) || 0) + a);
       const n = {};
-      for (const [i, a] of add) if (w.paving.dmg[i] - a <= 1e-9) { const m = w.paving.L.list[i]?.m || 'paver'; n[m] = (n[m] || 0) + 1; }
+      const blame = this.sim.pavers.blame;
+      for (const [i, a] of add) {
+        if (w.paving.dmg[i] - a > 1e-9) continue;
+        const m = w.paving.L.list[i]?.m || 'paver'; n[m] = (n[m] || 0) + 1;
+        this.sim.awards.paved(blame.get(i), CFG[MAT_CFG[m][2]]);
+      }
       for (const m in n) this.charge(n[m] * CFG[MAT_CFG[m][2]], n[m] === 1 ? `${CRACKED[m][0]} cracked` : `${n[m]} ${CRACKED[m][1]} cracked`);
     } else if (ev.t === 'chipwreck') this.charge(CFG.CHIPPER_COST, 'The chipper truck was wrecked');
     else if (ev.t === 'snap') {             // a power line came down: charged once a line, however many places it parts
