@@ -476,7 +476,7 @@ export class View {
     for (const [id, pm] of [...this.players]) if (!seen.has(id)) { this.scene.remove(pm.group, pm.saw, pm.lanyard, pm.grab, pm.lamp, pm.lamp.target); pm.lamp.dispose(); this.players.delete(id); }
     this.updateRope(aux);
 
-    this.droneView.update(dt, aux, this.droneCam ? me : -1, (id) => this.shirtOf(id));
+    this.droneView.update(dt, aux, this.droneCam ? me : -1, (id) => this.shirtOf(id), src);
     this.droneView.ghost(this.droneCam ? this.droneGhost : null);
     const fov = this.droneCam ? this.droneCam.fov * 180 / Math.PI : 72;
     if (Math.abs(this.camera.fov - fov) > 1e-3) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }

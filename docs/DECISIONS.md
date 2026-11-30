@@ -2498,3 +2498,16 @@ host's answer (one round trip); park and fly again are local. On a desktop
 the sticker button sits left of the drone button; on phones the drone button
 sits under the gear.
 
+D147 (2026-11-30, owner's ask): a broken drone's pieces are debris like any
+other. They were a view-only puff that vanished after 6 s. Now the host makes
+them loose Rapier bodies (DRONE_BITS in config.js: body, shell, four arms, two
+rotor blades, with sizes and masses), in the snapshots, and they tumble and
+clatter off what they land on. After DEBRIS_FREEZE (60 s), once they are slower
+than DEBRIS_FREEZE_V (or at twice that age), a 'dronefreeze' event leaves them
+as scenery where they lie, like a broken building's pieces (D94). Model:
+world.droneBits, sent to joiners and kept through a host handover. A new host
+gives pieces that were still loose new bodies where they started. My calls
+(unreviewed): the burst speeds (1 to 3 m/s outward, 0.5 to 2 up, a random
+spin), pieces don't break buildings, and the frozen pieces stay until the next
+tree.
+

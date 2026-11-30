@@ -406,6 +406,13 @@ export const TEST_DEFAULTS = Object.freeze({ ...CFG_DEFAULTS, BARK_OPACITY: 0, T
 
 /** Half sizes (m) of a camera drone's case (D146): x across, y up, z front to back; its foot is on the ground. */
 export const DRONE_CASE = [0.26, 0.09, 0.2];
+/** The pieces a broken camera drone falls into (D147): [half sizes (m), mass (kg), 'dark' | 'paint' (the pilot's colour) | 'prop']. */
+export const DRONE_BITS = [
+  [[0.08, 0.03, 0.11], 0.45, 'dark'],            // the body, with its battery
+  [[0.07, 0.025, 0.09], 0.08, 'paint'],          // the shell
+  [[0.0125, 0.009, 0.11], 0.04, 'paint'], [[0.0125, 0.009, 0.11], 0.04, 'paint'], [[0.0125, 0.009, 0.11], 0.04, 'paint'], [[0.0125, 0.009, 0.11], 0.04, 'paint'],   // the arms
+  [[0.1, 0.003, 0.011], 0.01, 'prop'], [[0.1, 0.003, 0.011], 0.01, 'prop'],   // two rotor blades
+];
 export const INJ = { OK: 0, SHAKEN: 1, HURT: 2, DOWN: 3 };
 export const INJ_NAME = ['ok', 'shaken', 'HURT', 'DOWN'];
 export const MODE = { GROUND: 0, CLIMB: 1, ROPE: 2, DRIVE: 3, CLAW: 4 };   // DRIVE: on the grapple loader's platform; CLAW: held in its claw (sim/loader.js)
