@@ -3,7 +3,7 @@
 // key or button name for the device they last touched.
 
 import { CFG, INJ_NAME, MODE } from '../config.js';
-import { jobShares } from '../model/world.js';
+import { jobShares, playerName } from '../model/world.js';
 
 const $ = (id) => document.getElementById(id);
 /** Colour of a job percentage (owner): red under 60 %, amber from 60, green from 90, blue from 99. */
@@ -71,6 +71,27 @@ export class Hud {
     this.top = $('top'); this.stacked = false;
   }
 
+  /** The rope line as fixed-width slots (owner): each value has room to change width without the
+   *  centred line jittering. Built once; update() only sets the slots' text. */
+  buildRope() {
+    const el = this.ropeEl; el.textContent = '';
+    const span = (txt, cls, w) => {
+      const e = document.createElement('span'); if (txt) e.textContent = txt;
+      if (cls) e.className = cls; if (w) e.style.minWidth = w; el.appendChild(e); return e;
+    };
+    const fed = span('ROPE IN THE CHIPPER (cut it or take the block down to free it)  |  ');
+    span('ROPE  tension '); const T = span('', 'rv', '7.5ch');
+    span('  |  wraps '); const wraps = span('', 'rv', '2ch');
+    span('  |  ');
+    const held = span(); held.append('held by ');
+    const who = document.createElement('span'); who.className = 'rv rn'; who.style.minWidth = '7ch'; held.appendChild(who);
+    held.append(', holds ');
+    const cap = document.createElement('span'); cap.className = 'rv'; cap.style.minWidth = '8.5ch'; held.appendChild(cap);
+    const tied = span('tied off');
+    span('  |  ');
+    const tail = span('', 'rv rn', '14ch');
+    return (this.ropeSlots = { fed, T, wraps, held, who, cap, tied, tail });
+  }
   /** With the touch controls up, the prompt, rope line, network box and toasts leave the bottom
    *  (it belongs to the thumbs) and join the top-left column under the status lines, in this order. */
   stack(on) {
@@ -132,9 +153,15 @@ export class Hud {
     if (r && this.world.rope.state === 2) {
       this.ropeEl.style.display = 'block';
       const cap = r.holder >= 0 ? Math.max(5, CFG.GRIP_MAX * r.grip) * Math.exp(CFG.ROPE_MU * 2 * Math.PI * r.wraps) : Infinity;
-      this.ropeEl.textContent = (r.fed ? 'ROPE IN THE CHIPPER (cut it or take the block down to free it)  |  ' : '') + `ROPE  tension ${qty('force', r.T)}` +
-        `  |  wraps ${r.wraps}  |  ${r.holder >= 0 ? `held by P${r.holder}, holds ${qty('force', cap)}` : 'tied off'}` +
-        (r.run > 0.05 ? `  |  running ${qty('speed', r.run)}` : r.slack > 0.05 ? `  |  slack ${qty('len', r.slack)}` : '');
+      const v = this.ropeSlots || this.buildRope();
+      v.fed.style.display = r.fed ? '' : 'none';
+      v.T.textContent = qty('force', r.T);
+      v.wraps.textContent = String(r.wraps);
+      v.held.style.display = r.holder >= 0 ? '' : 'none';
+      v.tied.style.display = r.holder >= 0 ? 'none' : '';
+      if (r.holder >= 0) { v.who.textContent = playerName(this.world, r.holder); v.cap.textContent = qty('force', cap); }
+      // the last slot keeps its width when empty, so running/slack coming and going does not shift the line
+      v.tail.textContent = r.run > 0.05 ? `running ${qty('speed', r.run)}` : r.slack > 0.05 ? `slack ${qty('len', r.slack)}` : '';
     } else this.ropeEl.style.display = 'none';
   }
 }

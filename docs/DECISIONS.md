@@ -2532,3 +2532,12 @@ last sawyer / handler, a chipper's last tower or feeder, the loader's last
 driver). My calls (unreviewed): a player's own hard landing counts; the tally
 is host-only like the other blame and starts again after a host handover; art
 is a ghost slab of pavers with a crack across the top.
+
+D150 (2026-11-30, owner's ask): the rope line's values sit in fixed-width
+slots so a changing number no longer shifts the centred line. hud.js builds
+the line once as spans (buildRope); values are tabular numerals in
+inline-block slots with a min-width (tension 7.5ch, wraps 2ch, holder name
+7ch, hold 8.5ch, running/slack 14ch, which stays reserved when empty). The
+holder is named with playerName, so G.O.E. reads "G.O.E." instead of his
+player id (P96 for the second rack slot). My calls (unreviewed): the widths;
+"tied off" vs "held by" still swap widths, since that changes rarely.

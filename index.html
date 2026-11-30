@@ -21,7 +21,9 @@
   #prog { font-size: 14px; font-weight: 600; }
   #net { top: 80px; right: 10px; font-size: 12px; white-space: pre; text-align: right; display: none; opacity: .9; }
   #prompt { bottom: 58px; left: 0; right: 0; text-align: center; font-size: 18px; font-weight: 600; }
-  #rope { bottom: 30px; left: 0; right: 0; text-align: center; font-size: 15px; display: none; color: #ffe9a8; }
+  #rope { bottom: 30px; left: 0; right: 0; text-align: center; font-size: 15px; display: none; color: #ffe9a8; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
+  #rope .rv { display: inline-block; text-align: right; }   /* fixed-width value slots (hud.js buildRope) */
+  #rope .rn { text-align: left; }
   #toasts { top: 40px; left: 0; right: 0; text-align: center; font-size: 17px; }
   #toasts div { margin: 2px auto; background: rgba(0,0,0,.45); display: table; padding: 3px 12px; border-radius: 4px; }
   #cross { top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; opacity: .8; }
