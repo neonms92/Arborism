@@ -238,23 +238,24 @@ export class Touch {
   }
 }
 
-/** Flying the camera drone (main sets this.drone; src/drone.js): Up and Down are held, Fast is held,
- *  Top view and Iso view jump to the presets, the big button lands it. The stick flies, dragging turns. */
+/** Flying the camera drone (main sets this.drone; src/drone.js): Up and Down are held, Fast is held, Top view and
+ *  Iso view send it to the presets, the big button sends it back to its case. The stick flies, dragging turns. The
+ *  drone button under the gear (view/dronebtn.js) parks it. */
 Touch.prototype.droneButtons = function () {
   const b = this.b, view = this.drone;
   this.ropeMode = false; this.saw = false; this.eating = false;
   this.slider.style.display = 'none';
   for (const k of ['saw', 'eat', 'wup', 'wdn']) show1(b[k], false);
   for (const k of ['act', 'jump', 'letgo', 'rig', 'punch', 'cut']) { show1(b[k], true); b[k].classList.remove('dim'); }
-  b.act.textContent = 'Land'; b.jump.textContent = 'Up'; b.letgo.textContent = 'Down'; b.cut.textContent = 'Fast';
+  b.act.textContent = 'To case'; b.jump.textContent = 'Up'; b.letgo.textContent = 'Down'; b.cut.textContent = 'Fast';
   b.rig.textContent = 'Top view'; b.punch.textContent = 'Iso view';
-  b.rig.classList.toggle('on', view === 'top'); b.punch.classList.toggle('on', view === 'iso');
+  b.rig.classList.toggle('on', view === 'top'); b.punch.classList.toggle('on', view === 'iso'); b.act.classList.toggle('on', view === 'case');
 };
 const LABELS = { jump: 'Jump', letgo: '⏳ Let go', cut: 'Cut', punch: 'Punch' };
 /** Back from the drone: the buttons' own captions again. */
 Touch.prototype.undrone = function () {
   for (const k in LABELS) this.b[k].textContent = LABELS[k];
-  this.b.rig.classList.remove('on'); this.b.punch.classList.remove('on');
+  this.b.rig.classList.remove('on'); this.b.punch.classList.remove('on'); this.b.act.classList.remove('on');
   this.cutting = false;
 };
 

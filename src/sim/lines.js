@@ -392,6 +392,22 @@ export class Lines {
     }
   }
 
+  /** Does the segment from a to b (world [x, y, z]) come within r of a line, live or dead (its broken links aside)? (A camera drone, sim/drones.js.) */
+  touches(a, b, r) {
+    const w = this.sim.world;
+    if (!w.lines) return false;
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], half = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2;
+    for (let i = 0; i < this.st.length; i++) {
+      const S = this.st[i], L = w.lines.list[i];
+      if (!L || !Lines.near(S.box, mid, half + r + R_LINE)) continue;
+      for (let k = 0; k < L.n; k++) {
+        if (L.brk.includes(k)) continue;
+        if (closest(S.x, 3 * k, 3 * k + 3, a, b).d < r + R_LINE) return true;
+      }
+    }
+    return false;
+  }
+
   /** Links near world point o (within r), for anything that can cut a line: [from, to, {line, k}]. */
   spans(o, r) {
     const w = this.sim.world, out = [];

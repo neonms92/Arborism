@@ -103,6 +103,7 @@ export class World {
     this.job = null;              // the job's budget and how it was worked out: {budget, h, d, lot} (sim/damage.js)
     this.wages = 0;               // $ paid out in wages so far; cash = job.budget - damage - wages - spent
     this.spent = 0;               // $ spent on purchases (another chipper) this job
+    this.drones = new Map();      // player id -> their camera drone's case {n, c: [x, y, z], ry, a: [x, y, z] where it took off, g: 1 from the ground} (sim/drones.js, D146)
     this.awards = newAwards();    // stickers handed out this job (sim/awards.js, model/stickers.js)
     this.seed = '';               // the world's seed word, '' when none (model/seed.js; set by the 'terrain' event)
     this.nextId = 1;              // host allocates all ids
@@ -204,6 +205,7 @@ export class World {
         if (this.stands) for (const [i, cut] of ev.cut) if (this.stands.list[i]) this.stands.list[i].cut = cut;
         break;
       case 'reset':                 // all wood gone (a new tree follows)
+        this.drones.clear();
         this.segs.clear(); this.pieces.clear(); this.rope = { state: 0 }; this.damage = 0; this.wages = 0; this.spent = 0; this.job = null; this.stands = null; this.mark = null; this.lines = null; this.loader = null;
         this.prog = newProg();
         this._dirty();
@@ -303,7 +305,10 @@ export class World {
         break;
       case 'player':
         // joining, or changing name / outfit colours (the same event again): name and color are already cleaned by the host
-        if (ev.leave) this.players.delete(ev.id); else this.players.set(ev.id, { id: ev.id, name: ev.name, color: ev.color, wear: cleanWear(ev.wear), st: cleanStickers(ev.st), ...(ev.bot ? { bot: 1, owner: ev.owner || 0 } : {}) });   // bot: G.O.E. (sim/goe.js); owner: who took him off the truck
+        if (ev.leave) { this.players.delete(ev.id); this.drones.delete(ev.id); } else this.players.set(ev.id, { id: ev.id, name: ev.name, color: ev.color, wear: cleanWear(ev.wear), st: cleanStickers(ev.st), ...(ev.bot ? { bot: 1, owner: ev.owner || 0 } : {}) });   // bot: G.O.E. (sim/goe.js); owner: who took him off the truck
+        break;
+      case 'drone':                 // a camera drone out of its case (launched), or gone: off = 'dock' (back in its case) or 'crash' (sim/drones.js)
+        if (ev.off) this.drones.delete(ev.id); else this.drones.set(ev.id, { n: ev.n, c: ev.c, ry: ev.ry, a: ev.a, g: ev.g ? 1 : 0 });
         break;
       case 'job': this.awards = { ...newAwards(), job: ev.id }; break;   // a new job: no stickers handed out yet
       case 'award': {                                                    // players ev.to got sticker k at this tier (main.js hands it out)
@@ -457,11 +462,12 @@ export class World {
       segs: [...this.segs.values()].map((s) => ({ ...s, f: packBundle(s.f) })), pieces: [...this.pieces.values()],
       rope: this.rope, players: [...this.players.values()], paving: packPaving(this.paving), chipper: this.chipper, builds: packBuilds(this.builds),
       terrain: this.terrain ? this.terrain.spec : null, damage: this.damage, job: this.job, wages: this.wages, spent: this.spent, stands: this.stands, mark: this.mark, seed: this.seed || '', lines: this.lines,
-      bins: this.bins, prog: this.prog, awards: this.awards, loader: this.loader,
+      bins: this.bins, prog: this.prog, awards: this.awards, loader: this.loader, drones: [...this.drones],
     };
   }
   load(o) {
     this.segs.clear(); this.pieces.clear(); this.players.clear();
+    this.drones = new Map(Array.isArray(o.drones) ? o.drones : []);
     for (const s of o.segs) this.segs.set(s.id, { ...s, f: unpackBundle(s.f) });
     for (const p of o.pieces) this.pieces.set(p.id, p);
     for (const p of o.players) this.players.set(p.id, p);

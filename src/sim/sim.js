@@ -24,6 +24,7 @@ import { Awards } from './awards.js';
 import { Lines } from './lines.js';
 import { Goes } from './goe.js';
 import { Loader } from './loader.js';
+import { Drones } from './drones.js';
 import { CHIPPER_BODY_ID } from '../model/chipper.js';
 import { terrainSpec, groundY, groundN } from '../model/terrain.js';
 
@@ -94,6 +95,7 @@ export class Sim {
     this.stands = new Stands(this);    // the other trees in the yards while dormant; made by the 'stands' event (grow)
     this.awards = new Awards(this);   // stickers for the crew (D105)
     this.lines = new Lines(this);     // the power lines; made by the 'lines' event (grow)
+    this.drones = new Drones(this);   // the camera drones' cases, and what the drones touch (D146)
     this.loader = new Loader(this);   // the grapple loader and the log truck; made by the 'loader' event (grow)
     this.goe = new Goes(this);        // the groundbots: racked on the log truck until someone takes one off (D134)
     this.onLoads = null;              // optional fn(dt), called each tick where point loads go in (test harness)
@@ -463,6 +465,7 @@ export class Sim {
     this.pavers.post();
     this.chipper.post();
     this.loader.post(dt);
+    this.drones.step();          // (after the step: what a drone touched, among things where they are now)
 
     if (this.tick % 60 === 0) this.sweepDebris();
     if (this.tick % 30 === 15) this.awards.check();

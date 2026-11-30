@@ -377,20 +377,23 @@ export const CFG = {
   SHOCK_LIFT: 2.5,         // m/s up as well
   LINE_DEAD_T: 30,         // s after a line first comes down until it stops sparking (it still shocks)
   SHOCK_AGAIN: 1.5,        // s after a shock before the same player can be shocked again
-  // the camera drone (src/drone.js, D145): a spectator / scouting camera flown from a remote; the pilot's body stays put
+  // the camera drone (src/drone.js, D145, D146): a spectator / scouting camera flown from a remote. It comes out of a case
+  // in the pilot's colour; {drone} parks it (it hovers, the pilot plays on) and flies it again
   DRONE_SPEED: 8,          // m/s flat out across
   DRONE_FAST: 3,           // times DRONE_SPEED (and DRONE_CLIMB) while {throttle} is held
   DRONE_CLIMB: 4,          // m/s up or down
   DRONE_ACCEL: 4,          // 1/s: how fast it takes up the speed asked of it (higher = snappier)
-  DRONE_LAUNCH: 2.5,       // m over the pilot's head it rises to on launch
+  DRONE_LAUNCH: 1.5,       // m it rises on its own out of its case on the ground
   DRONE_CEIL: 120,         // m over the job tree's foot it may climb to
-  DRONE_RETURN: 12,        // m/s it flies home at when landed, and to a top or isometric view
+  DRONE_RETURN: 12,        // m/s it flies at on its own: to a top or isometric view, or back to its case
   DRONE_HOLD_PITCH: -0.6,  // rad: where the pilot looks while flying (down at the remote's screen)
-  DRONE_FOV: 1.26,         // rad: the drone camera's vertical field of view in free flight (72°, like the eyes)
-  DRONE_FOV_TOP: 0.7,      // rad: vertical field of view of the top-down view
-  DRONE_FOV_ISO: 0.5,      // rad: vertical field of view of the isometric view (narrow: far off, so it looks flat)
+  DRONE_FOV: 1.26,         // rad: the drone camera's vertical field of view (72°, like the eyes); the preset views use it too
   DRONE_ISO_ELEV: 0.6155,  // rad: how far the isometric view looks down (35.26°, true isometric)
   DRONE_MARGIN: 1.12,      // the top and isometric views frame the tree and its street this much wider
+  DRONE_R: 0.2,            // m: the drone's size for touching things (a ball this round; its rotors reach 0.26 m)
+  DRONE_SAFE_V: 1.5,       // m/s: the fastest it may touch the ground without breaking
+  DRONE_CRASH_COST: 200,   // $ for a broken drone
+  DRONE_CASE_AT: 1,        // m in front of the pilot its case is put down
   DRONE_GHOST: 0.15,       // opacity of a building that stands between a top or isometric view and the tree
 };
 
@@ -401,6 +404,8 @@ export const CFG_DEFAULTS = Object.freeze({ ...CFG });
 // smaller tree they were written for (play grows the bigger one, D75).
 export const TEST_DEFAULTS = Object.freeze({ ...CFG_DEFAULTS, BARK_OPACITY: 0, TREE_HEIGHT: 11, TREE_DIAMETER: 0.54 });
 
+/** Half sizes (m) of a camera drone's case (D146): x across, y up, z front to back; its foot is on the ground. */
+export const DRONE_CASE = [0.26, 0.09, 0.2];
 export const INJ = { OK: 0, SHAKEN: 1, HURT: 2, DOWN: 3 };
 export const INJ_NAME = ['ok', 'shaken', 'HURT', 'DOWN'];
 export const MODE = { GROUND: 0, CLIMB: 1, ROPE: 2, DRIVE: 3, CLAW: 4 };   // DRIVE: on the grapple loader's platform; CLAW: held in its claw (sim/loader.js)

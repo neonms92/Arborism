@@ -1,0 +1,131 @@
+// Host only: the camera drones (D145, D146). The pilot's own machine flies a drone (src/drone.js) and sends where it
+// is with each input; here the host puts its case down when one is launched, and watches what it touches:
+//   - anything solid (wood, houses, fences, vehicles, bins, chip piles, other players: every collider but the ground
+//     and the pilot's own body), or a power line: it breaks ('drone' off: 'crash'), the job pays DRONE_CRASH_COST,
+//     and the pilot gets a Sorry, Drone! sticker (once per job)
+//   - the ground: only faster than DRONE_SAFE_V (the pilot's machine says how fast it was going when it touched)
+//   - its own case, once it has been away from it: it goes back in, and both are put away ('drone' off: 'dock')
+// The drone is not a Rapier body: it pushes nothing. Its path since the last check is swept with a ball DRONE_R
+// round, so a fast drone does not pass through a branch between two inputs. Runs in a worker: no DOM.
+
+import { CFG, MODE, DRONE_CASE as CASE } from '../config.js';
+
+const AWAY = 1;               // m from its case before it can go back in
+
+export class Drones {
+  constructor(sim) {
+    this.sim = sim;
+    this.st = new Map();      // player id -> {n: the launch, prev: [x, y, z] last checked, armed: has been away from the case}
+  }
+
+  /** Player p pressed {drone} with none out: put its case down and say where the drone starts. */
+  launch(p) {
+    const sim = this.sim, w = sim.world;
+    if (p.bot || w.drones.has(p.id)) return;
+    const t = p.body.translation(), yaw = p.input.yaw;
+    // on the ground (walking, or on the rope tail): the case goes down in front, and the drone takes off out of it;
+    // anywhere else (in the tree, in the air, on the loader) it goes on the ground below and the drone starts at the head
+    const ground = (p.mode === MODE.GROUND || p.mode === MODE.ROPE) && p.grounded;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const spot = ground ? this.clearSpot(p, t.x + fx * CFG.DRONE_CASE_AT, t.z + fz * CFG.DRONE_CASE_AT, t.x, t.z, CFG.DRONE_CASE_AT)
+      : this.clearSpot(p, t.x, t.z, t.x, t.z, 0.6);
+    const c = [spot[0], sim.groundY(spot[0], spot[1]), spot[1]];
+    const a = ground ? [c[0], c[1] + 2 * CASE[1] + 0.08, c[2]] : [t.x, t.y + CFG.P_HALF + CFG.P_RADIUS + 0.25, t.z];
+    const r3 = (v) => v.map((x) => +x.toFixed(3));
+    sim.emit({ t: 'drone', id: p.id, n: sim.tick, c: r3(c), ry: +yaw.toFixed(3), a: r3(a), g: ground ? 1 : 0 });
+  }
+
+  /** (x, z) if a case and a drone over it fit there, else the nearest spot round (ox, oz) at distance r that does. */
+  clearSpot(p, x, z, ox, oz, r) {
+    const ang0 = Math.atan2(x - ox, z - oz);
+    for (const d of [0, 0.6, -0.6, 1.2, -1.2, Math.PI / 2, -Math.PI / 2, 2.2, -2.2, Math.PI]) {
+      const q = d === 0 ? [x, z] : [ox + Math.sin(ang0 + d) * r, oz + Math.cos(ang0 + d) * r];
+      if (this.blocked(p, [q[0], this.sim.groundY(q[0], q[1]) + 0.45, q[1]], 0.4) === null) return q;
+    }
+    return [x, z];
+  }
+
+  /** The first thing solid but the ground and the pilot within r of point c (a collider handle), or null. */
+  blocked(p, c, r) {
+    const sim = this.sim, R = sim.R, shape = new R.Ball(r);
+    let hit = null;
+    sim.rapier.intersectionsWithShape({ x: c[0], y: c[1], z: c[2] }, { x: 0, y: 0, z: 0, w: 1 }, shape, (col) => { hit = col.handle; return false; },
+      undefined, undefined, undefined, p.body, (col) => !col.isSensor() && col.handle !== sim.groundCol.handle);
+    return hit;
+  }
+
+  /** What collider h is, in words for the toast: 'a tree', 'a house', 'the chipper'... */
+  what(h) {
+    const sim = this.sim, w = sim.world;
+    const seg = sim.colSeg.get(h);
+    if (seg !== undefined) { const s = w.segs.get(seg), pc = s && w.pieces.get(s.piece); return !s ? 'wood' : !pc || !pc.fixed ? 'a log' : s.yd ? 'a neighbour\'s tree' : 'the tree'; }
+    const pid = sim.colPlayer.get(h);
+    if (pid !== undefined) return sim.players.name(pid);
+    const st = sim.stands && sim.stands.colStand.get(h);
+    if (st !== undefined) { const s = w.stands && w.stands.list[st]; return s && s.k === 1 ? 'a utility pole' : 'a neighbour\'s tree'; }
+    const mod = sim.builds.colMod.get(h), part = sim.builds.partCol.get(h);
+    if (mod || part !== undefined) {
+      const id = mod ? mod[0] : null, b = id !== null ? w.builds.find((x) => x.id === id) : null, k = b ? b.kind.split(':')[0] : '';
+      return k === 'house' ? 'a house' : k === 'shed' ? 'a shed' : k === 'fence' ? 'a fence' : k === 'car' ? 'a car' : 'rubble';
+    }
+    if (sim.chipper.solid(h)) return 'the chipper';
+    if (sim.loader.solid(h)) return 'the loader';
+    if (sim.bins.colOf.has(h)) return 'a chip bin';
+    if (sim.chipper.colPile.has(h)) return 'a chip pile';
+    return 'something';
+  }
+
+  /** After the physics step: what each drone touched since the last check. */
+  step() {
+    const sim = this.sim, w = sim.world;
+    for (const id of [...this.st.keys()]) if (!w.drones.has(id)) this.st.delete(id);
+    for (const [id, d] of w.drones) {
+      const p = sim.players.list.get(id);
+      if (!p) { sim.emit({ t: 'drone', id, off: 'gone' }); continue; }
+      if (!p.dr) continue;                                  // (not heard from the pilot's machine yet)
+      const cur = [p.dr[0], p.dr[1], p.dr[2]];
+      let st = this.st.get(id);
+      if (!st || st.n !== d.n) { st = { n: d.n, prev: cur, armed: this.caseDist(d, cur) > AWAY }; this.st.set(id, st); }
+      if (!st.armed && this.caseDist(d, cur) > AWAY) st.armed = true;
+      const prev = st.prev; st.prev = cur;
+      if (st.armed && this.caseDist(d, cur) < CFG.DRONE_R) { this.end(p, 'dock', cur); continue; }
+      const up = cur[1] - sim.groundY(cur[0], cur[2]);
+      if ((p.dr[5] || 0) > CFG.DRONE_SAFE_V && up < 0.6) { this.end(p, 'crash', cur, 'the ground'); continue; }
+      const h = this.sweep(p, prev, cur);
+      if (h !== null) { this.end(p, 'crash', cur, this.what(h)); continue; }
+      if (sim.lines.touches(prev, cur, CFG.DRONE_R)) { this.end(p, 'crash', cur, 'a power line'); continue; }
+    }
+  }
+
+  /** How far point q is from the case's box (0 inside it). */
+  caseDist(d, q) {
+    const c = d.c, cy = Math.cos(d.ry), sy = Math.sin(d.ry);
+    const dx = q[0] - c[0], dz = q[2] - c[2], dy = q[1] - (c[1] + CASE[1]);
+    const lx = cy * dx - sy * dz, lz = sy * dx + cy * dz;      // into the case's frame (turned ry about y)
+    const ex = Math.max(0, Math.abs(lx) - CASE[0]), ey = Math.max(0, Math.abs(dy) - CASE[1]), ez = Math.max(0, Math.abs(lz) - CASE[2]);
+    return Math.hypot(ex, ey, ez);
+  }
+
+  /** What a ball DRONE_R round, moved from a to b, first touches, solid but the ground and the pilot (a collider handle), or null. */
+  sweep(p, a, b) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.min(60, Math.ceil(L / (CFG.DRONE_R * 0.75)));
+    for (let i = n ? 1 : 0; i <= n; i++) {
+      const k = n ? i / n : 1;
+      const h = this.blocked(p, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], CFG.DRONE_R);
+      if (h !== null) return h;
+    }
+    return null;
+  }
+
+  /** The drone is gone: back in its case ('dock') or broken ('crash', at world point at, on `what`: words). */
+  end(p, how, at, what = '') {
+    const sim = this.sim, yaw = p.dr ? p.dr[3] : 0;
+    sim.emit({ t: 'drone', id: p.id, off: how, p: at.map((x) => +x.toFixed(3)), ry: +yaw.toFixed(3), ...(what ? { what } : {}) });
+    this.st.delete(p.id);
+    p.dr = null;
+    if (how === 'crash') {
+      sim.damage.charge(CFG.DRONE_CRASH_COST, `${sim.players.name(p.id)}'s drone crashed into ${what || 'something'}`);
+      sim.awards.give('drone', 0, [p.id]);
+    } else sim.toast('Drone packed away in its case', p.id);
+  }
+}
