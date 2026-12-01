@@ -376,6 +376,13 @@ export class World {
     if (s.yd) root.yd = 1;
     if (s.pl) root.pl = 1;
     if (s.k) { root.k = s.k; delete s.k; }          // a branch's knot is at the segment's top end (treegen, D159)
+    // its growth rings and buried knots go with the wood they are in (D164)
+    if (s.g) { const gc = +(s.g[0] + (s.g[1] - s.g[0]) * at).toFixed(2); root.g = [gc, s.g[1]]; s.g = [s.g[0], gc]; }
+    if (s.kn) {
+      const up = s.kn.filter((k) => k[0] >= zc - 0.5).map((k) => [+(k[0] - zc).toFixed(3), ...k.slice(1)]);   // (a knot below runs up into it)
+      if (up.length) root.kn = up;
+      s.kn = s.kn.filter((k) => k[0] < zc); if (!s.kn.length) delete s.kn;
+    }
     for (const k of this.kids(s.id)) this.segs.get(k).parent = root.id;
     this.segs.set(root.id, root);
     const P = makeBundle(old.N), D = root.f;
@@ -456,6 +463,7 @@ export class World {
     const ax = segAxis(s), b0 = bundleBasis(ax), bh = bundleBasis([-ax[0], -ax[1], -ax[2]]);
     const cont = ev.cont >= 0 ? this.segs.get(ev.cont) : null;
     const h = { id: ev.newSeg, parent: cont ? cont.id : s.id, piece: s.piece, a: s.b.slice(), b: s.a.slice(), r0: s.r1, r1: s.r0, leaf: 0, f: makeBundle(N) };
+    if (s.g) h.g = [s.g[1], s.g[0]];              // the same rings, the other way up (D164)
     if (s.yd) h.yd = 1;
     if (s.pl) h.pl = 1;
     const H = h.f;

@@ -27,7 +27,7 @@ import { BinView } from './bin.js';
 import { LoaderView } from './loader.js';
 import { BuildsView } from './builds.js';
 import { SHAPE } from '../model/chipper.js';
-import { woodInto, fibreWidth, barkMaterial } from './wood.js';
+import { woodInto, fibreWidth, barkMaterial, cutFaces, faceMaterial } from './wood.js';
 import { StandsView } from './stands.js';
 import { LinesView } from './lines.js';
 import { ZonesView } from './zones.js';
@@ -119,6 +119,7 @@ export class View {
     this.standsView = new StandsView(this.scene, world, this.leafMat);   // the other trees in the yards, until they come to life
     this.fibreMat = new THREE.MeshLambertMaterial({ color: 0xffffff });   // lit like the bark: dark at night, seen by headlamp (D84)
     this.fibreGeo = new THREE.BoxGeometry(1, 1, 1);
+    this.faceMat = faceMaterial();       // end grain where wood has been cut: rings and knots (D164)
     this.ropeMat = new THREE.MeshLambertMaterial({ color: 0xf2e9d0, flatShading: true });
     this.lanyardMat = new THREE.MeshLambertMaterial({ color: 0xffd21a, flatShading: true });
     this.flex = new Flex(world);   // bending, from the stress planes in aux (clients; the host hands over the sim's own)
@@ -217,7 +218,7 @@ export class View {
   dropPiece(id) {
     const p = this.pieces.get(id); if (!p) return;
     this.scene.remove(p.group);
-    p.bark.geometry.dispose(); p.leaves.geometry.dispose(); p.fibres.dispose();
+    p.bark.geometry.dispose(); p.leaves.geometry.dispose(); p.fibres.dispose(); if (p.faces) p.faces.geometry.dispose();
     this.pieces.delete(id);
   }
 
@@ -255,6 +256,7 @@ export class View {
   // One box per fibre (two where the saw has parted it). Instances are grouped by segment.
   // Under solid bark, a bundle that is whole and shut in on both ends cannot be seen, so it is not drawn (sealed).
   buildFibres(p, segs) {
+    this.buildFaces(p, segs);
     if (p.fibres) { p.group.remove(p.fibres); p.fibres.dispose(); }
     if (hidesWhole()) { const shut = sealed(segs, this.world); segs = segs.filter((s) => !shut.has(s.id)); }
     let cap = 0; for (const s of segs) cap += s.f.n + s.f.ncut;
@@ -298,6 +300,22 @@ export class View {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.visible = CFG.SHOW_FIBRES;
     p.fibres = mesh; p.info = info; p.fibBase = Float32Array.from(mesh.instanceMatrix.array.subarray(0, k * 16)); p.ends = Float32Array.from(ends);
+    p.group.add(mesh);
+  }
+
+  /** The cut faces of a piece: end grain with its rings and knots (D164), bent with the wood in bendPiece. */
+  buildFaces(p, segs) {
+    if (p.faces) { p.group.remove(p.faces); p.faces.geometry.dispose(); p.faces = null; }
+    const F = cutFaces(segs, !!this.world.pieces.get(segs[0]?.piece)?.fixed);
+    if (!F.span.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(F.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(F.nrm, 3));
+    for (const k of ['fc', 'k1', 'k2', 'k3', 'k4']) g.setAttribute(k, new THREE.Float32BufferAttribute(F[k], 4));
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, this.faceMat);
+    mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
+    p.faces = mesh; p.faceSpan = F.span; p.faceBase = Float32Array.from(F.pos); p.faceNrm = Float32Array.from(F.nrm);
     p.group.add(mesh);
   }
 
@@ -373,6 +391,19 @@ export class View {
       const sg = p.leafSeg, base = p.leafBase, out = lp.array;
       for (let n = 0; n < sg.length; n += 3) { const f = at(sg[n], 1); for (let i = sg[n + 1] * 3, e = i + sg[n + 2] * 3; i < e; i += 3) put(f, base, i, out); }
       lp.needsUpdate = true;
+    }
+    if (p.faces) {
+      const sp = p.faceSpan, pa = p.faces.geometry.getAttribute('position'), na = p.faces.geometry.getAttribute('normal');
+      for (let n = 0; n < sp.length; n += 4) {
+        const f = at(sp[n], sp[n + 3]);
+        if (f) any = true;
+        for (let i = sp[n + 1] * 3, e = i + sp[n + 2] * 3; i < e; i += 3) {
+          put(f, p.faceBase, i, pa.array);
+          if (f) { _v.set(p.faceNrm[i], p.faceNrm[i + 1], p.faceNrm[i + 2]).applyQuaternion(_q.set(f.q[0], f.q[1], f.q[2], f.q[3])); na.array[i] = _v.x; na.array[i + 1] = _v.y; na.array[i + 2] = _v.z; }
+          else { na.array[i] = p.faceNrm[i]; na.array[i + 1] = p.faceNrm[i + 1]; na.array[i + 2] = p.faceNrm[i + 2]; }
+        }
+      }
+      pa.needsUpdate = true; na.needsUpdate = true;
     }
     const info = p.info, arr = p.fibres.instanceMatrix.array, base = p.fibBase, E = p.ends;
     for (let k = 0; k < p.fibres.count; k++) {

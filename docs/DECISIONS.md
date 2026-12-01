@@ -2933,3 +2933,40 @@ Not in this part (step 3 part 2): the live-patch cap, patches growing ahead of a
 intact wood, cut faces with rings and knots.
 My calls (unreviewed): wedge rate and cap, the 2 s / 8 s waits, `PATCH_REACH` 1, `GAUGE_MIN` 2 cm, `PULL_OUT` 1,
 the 45° split line, the 3 m/s speed floor and 2 m reach of the jump check.
+
+## D164 — Wood Model step 3, part 2: the bar in the kerf, cut faces (2026-12-01)
+
+Owner: "Sag is functional. Please continue." Part 2 of step 3 in the plan's order, cut down to what could be made
+to work and checked in one PR.
+
+**Pinch.** FM-12 (a back cut into the lean pinches the bar) passed 0 of 49. Two causes, both physical:
+1. A kerf only bore once it had closed its full 8 mm. A real kerf grips the bar long before that: the bar and chain
+   fill all but a millimetre of it. While the bar lies in a kerf (the saw marks it each tick; the harness marks a
+   cut in progress), those fibres' faces close on the bar after `KERF_CLEAR` (1 mm), in stiff bundles
+   (`fibres.gapOf`) and in fibre zones (`liveStep`) alike. The bar bears that load (it is what a pinch is).
+2. FM-12's tree had no crown: an 11 m, 50 cm cone at 4–10° lean puts about 1 MPa on the wood left by a 40% cut, so
+   its kerf closes well under a millimetre. A real tree's crown weight up high is most of what closes the kerf.
+   FM-12 now gives the stem a 600 kg crown at its top (`stem(..., crown)`, `leaf` mass on the top segment).
+FM-12 must 28/49 ← 0. Every failure but one is a shallow cut (≤ 0.24 D, or 4° lean at 0.5 D on some seeds): the
+kerf closes under a millimetre there, which by the numbers above is what real wood does. Reported, not loosened.
+
+**Cut faces.** Wherever fibres end (a kerf, a notch, a stump top, a felled butt) the end grain is drawn across the
+stem over those fibres' cells, out to the bark at the rim: growth rings from `seg.g`, early and late wood, a dark
+pith, and buried knots from `seg.kn` as ellipses with their own rings (`view/wood.js cutFaces`, `faceMaterial`).
+The bark no longer closes a parted end with a cone. `_divide` now passes rings and knots on to the wood above the
+division (it dropped them before), and a lengthwise split keeps the rings.
+
+**Moved to step 4 (Deck pass), not built:**
+- The live-patch cap. The plan put it under the risk of many patches; holding a calm patch stiff with its fibre
+  state kept needs its two bodies locked and unlocked on load, which is a cost measure and is measured with the
+  rest in step 4.
+- Bundles out of intact wood (moved from step 2 to here before). No behaviour changes with it; it is memory and
+  step cost, so it goes with the Deck profiling.
+
+**Not fixed:** barber chair (FM-19 12/33). Cracks already run up the stem segment by segment inside a moving
+trunk (D157 liveRip); what is missing is the split-off slab moving on its own (the whole trunk is one body), and
+thin stems (D 0.4 m) never reach the shear to split at all. Limb tear and trunk strip are unchanged.
+
+My calls (unreviewed): `KERF_CLEAR` 1 mm, FM-12's 600 kg crown, the ring and knot colours, knot shape (a cone from
+the pith, its half-length 1/sin of its angle to the stem, at most 4 radii).
+

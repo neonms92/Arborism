@@ -24,7 +24,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
 import { segAxis, segLen, segMass, segCentroidT, segParam, segRadius, lerp3, junctionStrength } from '../model/world.js';
-import { analyse, bundleBasis, layout, gapOf, makeBundle, fibreForces, isGone, INTACT, CUT } from '../model/fibres.js';
+import { analyse, bundleBasis, layout, gapOf, barIn, makeBundle, fibreForces, isGone, INTACT, CUT } from '../model/fibres.js';
 import { Flex, frameApply, frameDir } from '../model/flex.js';
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -127,6 +127,7 @@ export class Structure {
     const Mc = [M[0] - cxF[0], M[1] - cxF[1], M[2] - cxF[2]];
     const R = segRadius(s, f.at), Nax = dot(F, ax), Mu = dot(Mc, u), Mv = dot(Mc, v);
     this.cutLoad = { seg: s.id, p: C, f: F, m: Mc };        // what the wood beyond the cut puts on it (separate())
+    f.barOn = !!f.bar && f.barAt >= sim.tick - 1;      // the bar is in the kerf (D164)
     if (!analyse(f, R, Nax, Mu, Mv, segLen(s))) { this.separate(s, false); return; }
     if (f.ncut > 0 && this.ripCheck(s, R, Nax, Mu, Mv)) return;
     // a fibre on its way to its limit, stretched or squeezed: from here on the fibres themselves decide (D157).
@@ -320,6 +321,12 @@ export class Structure {
   }
 
   /** The patch (and its fibre) that fibre k of segment seg, at z along it, belongs to: [piece, joint, i] or null. */
+  /** The bar lies in the kerf of fibre i of segment s at z this tick (D164): in a patch's reach, the patch's fibre. */
+  barInKerf(s, i, z) {
+    const wf = this.windowFibre(s.id, i, z);
+    if (wf) markBar(wf[1], wf[2], this.sim.tick); else barIn(s.f, i, this.sim.tick);
+  }
+
   windowFibre(seg, k, z) {
     for (const [id, j] of this.live) {
       if (!j.win) continue;
@@ -486,6 +493,7 @@ export class Structure {
     // how far a fibre stretches before it snaps: a fraction of its own length, or failing that FIBRE_STRETCH (D54)
     const stretch = (CFG.BREAK_STRAIN > 0 ? CFG.BREAK_STRAIN * j.Lg : CFG.FIBRE_STRETCH) * ks0;
     const kt = Ft / ey, kc = Fc / ec, ks = 0.4 * kt, ply = Math.min(h, CFG.FIBRE_PLY);
+    const barOn = !!j.bar && j.barAt >= sim.tick - 1, bw = CFG.KERF_WIDTH - CFG.KERF_CLEAR;   // the bar in the kerf (D164)
     // frames: the bundle face on the parent (O, u, v, nrm) and the same face carried by the distal body
     // the parent's side of the bundle rides on the (possibly bent) segment it grows from
     const ps = sim.world.segs.get(j.parentSeg) || { id: -1, piece: j.parent };
@@ -600,8 +608,10 @@ export class Structure {
         // other: it gives elastically up to its crushing strain, and wood pushed in further than that has
         // crushed to fit and never springs back (D19, D157). So a closed kerf goes on bearing what it bore
         // when its zone formed, and cannot spring back more than a fibre can.
-        if (del + j.gap[i] < -ec) j.gap[i] = -del - ec;
-        E[i] = del + j.gap[i];
+        // (while the bar lies in the kerf its faces close on the bar, D164)
+        const gb = barOn && j.bar[i] ? bw : 0;
+        if (del + j.gap[i] - gb < -ec) j.gap[i] = -del - ec + gb;
+        E[i] = del + j.gap[i] - gb;
       }
       mode[i] = j.st[i] === ELASTIC || E[i] <= 0 ? LIN : OFF;    // OFF = not touching
       KF[i] = j.st[i] === ELASTIC && E[i] > 0 ? kt : kc;      // stiffer or softer depending on which way it is strained
@@ -710,7 +720,7 @@ export class Structure {
       for (let i = 0; i < n; i++) {
         if (j.st[i] === ELASTIC) { kw += j.force[i] * Ft; continue; }
         if (j.st[i] !== CONTACT) continue;
-        kz -= Math.min(0, j.force[i] * Ft); kg = Math.min(kg, DEL[i] + j.gap[i]);
+        kz -= Math.min(0, j.force[i] * Ft); kg = Math.min(kg, DEL[i] + j.gap[i] - (barOn && j.bar[i] ? bw : 0));
       }
       j.kzKerf = kz; j.kzWood = kw; j.kzGap = kg;
     }
@@ -965,6 +975,12 @@ function unforce(sim, id, j) {
  * wedge and sprang it back.) When it changes, each fibre keeps the force it had, so nothing moves.
  */
 /** What is left of a fibre's pull once it has pulled `x` out of the wood around it, of `len` it can (D163). */
+/** The bar lies in the kerf of a patch's fibre k this tick (D164). */
+export function markBar(j, k, tick) {
+  if (!j.bar) j.bar = new Uint8Array(j.count);
+  if (j.barAt !== tick) { if (j.barAt !== tick - 1) j.bar.fill(0); j.barAt = tick; }
+  j.bar[k] = 1;
+}
 function soft(x, len) { return CFG.PULL_OUT > 0 ? Math.max(0.02, 1 - CFG.PULL_OUT * Math.max(0, x) / len) : 1; }
 function setGauge(j) {
   const L = layout(j.N), n = j.count;

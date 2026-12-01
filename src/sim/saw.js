@@ -8,7 +8,8 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, MODE } from '../config.js';
 import { segLen, segAxis, segParam, lerp3, lanyardLoop } from '../model/world.js';
-import { bundleBasis, layout, INTACT, CUT, kerfStrain } from '../model/fibres.js';
+import { bundleBasis, layout, INTACT, CUT, kerfStrain, barIn } from '../model/fibres.js';
+import { markBar } from './structure.js';
 import { frameInverse } from '../model/flex.js';
 
 const _h = new THREE.Vector3(), _d = new THREE.Vector3(), _d0 = new THREE.Vector3(), _d1 = new THREE.Vector3();
@@ -200,7 +201,8 @@ function probe(sim, c0, c1) {
         if (Math.hypot(q[0] - qa * hax[0], q[1] - qa * hax[1], q[2] - qa * hax[2]) < host.r1) continue;     // inside the stem
       }
       if (f.state[i] === CUT && z > f.zmin[i] - CFG.KERF_WIDTH && z < f.zmax[i] + CFG.KERF_WIDTH) {
-        // lying in an existing kerf: free to move, unless the kerf has closed on the bar
+        // lying in an existing kerf: free to move, unless the kerf has closed on the bar (it fills all but KERF_CLEAR of it, D164)
+        barIn(f, i, sim.tick);
         if (f.act[i]) pinch += Math.max(0, -CFG.KERF_CONTACT * CFG.COMP / CFG.COMP_STRAIN * kerfStrain(f, i, f.e0 + f.e1 * X * s.r0 + f.e2 * Y * s.r0)) * Ly.dA * s.r0 * s.r0;
         continue;
       }
@@ -209,13 +211,15 @@ function probe(sim, c0, c1) {
       if (wf) {
         const J = wf[1], k = wf[2];
         if (J.st[k] === 0) block.push({ seg: s.id, i: k, z, A: fa, live: wf[0] });
-        else if (J.force[k] < 0) pinch -= J.force[k] * CFG.MOR * (J.str || 1) * layout(J.N).dA * J.R * J.R;
+        else { if (J.st[k] === 1) markBar(J, k, sim.tick); }
+        if (J.st[k] !== 0 && J.force[k] < 0) pinch -= J.force[k] * CFG.MOR * (J.str || 1) * layout(J.N).dA * J.R * J.R;
         continue;
       }
       // the last fibres of a live bundle are cut where the two bodies meet
       if (liveSameAxis && (lv[2] ? z < zone : z > L - zone)) {
         const J = lv[1];
         if (J.st[i] === 0) block.push({ seg: s.id, i, z, A: fa, live: lv[0] });
+        else if (J.st[i] === 1) markBar(J, i, sim.tick);
         // a kerf in a fibre zone that the wood has sagged shut bears on the bar (D157)
         else if (J.force[i] < 0) pinch -= J.force[i] * CFG.MOR * (J.str || 1) * Ly.dA * J.R * J.R;
         continue;

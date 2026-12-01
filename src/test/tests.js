@@ -533,9 +533,10 @@ export const TESTS = [
       lean: P([4, 10], [2, 20], 6, '°'), d: P([0.2, 0.5], [0.1, 0.8], 0.4, '× D'),
       COMP: WOOD.COMP, COMP_STRAIN: WOOD.COMP_STRAIN, KERF_CONTACT: C('KERF_CONTACT', [0.3, 0.7], [0.05, 1]),
     },
-    fixed: { H: FELL.H, D: FELL.D, hc: FELL.hc },
+    // a real tree has a crown: its weight up high is most of what closes a kerf cut into the lean (D164)
+    fixed: { H: FELL.H, D: FELL.D, hc: FELL.hc, crown: 600 },
     async run(env, p) {
-      const ctx = await env.ctx(), m = ctx.stem(p.H, p.D, p.lean * DEG, 0), st = ctx.trackSettle();
+      const ctx = await env.ctx(), m = ctx.stem(p.H, p.D, p.lean * DEG, 0, 0.4, p.crown), st = ctx.trackSettle();
       await ctx.run(2);
       const dL = perpTo([1, 0, 0], m.axis), R = m.R(p.hc), D = 2 * R;
       const back = ctx.progressive(m, p.hc, (o) => (dot(o, dL) * R > R - p.d * D ? [p.hc, p.hc] : null), (o) => -dot(o, dL));

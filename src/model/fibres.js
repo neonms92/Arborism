@@ -66,7 +66,15 @@ export function makeBundle(N) {
   };
 }
 
-export function gapOf(b, i) { return b.zmax[i] - b.zmin[i] + CFG.KERF_WIDTH; }
+/** How far a severed fibre's faces can close before they bear: the kerf, less the bar while the bar lies in it
+ *  (b.barOn, set by the host each tick from b.bar; D164). */
+export function gapOf(b, i) { return b.zmax[i] - b.zmin[i] + (b.barOn && b.bar[i] ? CFG.KERF_CLEAR : CFG.KERF_WIDTH); }
+/** The bar lies in the kerf of fibre i this tick (host only): its faces close on the bar, not on each other. */
+export function barIn(b, i, tick) {
+  if (!b.bar || b.bar.length !== b.n) b.bar = new Uint8Array(b.n);
+  if (b.barAt !== tick) { if (b.barAt !== tick - 1) b.bar.fill(0); b.barAt = tick; }
+  b.bar[i] = 1;
+}
 /** Strain a severed fibre's kerf faces are pressed together by, given the plane strain eps at its place: only
  *  what is left once the stem has rotated its gap shut (DECISIONS D51; D13's crushing shortcut is gone, D157). */
 export function kerfStrain(b, c, eps) { return eps + gapOf(b, c) / b.Lf; }
