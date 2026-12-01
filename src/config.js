@@ -161,7 +161,11 @@ export const CFG = {
   FIBRE_DAMP: 0.01,        // s, stiffness-proportional damping of a live bundle
   BEND_MAX: 3.14,          // rad, no fibre survives being folded further than this (3.14 = folded right over)
   LIVE_COMP_X: 1,          // how many times COMP a live fibre bears in compression before it crushes (D54)
-  ZONE_AT: 0.5,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157)
+  COLLAR_STRENGTH: 1.3,    // a branch union with a collar is this many times as strong as the limb's own wood (D157)
+  INCLUDED_ANGLE: 0.45,    // rad: a fork tighter than this between stems of near the same size traps bark (included bark)
+  INCLUDED_RATIO: 0.7,     // ...where the smaller stem is at least this fraction of the other's radius
+  INCLUDED_STRENGTH: 0.45, // ...and that union is only this strong
+  ZONE_AT: 0.9,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157)
   CREEP_X: 1.5,            // squeezed wood in a zone creeps towards this many times its elastic shortening at COMP (scaled by load / COMP)
   CREEP_TAU: 0,            // s, how fast it creeps there (0 = no creep)
   BREAK_STRAIN: 0,         // a live fibre snaps once stretched this fraction of its length (0 = use FIBRE_STRETCH instead)

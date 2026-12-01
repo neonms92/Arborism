@@ -791,15 +791,13 @@ export const TESTS = [
       let closedAt = null;
       // physically shut: a live zone's kerf faces bearing, or a stiff kerf the stem has rotated shut (act 2)
       const closed = () => { const J = ctx.allJoints()[0]; return (J && J.closed) || m.segAt(hc).s.f.act.some((x) => x === 2); };
-      const trace = [];
-      ctx.hooks.push((c) => { if (closedAt === null && closed()) closedAt = c.t - tCut; const J = c.allJoints()[0]; if (c.tick % 15 === 0) { const t = m.top().p; trace.push([+(c.t - tCut).toFixed(2), +((t.x - top0.x) * dB[0] + (t.z - top0.z) * dB[2]).toFixed(3), J ? +(J.j.angle / DEG).toFixed(2) : null, J ? J.contact.size : 0, ...(J ? (() => { const j = J.j, n = j.count; let el = 0, ct = 0, nt = 0, nc = 0, br = 0; for (let i = 0; i < n; i++) { const f = j.force[i]; if (j.st[i] === 0) { el += f; if (f > 0) nt++; else nc++; } else if (j.st[i] === 1) ct += f || 0; else br++; } return [+el.toFixed(2), +ct.toFixed(2), nt, nc, br]; })() : [])]); } });
+      ctx.hooks.push((c) => { if (closedAt === null && closed()) closedAt = c.t - tCut; });
       await ctx.run(12, () => closedAt !== null && ctx.t > tCut + closedAt + 2);
       const t = m.top().p, fell = t.y < 0.5 * p.H, J = ctx.allJoints()[0];
       return { closedAt: closedAt !== null ? +Math.max(0, closedAt).toFixed(2) : null, fell, sag: +(top0.y - t.y).toFixed(4),
         drift: +Math.hypot(t.x - top0.x, t.z - top0.z).toFixed(4), zone: !!J, zoneAt: J ? +((J.start - back.start) * CFG.TICK).toFixed(2) : null,
         zoneH: J ? +ctx.world.segs.get(J.parentSeg)?.b[1].toFixed(2) : null, angle: J ? +(J.j.angle / DEG).toFixed(1) : null, cutDone: +(tCut - back.start * CFG.TICK).toFixed(2),
-        contact: J ? J.contact.size : 0, snapped: J ? J.snapped.length : 0, towardKerf: +((t.x - top0.x) * dB[0] + (t.z - top0.z) * dB[2]).toFixed(3),
-        trace };
+        contact: J ? J.contact.size : 0, snapped: J ? J.snapped.length : 0, towardKerf: +((t.x - top0.x) * dB[0] + (t.z - top0.z) * dB[2]).toFixed(3) };
     },
     judge: (m) => [
       le('the kerf closes (or the top commits to falling) within 10 s of the cut (s)', m.fell ? 0 : m.closedAt ?? NaN, 10),

@@ -2656,3 +2656,50 @@ yoke and turns up and down with the pilot's pitch (aux dr[4], eased like the
 rest of the pose), less the body's forward lean, so it points where the pilot
 looks, from -1.6 rad (straight down) to +0.5 rad. View only. My call
 (unreviewed): those limits.
+
+**D157 (2026-12-01, the owner's "Fibre Zones Design Note") — Fibre zones: wood switches to fibres early, carries its state over, and kerfs bear only once they touch.**
+The owner sawed about 90 % through a trunk and the top floated on an open kerf, held on a few fibres. The note
+traced that to the two-regime design: only tension made wood go live, and D13 let an open kerf carry load once
+the wood beside it crushed. Changes, each a general rule:
+
+- *Kerfs (overturns D13).* An open kerf carries nothing. Its faces bear only once the bending has shut its gap
+  (D51's rule, now the only one), and never pull. While doing this, `fibres.analyse` was found letting kerf faces
+  pull: on a stem resting on its kerf, every face sits at the edge of touching, the active set flipped them each
+  iteration, and toggling faces were left closed, so the plane solve held the stem by up to ~100 kN of tension in
+  kerf faces (measured at FM-24's default point). Now the shut set starts from last tick's, a face that keeps
+  toggling is left open, and `fibreForces` never reports a pulling face.
+- *Zones form early, both ways (overturns the tension-only switch).* A stiff bundle becomes a zone (goes live) once
+  a fibre reaches `ZONE_AT` of `MOR` stretched or of `COMP` squeezed. A zone never turns back into stiff wood
+  (hysteresis taken to its limit). The note asked for about half the limit. At 0.5 every test that reads "went
+  live" as "broke" moves: FM-41 (no limb ≥ 12 cm goes live under a climber) 1089 / 1206 → 594 / 1053, FM-02
+  77 → 38 / 81, FM-04 31 → 0 / 49, FM-10 57 → 48 / 113 (ignoring step cost), and climbed limbs would stay
+  separate moving bodies for good. So the default is 0.9 until the owner decides whether those tests should
+  measure breaking instead (`ZONE_AT` is in the Tab menu). At 0.9: FM-41 957 / 1135, FM-02 69 / 81, FM-04
+  8 / 49 (compression now also triggers), FM-10 54 / 113, FM-40 1214 / 1620 (main 1221), FM-24 33 / 33.
+- *The switch does not snap.* The new body starts at the cut face's bent frame, turned so its centre of mass is
+  where the bent wood's was; every fibre starts carrying what the static solve gave it (permanent set for intact
+  fibres, gap for closed kerfs); the fibres' own bending takes the current bend as its rest fold; closed kerf
+  faces give elastically up to the crushing strain before crushing to fit (D19's "crush to fit" kept beyond that).
+  Without these the first version kicked FM-24's top over the strip at 6°/s from the first tick.
+- *Creep.* Squeezed fibres in a zone creep towards `CREEP_X` (1.5) times their elastic shortening at `COMP`,
+  scaled by load / `COMP`, over `CREEP_TAU` (2 s), and recover when unloaded.
+- *Splits run in zones.* D50's shear check also runs on zones (`liveRip`, every 4 ticks), with the crack front
+  moving up the stem one segment per check (D50's "a half that hangs from a live piece is not checked again" no
+  longer holds). With early zones and no live check, FM-19's barber chair had dropped to 2 / 33.
+- *Branch unions.* The saw no longer cuts the part of a branch buried in its parent stem (that wood is the stem's).
+  A branch base is `COLLAR_STRENGTH` (1.3) times as strong as its wood; a fork tighter than `INCLUDED_ANGLE`
+  (0.45 rad) between stems within `INCLUDED_RATIO` (0.7) of each other's radius has included bark,
+  `INCLUDED_STRENGTH` (0.45). Strength and strain scale together, so a union is no stiffer.
+
+Not done, on purpose for now: intact wood still has its bundle (bark and fibre drawing come from `seg.f`, and the
+stiff solve of an intact bundle already is the cheap beam calculation; the note's open question about where bark
+comes from stays open), zones are still placed at a bundle's weak plane on the segment grid, no zone merging, no
+tear-out under a failing limb, no zone growth ahead of a crack in standing wood beyond D50's one-segment-a-tick.
+
+New test FM-24 (a 85–92 % level cut on a near-straight stem): the kerf must shut, or the top commit to falling,
+within 10 s. Main counted it shut at once through D13's crush shortcut; with the physical rule only, main floats
+in some corners (H 16, D 0.7, 92 %: a zone at 2.8° with no kerf contact). Now 33 / 33.
+
+My calls (unreviewed): `ZONE_AT` 0.9, `CREEP_X` 1.5, `CREEP_TAU` 2 s, the collar and included-bark numbers, the
+crack front's pace, leaving FM-04 (which measures the load at which wood goes live and now sees half the analytic
+load, by design) and the other tests unchanged. Test shifts are in STATUS.md.

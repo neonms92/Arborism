@@ -90,6 +90,30 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Fibre zones (D157, 2026-12-01)
+
+From the owner's design note. Open kerfs carry nothing; zones form on compression as well as tension, at
+`ZONE_AT` 0.9 of the limit for now (the note's 0.5 is the owner's call, see D157); a new zone starts carrying
+the static solve's forces at the bent wood's pose; squeezed fibres creep; D50 splitting runs inside zones;
+branch unions have a collar, included bark and own no wood buried in the stem. Measured against main
+(must-pass, 3 workers; "main → now"):
+
+| Test | main | now | Note |
+|---|---|---|---|
+| FM-24 deep cut sags shut (new) | floats in some corners | 33 / 33 | the owner's 90 % cut |
+| FM-10 notch steers | 57 / 113 | 54 / 113 | ignoring step cost; default point now 19° off (main 5°) |
+| FM-11 no notch | 56 / 81 | 52 / 81 | |
+| FM-19 barber chair | 15 / 33 | 14 / 33 | default point now passes |
+| FM-04 overload | 31 / 49 | 8 / 49 | compression now forms the zone before tension reaches MOR: P_live is ~0.7 of analytic |
+| FM-02 root stress | 77 / 81 | 69 / 81 | |
+| FM-40 tree stands | 1221 / 1620 | 1214 / 1620 | |
+| FM-41 climbable | 1089 / 1206 | 957 / 1135 | at `ZONE_AT` 0.5: 594 / 1053 |
+| FM-14 strap | 20 / 81 | 20 / 81 | |
+| FM-12 pinch | 0 / 49 | 0 / 49 | unchanged known failure |
+
+Step cost on fells rose from about 0.6 to 1.0 ms p95 (3 workers). Not built yet from the note: wood with no
+bundle until damaged, zones off the segment grid, zone merging, tear-out.
+
 ## Engine tests: must-pass run
 
 All 18 tests of docs/TESTS.md, must-pass box, 5 613 runs, ≈ 7 min on the dev

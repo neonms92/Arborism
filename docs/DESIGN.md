@@ -315,9 +315,11 @@ section. Each tick, for every rooted piece:
    its own stiffness, which depends on whether it turns out stretched or
    squeezed (a short iteration). Severed fibres carry nothing and have no
    say in the plane.
-   A saw kerf is an 8 mm gap — unless the fibres beside it are squeezed past
-   `COMP_STRAIN`, in which case they crush, the kerf closes, and its faces
-   carry compression too (never tension). That is what clamps a saw bar.
+   A saw kerf is an 8 mm gap. Its faces carry load only once the bending
+   has actually shut it (`ε·L + gap < 0`, D51), and then only compression,
+   from zero as the gap closes (D157: an open kerf never carries anything,
+   however hard the wood beside it is squeezed). That is what clamps a saw
+   bar.
 
 Loads are worked out **on the bent shape** (3.2a): weights act where the
 wood actually is. A lean therefore adds to the moment that caused it.
@@ -381,12 +383,16 @@ On the demo tree at the defaults (0.6 % / 0.9 %): the big limb's tip sits
 ≈ 3 cm low under its own weight and ≈ 11 cm low with an 85 kg climber far
 out; with both deformations at 3 % that is ≈ 60 cm.
 
-### 3.3 Live regime — every fibre is a spring
+### 3.3 Live regime — fibre zones, every fibre a spring
 
-The moment any fibre's tension passes `MOR`, that bundle goes **live**: the
-wood beyond it becomes its own dynamic body (a `split` event), joined to its
-parent by nothing except the bundle's fibres. Each fibre is then an
-individual element between the two bodies:
+Once any fibre of a bundle reaches `ZONE_AT` (0.9, see D157) of its limit, stretched
+(`MOR`) or squeezed (`COMP`), that bundle becomes a **fibre zone** (it goes
+live, D157): the wood beyond it becomes its own dynamic body (a `split`
+event), joined to its parent by nothing except the bundle's fibres. A
+climber overloading a limb and a chainsaw cut take the same path. The zone
+sits at the bundle's weak plane: the cut, or the joint at the segment's base.
+At a branch union the limit is scaled by the union's own strength (3.3b).
+Each fibre is then an individual element between the two bodies:
 
 ```
 force along the grain   f = k · (elongation − permanent set)      k = MOR·A / (TENS_STRAIN·L) stretched,
@@ -430,8 +436,61 @@ piece's root segment and the parent piece, and between the distal piece and
 the stub, is filtered out (`PhysicsHooks`). The filter stays until the last
 fibre has gone *and* the two have moved apart.
 
-A bundle that has gone live stays live. Fully severed bundles skip all this:
-the wood is simply free.
+A bundle that has gone live stays live (a zone never turns back into stiff
+wood, so it cannot flicker between the two). Fully severed bundles skip all
+this: the wood is simply free.
+
+### 3.3a The handoff must not snap (D157)
+
+Switching before the limit keeps the elastic energy stored in the bend
+small (the note asked for about half; the default is 0.9 for now, D157). The
+rest is carrying state over:
+
+- **Pose.** The new body starts at the cut face's bent frame, turned about
+  the face so that its centre of mass is where the bent wood's was. Its
+  weight then has the lever on the zone that the static solve balanced.
+- **Forces.** Every fibre starts carrying what `fibres.analyse` gave it a
+  tick earlier (`j.carry`): an intact fibre through its permanent set, a
+  closed kerf through its gap. The fibres' own bending starts with the bend
+  the zone has as its rest fold.
+- **Same stiffness.** Both regimes use `MOR / TENS_STRAIN` and
+  `COMP / COMP_STRAIN`; the live fibres stretch over the part of the segment
+  beyond the cut, the stump bends over the rest.
+- **Kerf faces are wood.** A closed kerf face gives elastically up to the
+  crushing strain and crushes to fit past it (it never springs back by more
+  than a fibre could).
+
+**Creep.** A squeezed fibre in a zone keeps shortening under the load it
+holds, towards `CREEP_X` times its elastic shortening at `COMP`, scaled by
+how close the load is to `COMP`, over `CREEP_TAU`; unloaded, it recovers.
+With crushing (fibres capped at `COMP` take a set), that is what lets a
+heavily loaded hinge settle and a deep cut sag shut over seconds.
+
+**Splitting inside a zone.** The along-the-grain shear check of D50 also
+runs on zones (`Structure.liveRip`, every 4 ticks): the forces the zone's
+fibres carry now, against the same load spread over the section. The side
+severed right across splits off the moving wood's root segment, and the
+crack front then moves up the stem one segment per check, so a barber chair
+can run up a trunk that is already going over.
+
+### 3.3b Branch unions (D157)
+
+- **One owner.** A branch grows from its parent stem's axis, so its first
+  centimetres lie inside the stem. That wood belongs to the stem (a knot):
+  the saw cuts the stem's fibres there, never the branch's.
+- **Collar.** A branch's base bundle is `COLLAR_STRENGTH` (1.3) times as
+  strong as its own wood (strength and strain scale together, so it is no
+  stiffer), so a limb usually breaks a little way out, not flush.
+- **Included bark.** A fork tighter than `INCLUDED_ANGLE` between stems
+  whose radii are within `INCLUDED_RATIO` of each other traps bark: that
+  union is only `INCLUDED_STRENGTH` (0.45) as strong. A hidden hazard read
+  from the shape of the fork.
+
+Not built yet from the design note: wood with no fibres until it is
+damaged (every segment still has its bundle: bark and drawing come from
+it), zones laid out off the segment grid, zones growing ahead of a crack in
+standing wood, merging zones that sit close together, tear-out of trunk wood
+under a failing limb.
 
 Dynamic (already-fallen) pieces are not analysed in the stiff regime yet:
 their bundles carry no load until fully severed, so bucking a log is a plain

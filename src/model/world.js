@@ -41,6 +41,31 @@ export function playerName(world, id) { const p = world.players.get(id); return 
 
 export function segAxis(s) { const d = sub(s.b, s.a), l = len3(d) || 1; return [d[0] / l, d[1] / l, d[2] / l]; }
 export function segRadius(s, t) { return s.r0 + (s.r1 - s.r0) * t; }
+/**
+ * How strong the union is where segment s grows from segment parentId, as a multiple of the wood's own strength
+ * (DECISIONS D157). 1 where the stem simply carries on. A branch's fibres wrap down round the trunk in a collar,
+ * so its union is stronger than the limb just out from it (COLLAR_STRENGTH) and a limb breaks a little way out.
+ * A tight fork of two stems near the same size traps bark between them instead (included bark): that union is
+ * far weaker (INCLUDED_STRENGTH) and splits.
+ */
+export function junctionStrength(world, s, parentId = s.parent) {
+  const p = world.segs.get(parentId);
+  if (!p || p.piece !== s.piece && parentId === s.parent) return 1;
+  const pa = segAxis(p), sa = segAxis(s), c = pa[0] * sa[0] + pa[1] * sa[1] + pa[2] * sa[2];
+  if (world.stemNext(p.id) === s.id) {
+    // carrying on the stem: a fork only if a sibling of near the same size leaves as tightly (codominant stems)
+    for (const k of world.kids(p.id)) {
+      if (k === s.id) continue;
+      const o = world.segs.get(k); if (!o) continue;
+      const oa = segAxis(o), co = oa[0] * sa[0] + oa[1] * sa[1] + oa[2] * sa[2];
+      if (Math.acos(Math.min(1, co)) < CFG.INCLUDED_ANGLE && Math.min(o.r0, s.r0) / Math.max(o.r0, s.r0) > CFG.INCLUDED_RATIO) return CFG.INCLUDED_STRENGTH;
+    }
+    return 1;
+  }
+  const ang = Math.acos(Math.max(-1, Math.min(1, c)));
+  if (ang < CFG.INCLUDED_ANGLE && s.r0 / Math.max(1e-6, p.r1) > CFG.INCLUDED_RATIO) return CFG.INCLUDED_STRENGTH;
+  return CFG.COLLAR_STRENGTH;
+}
 /** Wood mass of the part of a segment between fractions t0..t1 (no leaves). */
 export function segMass(s, t0 = 0, t1 = 1) {
   const ra = segRadius(s, t0), rb = segRadius(s, t1), L = segLen(s) * (t1 - t0);

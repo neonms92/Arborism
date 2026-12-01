@@ -115,10 +115,13 @@ export function analyse(b, R, Nax, Mu, Mv, Lf = 0) {
   // A fibre lying on the neutral axis can flip between stretched and squeezed from one iteration to the next
   // forever (its strain is ~0 either way, but its stiffness moves the centroid). After two flips it is taken
   // to be exactly on the axis: sgn 0, the mean stiffness, and no more flipping in this solve. Kerf contact
-  // that keeps toggling is settled the same way (left closed).
+  // that keeps toggling is left open after its third change: a kerf face never pulls (D157).
   const flips = flipScratch(n);
   let e0 = 0, e1 = 0, e2 = 0, cx = 0, cy = 0, ok = false;
-  act.fill(0); b.closed = false; b.Lf = Lf;
+  // which kerfs are shut starts from last tick's answer: a stem resting on its kerf faces has them all right at
+  // the edge of touching, and starting from all open each tick only sets them flipping (D157)
+  if (!(Lf > 0) || b.Lf !== Lf) act.fill(0);
+  b.closed = false; b.Lf = Lf;
   for (let it = 0; it < 16; it++) {
     let A = 0, Sx = 0, Sy = 0, Pn = 0, Pu = 0, Px = 0;
     for (let c = 0; c < n; c++) {
@@ -159,7 +162,8 @@ export function analyse(b, R, Nax, Mu, Mv, Lf = 0) {
         // the faces touch only when the wood around the kerf shortens by more than its gap (the stem rotating
         // over the cut): an open kerf carries nothing (D157)
         const want = Lf > 0 && eps * Lf + gapOf(b, c) < 0 ? 2 : 0;
-        if (want !== act[c] && flips[c] < 2) { const was = act[c]; act[c] = want; if (++flips[c] >= 2) act[c] = was || want; changed = true; }
+        // a face that keeps toggling is left open: kerf faces push, they never pull (D157)
+        if (want !== act[c] && flips[c] < 3) { act[c] = ++flips[c] >= 3 ? 0 : want; changed = true; }
       }
     }
     if (!changed) break;
@@ -186,7 +190,7 @@ export function fibreForces(b, R, out) {
   for (let c = 0; c < n; c++) {
     const eps = b.e0 + b.e1 * L.X[c] * R + b.e2 * L.Y[c] * R;
     const w = b.state[c] === INTACT ? (eps < 0 ? Ec : Et) : (b.act[c] ? Ek : 0);
-    out[c] = w * (w === Ek ? kerfStrain(b, c, eps) : eps) * dA;
+    out[c] = w * (w === Ek ? Math.min(0, kerfStrain(b, c, eps)) : eps) * dA;
   }
   return out;
 }
