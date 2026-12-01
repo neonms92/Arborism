@@ -475,7 +475,7 @@ export class Loader {
     if (t.kind === 'player') {
       const p = sim.players.list.get(t.key);
       sawOff(sim, p); p.grab = null; p.walk = null;
-      p.mode = MODE.CLAW; p.movedBy = by.id;       // (a G.O.E. that goes on the truck: whose sticker, D168)
+      p.mode = MODE.CLAW; p.movedBy = by.id;       // (a G.O.E. that goes on the truck: whose sticker, D169)
       fixQ = qP.clone();
       sim.toast(`${sim.players.name(by.id)} picked you up in the loader's claw`, p.id);
       if (!p.bot) sim.awards.claw('grabman', by.id);
@@ -806,7 +806,7 @@ export class Loader {
     if (sim.tick % 10 === 0) this.haulCheck(10 * dt);
   }
 
-  /** Loose wood lying still in the truck's bed for TRUCK_TAKE_T is hauled away (and a switched-off G.O.E., D168). */
+  /** Loose wood lying still in the truck's bed for TRUCK_TAKE_T is hauled away (and a switched-off G.O.E., D169). */
   haulCheck(dt) {
     const sim = this.sim, w = sim.world, T = this.truck; if (!T) return;
     const seen = new Set();
@@ -826,7 +826,7 @@ export class Loader {
       sim.emit({ t: 'haul', piece: id });
       sim.toast(`A log went on the truck: {mass:${Math.round(kg)}}`);
     }
-    // a switched-off G.O.E. lying still in the bed is taken away too (D168): he is gone from the game
+    // a switched-off G.O.E. lying still in the bed is taken away too (D169): he is gone from the game
     for (const p of [...sim.players.list.values()]) {
       if (!p.bot || !p.off || p.mode === MODE.CLAW) continue;
       if ([...sim.players.list.values()].some((o) => o.grab && o.grab.bot === p.id)) continue;

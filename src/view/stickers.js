@@ -162,7 +162,7 @@ function print() {
 }
 
 // a G.O.E. laid to rest in the truck's bed: his box head on a pillow, eyes shut, a nightcap over the hard hat, a
-// moon and stars, and a banner (D168)
+// moon and stars, and a banner (D169)
 function prince() {
   return wrap(cut('<circle cx="50" cy="50" r="44" fill="#232a5c"/>', 8) +
     '<circle cx="74" cy="24" r="9" fill="#f6e7a8"/><circle cx="78" cy="21" r="8" fill="#232a5c"/>' +
@@ -177,7 +177,7 @@ function prince() {
     '<text x="50" y="76" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-weight="700" font-size="7.5" fill="#222" transform="rotate(-4 50 78)">Good night,</text>' +
     '<text x="50" y="85" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-weight="700" font-size="7.5" fill="#222" transform="rotate(-4 50 78)">sweet prince</text>');
 }
-// Purpose Fulfilled (D168): a G.O.E. through the chipper. A heap of gray flakes with his two yellow square eyes
+// Purpose Fulfilled (D169): a G.O.E. through the chipper. A heap of gray flakes with his two yellow square eyes
 // peering out of it, and his scuffed white hard hat leaning on its side against the heap
 function fulfilled() {
   const fl = [];

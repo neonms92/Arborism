@@ -863,7 +863,7 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
 
 ### FM-60 A switched-off G.O.E. goes away on the truck, or into a chipper as gray flakes
 
-*Why (owner, 2026-12-01, D168):* a way to get rid of G.O.E.s.
+*Why (owner, 2026-12-01, D169):* a way to get rid of G.O.E.s.
 
 - **Scenario:** WAY 0: a switched-off G.O.E. dropped lying in the log truck's bed, last handled by player 1.
   WAY 1: player 1 holds a switched-off G.O.E. by a chipper's mouth and presses {interact}. Three more G.O.E.s

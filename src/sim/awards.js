@@ -27,8 +27,8 @@
 //            (each the first time it cracks, at its *_COST): by landing hard on it, or with their wood, chipper or loader
 //   print    pressed the button on the log truck's printer and a G.O.E. came out (sim/goe.js eject, D167)
 //   prince   put a switched-off G.O.E. on the log truck, where he was taken away (the last to grab him or lift him in the
-//            loader's claw, else his owner) (D168)
-//   fulfilled  fed a G.O.E. into a chipper (D168)
+//            loader's claw, else his owner) (D169)
+//   fulfilled  fed a G.O.E. into a chipper (D169)
 //   perch    sawed free the wood you are lanyarded to; perchother: wood someone else is lanyarded to
 //   timber   sawed through the standing job tree's stem (its trunk, the way it carries on from the base), so the
 //            wood above parted from it (a hinge of fibres may still hold it for a while); the player's saw was there

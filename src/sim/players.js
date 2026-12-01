@@ -821,7 +821,7 @@ export class Players {
       const loose = wood && !sim.world.pieces.get(wood.piece).fixed;
       // what {interact} would grab: the wood looked at, or, just missing loose wood, the nearest in the grab cone
       const gaim = p.grab || !control ? null : reach ? aim : sim.coneAim(p);
-      // a G.O.E. in hand held up to a chipper's mouth goes in (D168)
+      // a G.O.E. in hand held up to a chipper's mouth goes in (D169)
       const hb = p.grab && p.grab.bot !== undefined ? this.list.get(p.grab.bot) : null;
       const botMouth = hb && hb.bot ? sim.chipper.mouthNear(hb.body.translation(), CFG.CHIP_BOT_R) : null;
       if (pressed.interact && botMouth) { botMouth.chipBot(hb.id, p.id); p.grab = null; p.chLock.add('lanyard'); }

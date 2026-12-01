@@ -242,7 +242,7 @@ export class ChipperView {
     const on = !!(ax && ax.on);
     u.spray.visible = on;
     if (!on) return;
-    // wood chips, or gray flakes while a G.O.E. goes through (D168)
+    // wood chips, or gray flakes while a G.O.E. goes through (D169)
     const gray = !!ax.gray;
     if (u.gray !== gray) {
       u.gray = gray;

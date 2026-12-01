@@ -272,7 +272,7 @@ export class DroneView {
   }
 }
 
-// A G.O.E.'s hard hat after the chipper (D168): white, scuffed and scratched, a dent or two. Drawn once, shared.
+// A G.O.E.'s hard hat after the chipper (D169): white, scuffed and scratched, a dent or two. Drawn once, shared.
 let hatTex = null;
 function scuffedHat() {
   if (!hatTex) {

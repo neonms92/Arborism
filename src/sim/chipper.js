@@ -48,7 +48,7 @@ export class Chippers {
     this.colPile = new Map();        // pile collider handle -> pile index
   }
   unit(k) { return this.units[k || 0] || null; }
-  /** The working chipper whose infeed is nearest world point P and within r of it, or null (a G.O.E. held up to it, D168). */
+  /** The working chipper whose infeed is nearest world point P and within r of it, or null (a G.O.E. held up to it, D169). */
   mouthNear(P, r) {
     let best = null, bd = r;
     for (const u of this.units) {
@@ -235,7 +235,7 @@ export class Chipper {
     this.partCols = new Set();       // collider handles of those parts
     this.hit = null;                 // strongest push on it this step from wood or a structure: {F, o (other collider)}
     this.busy = 0;                   // ticks left of chips flying out of the chute (aux)
-    this.gray = 0;                   // ...of them gray flakes: a G.O.E. went in (D168)
+    this.gray = 0;                   // ...of them gray flakes: a G.O.E. went in (D169)
     this.stick = { A: null, J: null }; // where the tyres under the axle (A) and the jockey wheel (J) stopped and grip
   }
 
@@ -437,7 +437,7 @@ export class Chipper {
   }
 
   /** A switched-off G.O.E. (player id) held up to the mouth by player by goes in: he is gone, and gray flakes blow
-   *  out of the chute for CHIP_GRAY_T (D168). He is no wood: nothing goes on a pile, and the job is not paid for him. */
+   *  out of the chute for CHIP_GRAY_T (D169). He is no wood: nothing goes on a pile, and the job is not paid for him. */
   chipBot(id, by) {
     const sim = this.sim;
     for (const o of sim.players.list.values()) if (o.grab && o.grab.bot === id) o.grab = null;

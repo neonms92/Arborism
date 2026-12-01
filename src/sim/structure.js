@@ -179,7 +179,8 @@ export class Structure {
     if (!analyse(ref, R, Nax, Mu, Mv)) return false;
     const T = fibreForces(f, R, _T), Tr = fibreForces(ref, R, _Tr);
     for (let i = 0; i < n; i++) _DT[i] = T[i] - Tr[i];
-    const { best, big, bc, bs, bd, bA } = worstChord(f.N, R, (i) => isGone(f, i), (i) => f.state[i] === INTACT, shearOf(s));
+    // (a kerf whose faces bear carries its squeeze across the cut like wood: it counts as whole, D168)
+    const { best, big, bc, bs, bd, bA } = worstChord(f.N, R, (i) => isGone(f, i), (i) => f.state[i] === INTACT || f.act[i], shearOf(s));
     f.ripTau = best;
     if (!big) return false;
     const sim = this.sim, w = sim.world, L = segLen(s);
@@ -323,6 +324,8 @@ export class Structure {
   /** The patch (and its fibre) that fibre k of segment seg, at z along it, belongs to: [piece, joint, i] or null. */
   /** The bar lies in the kerf of fibre i of segment s at z this tick (D164): in a patch's reach, the patch's fibre. */
   barInKerf(s, i, z) {
+    // the zone's own two segments: its fibres are the bundle's, one for one (as the saw finds them, saw.js)
+    for (const j of this.live.values()) if (j.rootSeg === s.id || j.parentSeg === s.id) { if (i < j.count && j.st[i] === CONTACT) markBar(j, i, this.sim.tick); return; }
     const wf = this.windowFibre(s.id, i, z);
     if (wf) markBar(wf[1], wf[2], this.sim.tick); else barIn(s.f, i, this.sim.tick);
   }
@@ -609,7 +612,10 @@ export class Structure {
         // crushed to fit and never springs back (D19, D157). So a closed kerf goes on bearing what it bore
         // when its zone formed, and cannot spring back more than a fibre can.
         // (while the bar lies in the kerf its faces close on the bar, D164)
-        const gb = barOn && j.bar[i] ? bw : 0;
+        // A bar only takes up room the kerf still has when it is first counted there (the bar was in the kerf all
+        // along: a zone that forms, or a bar counted again, must not squeeze the faces at once, D168)
+        if (barOn && j.bar[i] && !(j.gb[i] >= 0)) j.gb[i] = Math.min(bw, Math.max(0, del + j.gap[i]));
+        const gb = barOn && j.bar[i] ? j.gb[i] : 0;
         if (del + j.gap[i] - gb < -ec) j.gap[i] = -del - ec + gb;
         E[i] = del + j.gap[i] - gb;
       }
@@ -720,7 +726,7 @@ export class Structure {
       for (let i = 0; i < n; i++) {
         if (j.st[i] === ELASTIC) { kw += j.force[i] * Ft; continue; }
         if (j.st[i] !== CONTACT) continue;
-        kz -= Math.min(0, j.force[i] * Ft); kg = Math.min(kg, DEL[i] + j.gap[i] - (barOn && j.bar[i] ? bw : 0));
+        kz -= Math.min(0, j.force[i] * Ft); kg = Math.min(kg, DEL[i] + j.gap[i] - (barOn && j.bar[i] ? j.gb[i] : 0));
       }
       j.kzKerf = kz; j.kzWood = kw; j.kzGap = kg;
     }
@@ -818,7 +824,9 @@ export class Structure {
     const n = j.count, L = layout(j.N), R = root ? j.R : s.r0, gone = j.gone || (j.gone = new Uint8Array(n));
     const present = root ? (i) => !gone[i] && !isGone(f, i) : (i) => !isGone(f, i);
     // what is left of this segment's own wood: past the zone, a fibre the crack has cut off at its base
-    const intact = root ? (i) => j.st[i] === ELASTIC : (i) => f.state[i] === INTACT;
+    // a kerf whose faces bear (on each other, or on the bar lying in it) carries its squeeze straight across the
+    // cut like the wood it was: nothing has to shear round it, so it counts as whole here (D168)
+    const intact = root ? (i) => j.st[i] === ELASTIC || (j.st[i] === CONTACT && j.force[i] < 0) : (i) => f.state[i] === INTACT;
     let Nax = 0, Mu = 0, Mv = 0, cut = 0;
     for (let i = 0; i < n; i++) {
       const T = present(i) && !gone[i] && (root || f.state[i] === INTACT) && Number.isFinite(j.force[i]) ? j.force[i] * Ft : 0;
@@ -977,8 +985,9 @@ function unforce(sim, id, j) {
 /** What is left of a fibre's pull once it has pulled `x` out of the wood around it, of `len` it can (D163). */
 /** The bar lies in the kerf of a patch's fibre k this tick (D164). */
 export function markBar(j, k, tick) {
-  if (!j.bar) j.bar = new Uint8Array(j.count);
-  if (j.barAt !== tick) { if (j.barAt !== tick - 1) j.bar.fill(0); j.barAt = tick; }
+  if (!j.bar) { j.bar = new Uint8Array(j.count); j.gb = new Float32Array(j.count).fill(NaN); }
+  if (j.barAt !== tick) { if (j.barAt !== tick - 1) { j.bar.fill(0); j.gb.fill(NaN); } j.barAt = tick; }
+  if (!j.bar[k]) j.gb[k] = NaN;        // how much room the bar takes is found when it is first counted (liveStep)
   j.bar[k] = 1;
 }
 function soft(x, len) { return CFG.PULL_OUT > 0 ? Math.max(0.02, 1 - CFG.PULL_OUT * Math.max(0, x) / len) : 1; }

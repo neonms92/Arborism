@@ -334,7 +334,7 @@ export const CFG = {
   LOADER_TIP_HOLD: 0.8,    // s it stays tipped before the claw lets go and it comes back down
   TRUCK_TAKE_T: 1.5,       // s loose wood lies still in the log truck's bed before it is hauled away
   TRUCK_REST_V: 0.5,
-  CHIP_BOT_R: 1.6,         // m: a G.O.E. held with his middle this near a chipper's infeed can be fed in (D168)
+  CHIP_BOT_R: 1.6,         // m: a G.O.E. held with his middle this near a chipper's infeed can be fed in (D169)
   CHIP_GRAY_T: 2.5,        // s of gray flakes out of the chute after a G.O.E. goes in
   CHIP_HAT_V: 3,           // m/s: his hard hat flies out of the chute this fast (and 1 m/s up), then lies as debris       // m/s: wood slower than this is lying still
   // --- chip bins (sim/bin.js): 96 gal wheeled bins with no bottom; chips in them are gone ---
