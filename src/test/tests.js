@@ -13,7 +13,7 @@ import { generateTree } from '../model/treegen.js';
 import { frameApply } from '../model/flex.js';
 import { DEG, Member, dot, sub, norm } from './harness.js';
 import { cantilever, yieldMoment, edgeStress, bimodularCircle } from './analytic.js';
-import { TRUCK, worldToFrame } from '../model/loader.js';
+import { TRUCK, worldToFrame, jawAt } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
 
 // ---------- criteria ----------
@@ -300,8 +300,13 @@ async function loaderRun(env, p, place, offer) {
   inp.mx = inp.my = 0;
   press();                                                       // let go and lower
   m.released = +ctx.t.toFixed(2);
+  { const t = ld.body.translation(), J = ld.toWorld(jawAt(ld.arm)), b = bodyOf(), c = b && b.worldCom();
+    m.atRelease = { loader: worldToFrame(T.p, T.q, [t.x, t.y, t.z]).map((x) => +x.toFixed(2)), jaw: worldToFrame(T.p, T.q, [J.x, J.y, J.z]).map((x) => +x.toFixed(2)), com: c ? worldToFrame(T.p, T.q, [c.x, c.y, c.z]).map((x) => +x.toFixed(2)) : null }; }
   if (thing) { await ctx.run(6); await ctx.run(5, () => ld.phase === 'down'); return { ...m, ...thing.done() }; }
-  if (!(await ctx.run(20, () => !w.segs.has(seg)))) return { ...m, why: 'it was not hauled away' };
+  if (!(await ctx.run(20, () => !w.segs.has(seg)))) {
+    const b = sim.bodies.get(piece()), c = b && b.worldCom(), l = c && worldToFrame(T.p, T.q, [c.x, c.y, c.z]), v = b && b.linvel();
+    return { ...m, why: 'it was not hauled away', endTruck: l && l.map((x) => +x.toFixed(2)), endV: v && +Math.hypot(v.x, v.y, v.z).toFixed(2) };
+  }
   m.hauled = +ctx.t.toFixed(2); m.truckKg = Math.round(w.loader.kg); m.dirt = (w.loader.dirt || []).length;
   await ctx.run(3, () => ld.phase === 'down');
   return m;
@@ -831,7 +836,7 @@ export const TESTS = [
     // The owner's (2026-11-28): the loader grabs a stump short enough and rips it out, roots and all, leaving a dirt
     // patch, and it goes on the truck like any wood.
     id: 'FM-51', title: 'Grapple loader: rip out a stump and put it in the truck', time: 90,
-    params: { R: P([0.25, 0.55], [0.12, 0.6], 0.45, 'm'), H: P([0.3, 1.1], [0.1, 1.2], 0.6, 'm') },
+    params: { R: P([0.25, 0.55], [0.12, 0.6], 0.45, 'm'), H: P([0.3, 1.2], [0.1, 2.0], 0.6, 'm') },
     run: (env, p) => loaderRun(env, p, (ctx, p) => {
       // a stump (rooted, as a felled tree's is) 6.5 m ahead and a little to the right
       const [seg] = ctx.plant([{ parent: -1, a: [6.5, 0, 0.8], b: [6.5, p.H, 0.8], r0: p.R * 1.05, r1: p.R }]);
@@ -1018,6 +1023,29 @@ export const TESTS = [
       le('turns no faster than 1.5 x GOE_RISE_W getting up (rad/s)', m.maxW, 1.5 * CFG.GOE_RISE_W),
     ],
     view: () => ({ target: [2, 0.8, 0], dist: 6, yaw: -0.8, pitch: 0.3 }),
+  },
+  {
+    id: 'FM-57', title: 'Grapple loader: its roll cage rolls it back onto its wheels', time: 30,
+    params: { ROLL: P([70, 180], [0, 180], 120, '°'), PITCH: P([-80, 80], [-90, 90], 0, '°') },
+    async run(env, p) {
+      // the loader put down on flat ground turned ROLL about its length and PITCH about its width, no one on it
+      const ctx = await env.ctx(), sim = ctx.sim, ld = sim.loader;
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.ROLL * DEG, 0, p.PITCH * DEG, 'ZXY'));
+      sim.emit({ t: 'loader', p: [0, 2.2, 0], q: [q.x, q.y, q.z, q.w], truck: { p: [30, 0, 30], q: [0, 0, 0, 1] } });
+      let up = 0, still = 0, vmax = 0;
+      await ctx.run(20, () => {
+        const b = ld.body, r = b.rotation(), v = b.linvel(), w = b.angvel();
+        up = 1 - 2 * (r.x * r.x + r.z * r.z); vmax = Math.max(vmax, Math.hypot(v.x, v.y, v.z));
+        still = Math.hypot(v.x, v.y, v.z) + Math.hypot(w.x, w.y, w.z) < 0.05 ? still + CFG.TICK : 0;
+        return still > 1;
+      });
+      return { up: +up.toFixed(3), settled: still > 1, t: +ctx.t.toFixed(2), vmax: +vmax.toFixed(2) };
+    },
+    judge: (m) => [
+      ge('back on its wheels (its up axis vertical within 15°)', m.up, Math.cos(15 * DEG)),
+      is('came to rest', m.settled, m.t),
+    ],
+    view: () => ({ target: [0, 1, 0], dist: 9, yaw: -0.6, pitch: 0.35 }),
   },
   {
     id: 'FM-40', title: 'A generated tree stands up', time: 30, exploreN: 2000, seed: TREE_SEED,

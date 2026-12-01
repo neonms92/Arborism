@@ -647,7 +647,9 @@ goes on the truck.
   Drive up until the prompt offers "rip out the stump", press, drive to the
   truck, let go. While wood is held INV-3 takes its free-fall height from
   the claw (it moves at about 2 m/s, not falling).
-- **Parameters:** radius 0.12 – 0.6 m, height 0.1 – 1.2 m.
+- **Parameters:** radius 0.12 – 0.6 m, height 0.1 – 1.2 m (stumps up to
+  2 m come out since D158; a tall thin one can topple off the truck's near
+  side, so the must points stop at 1.2 m).
 - **Pass if:** got on; the prompt offered the stump and the press took it
   out (no longer fixed); it went up (top ≥ 1.6 m); it was hauled; one dirt
   patch.
@@ -852,6 +854,16 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
 - **FM-41** loads each limb (a chain that starts on the trunk) at 2/3 of its
   length for 3 s, then waits 1 s before the next.
 
+
+### FM-57 Grapple loader: its roll cage rolls it back onto its wheels
+
+*Why (owner, 2026-12-01, D158):* a roll cage like the chipper's.
+
+- **Scenario:** flat ground; the loader put down 2.2 m up turned ROLL about
+  its length and PITCH about its width, no one on it; run until still.
+- **Parameters:** ROLL 70 – 180°, PITCH −80 – 80°.
+- **Pass if:** back on its wheels (up axis within 15° of vertical) and at rest.
+- **Measured on 2026-12-01:** 21 / 21 must points, 200 / 200 explore.
 
 ### FM-55 G.O.E. switched on while tipped over gets up smoothly
 

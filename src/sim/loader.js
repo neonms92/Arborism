@@ -37,7 +37,7 @@ import { CFG, MODE, INJ } from '../config.js';
 import { SHAPE as CHIP } from '../model/chipper.js';
 import { BIN } from '../model/bin.js';
 import { segRadius } from '../model/world.js';
-import { LOADER, TRUCK, LOADER_BODY_ID, jawAt, frameToWorld, worldToFrame, inBed } from '../model/loader.js';
+import { LOADER, TRUCK, LOADER_BODY_ID, jawAt, cagePoints, frameToWorld, worldToFrame, inBed } from '../model/loader.js';
 import { effMass } from './chipper.js';
 import { sawOff } from './saw.js';
 
@@ -48,7 +48,11 @@ const smooth = (k) => k * k * (3 - 2 * k);
 // Rapier collision groups (memberships in the high 16 bits, filter in the low 16; ground.js uses bits 0 and up).
 // The loader is in group 15; wood in the claw (and on its way out of it) is not, and does not meet it.
 const LOADER_G = (0x8000 << 16) | 0xffff;
-const HELD_G = (0x7fff << 16) | 0x7fff;
+// Wood or a thing in the claw meets nothing at all (D158): it is moved by animation, a kinematic body, and would
+// shove anything it met with unlimited force (wedging a log between it and the loader or the ground flings both).
+// Once let go it falls through the claw (THRU_G: it meets everything but the loader) until it is clear of the jaws.
+const HELD_G = (0x4000 << 16) | 0x0000;
+const THRU_G = (0x7fff << 16) | 0x7fff;
 const ALL = 0xffffffff;
 
 // what the arms and claw are doing
@@ -152,6 +156,9 @@ export class Loader {
     box(L.PLATFORM, M * 0.03);
     box(L.POST, M * 0.01);
     for (const wh of L.WHEELS) add(R.ColliderDesc.ball(L.WHEEL_R), wh, M * 0.04, 0);   // the tyres are tyres()
+    // the roll cage (D158): the solid hull of its dome, which rolls it back onto its wheels
+    const pts = cagePoints(), hull = new Float32Array(pts.length * 3); pts.forEach((q, i) => hull.set(q, i * 3));
+    add(R.ColliderDesc.convexHull(hull), [0, 0, 0], M * 0.01);
     this.body = body;
     // the truck: a fixed body of boxes
     const T = TRUCK, tq = ev.truck.q;
@@ -495,6 +502,7 @@ export class Loader {
     if (t.kind === 'player') sim.players.list.get(t.key).vPre.set(v.x, v.y, v.z);
     b.wakeUp();
     this.soften(t);
+    for (const [c] of h.cols) { try { if (c.isValid()) c.setCollisionGroups(THRU_G); } catch (e) { /* (gone) */ } }
     this.thru.push({ body: b, cols: h.cols, r: Math.max(...t.hx), t: 0, alive: () => this.alive(t) });
   }
   /** Player p came out of the claw by another route (respawn, a new tree, left the game): the claw is empty. */
@@ -550,7 +558,7 @@ export class Loader {
     if (!base) return null;
     const g = sim.groundY(base.a[0], base.a[2]);
     if (top - g > CFG.LOADER_STUMP_H) return null;
-    const out = { base, R: base.r0, g };
+    const out = { base, R: base.r0, g, h: top - g };
     for (const j of sim.structure.live.values()) if (j.parent === id) { out.why = 'Wood still hangs from the stump: saw it free first'; break; }
     return out;
   }
@@ -623,6 +631,7 @@ export class Loader {
       const c = b.worldCom(), v = this.body.velocityAtPoint(c);
       b.setLinvel({ x: v.x, y: v.y, z: v.z }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
     } else { b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); }
+    this.groups(h.piece, THRU_G);
     this.through.set(h.piece, 0);                  // it falls through the claw: it meets the loader again once clear
     b.wakeUp();
   }

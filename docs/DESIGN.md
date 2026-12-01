@@ -930,7 +930,7 @@ shows "Chopped: x%, Chipped: y%, Chucked: z%" from `jobShares` (D141),
 coloured by `pctColour` (hud.js); the tree, chipper and 100% stickers go by
 the same three shares.
 
-### 6.5b Grapple loader and log truck (D129, D130, D137, D139, D140, D142)
+### 6.5b Grapple loader and log truck (D129, D130, D137, D139, D140, D142, D158)
 
 `model/loader.js` (shapes), `sim/loader.js` (host), `view/loader.js`. For wood
 too heavy for the chipper (a round of the trunk, a big log). With every new
@@ -1002,8 +1002,8 @@ the first spot along the street where both fit (`'loader'` event; `world.loader`
   it hurts it: a chipper held, or for `LOADER_SOFT_T` after, does not
   crumple; a player or G.O.E. feels no impact from the ride or the fall
   for that long. Whoever held its grip, handle or the G.O.E. lets go.
-- **Stumps (D139).** A rooted stump whose top is no higher than
-  `LOADER_STUMP_H` (1.2 m, 4 ft) above the ground at its base is ripped out,
+- **Stumps (D139, D158).** A rooted stump whose top is no higher than
+  `LOADER_STUMP_H` (2 m: any cut made standing on the ground) above the ground at its base is ripped out,
   roots and all: the press grows its roots (`'roots'` event: five roots
   splayed out and down and a tap root, ordinary wood segments with bundles
   on the base, their mass added to the job), leaves a dirt patch where it
@@ -1014,6 +1014,20 @@ the first spot along the street where both fit (`'loader'` event; `world.loader`
   word, while felled wood still hangs from it by fibres. Taller standing wood
   is the standing tree: it tips the loader. A neighbour's yard stump comes
   out the same way and is charged as damaging their tree.
+- **Nothing in the claw shoves anything (D158).** Wood or a thing in the
+  claw (or pinned by it) is in collision groups that meet nothing: it is
+  moved by animation, as a kinematic body, and anything it met would be
+  shoved with unlimited force (a log wedged between it and the loader or
+  the ground flings both). Let go, it falls through the claw meeting
+  everything but the loader until clear of the jaws, as before.
+- **Roll cage (D158).** A dome of steel bars over the whole loader (one hoop
+  across, four corner bars, a ring round its feet; model/loader.js
+  `LOADER.CAGE`, `cageAt`). Its collider is the solid hull of the dome. As
+  the chipper's (D91), its outline is a spiral about the centre of mass every
+  way round (squared at the corners), so on its side, roof, nose or back the
+  weight is always outboard of the contact, toward the wheels, and it rolls
+  back onto them. Its feet stand out past the wheels so the hand-over to the
+  wheels happens while the weight is still inside them.
 - **The truck** is a fixed body (cab, frame, a steel bed with sides, its tailgate down so the load shows from behind). Loose
   wood not in the claw and not joined to the tree whose centre of mass lies
   still (under `TRUCK_REST_V`) in the bed for `TRUCK_TAKE_T` is hauled away

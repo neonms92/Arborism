@@ -2716,3 +2716,34 @@ checks 6 cm higher now. FM-55 gains SLOPE (-8 – 8°, a slab under him): 25 / 2
 must points (5 / 25 before the fix); in game on the street by the log truck he
 is up in about a second.
 
+**D158 — The loader: a roll cage, and nothing in its claw shoves anything;
+stumps up to 2 m come out.** Owner (2026-12-01): give the loader a roll
+cage like the chipper's; pulling a stump blew up the physics 2 times out of
+2: the loader should be stable throughout the animation, the stump's weight
+ignored once grabbed like other logs. I could not make it blow up headless
+(a 0.6 m stump of the felled seed oak with the trunk lying across its roots,
+a stump with a log over the roots on flat ground, a 1.5 m stump, two
+seeds), so the fix goes at the two ways I found it could:
+- A stump cut at hand height (over the old 1.2 m `LOADER_STUMP_H`) was "the
+  standing tree": the claw pinned to it and the arms tipped the loader over
+  on a joint to unmovable wood, the stump's weight in full. `LOADER_STUMP_H`
+  is now 2 m, any cut made standing on the ground, so such a stump comes out
+  and rides in the claw weightless as logs do. (Tall thin ones held upright
+  over the truck can topple off its near side: the jaws reach only about
+  10 cm past it. FM-51 judges stumps up to 1.2 m; a 1.9 m, 0.5 m thick one
+  fell off.)
+- Held wood was a kinematic body that still met other wood, players and
+  things: whatever it swept into (a stump's roots come out spread 1.5 m
+  round it) was shoved with unlimited force, and could be wedged against the
+  loader or the ground and flung. Held wood and things now meet nothing
+  until let go (`HELD_G`), then fall through the claw as before (`THRU_G`).
+  So a carried log no longer knocks things over on its way.
+The roll cage is the chipper's rule (D91) in three dimensions: a dome whose
+outline is a spiral about the centre of mass every way round, its feet a
+squared oval standing 15 – 20 cm out past the wheels (RF 1.6 m forward,
+RB 1.43 back, RZ 1.4 across from the centre of mass, TF 104°, K 0.05).
+Judgment calls (unreviewed): the dome covers the whole loader (a 2.5 m
+high bubble over the driver, whose head pokes out at the back); its bars as
+drawn (a hoop across, four corner bars, a foot ring); it adds 1% of the
+loader's mass. FM-57: righted from 200 of 200 random drops (rolled
+70 – 180°, pitched ±80°).
