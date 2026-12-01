@@ -861,6 +861,19 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   length for 3 s, then waits 1 s before the next.
 
 
+### FM-60 A switched-off G.O.E. goes away on the truck, or into a chipper as gray flakes
+
+*Why (owner, 2026-12-01, D168):* a way to get rid of G.O.E.s.
+
+- **Scenario:** WAY 0: a switched-off G.O.E. dropped lying in the log truck's bed, last handled by player 1.
+  WAY 1: player 1 holds a switched-off G.O.E. by a chipper's mouth and presses {interact}. Three more G.O.E.s
+  stand far off, so GOE_MAX are out.
+- **Parameters:** WAY 0 or 1.
+- **Pass if:** he is gone (WAY 0 within TRUCK_TAKE_T + 1.5 s; WAY 1 at once, after the prompt offered "feed
+  G.O.E." and with gray flakes out of the chute, and his hard hat then lying on the ground); player 1 got that
+  way's sticker; with GOE_MAX G.O.E.s out the printer had no free slot before, and has his after.
+- **Measured on 2026-12-01:** 19 / 19 must points.
+
 ### FM-59 G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off
 
 *Why (owner, 2026-12-01, D167):* the truck prints G.O.E.s instead of racking them.

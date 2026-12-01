@@ -242,6 +242,14 @@ export class ChipperView {
     const on = !!(ax && ax.on);
     u.spray.visible = on;
     if (!on) return;
+    // wood chips, or gray flakes while a G.O.E. goes through (D168)
+    const gray = !!ax.gray;
+    if (u.gray !== gray) {
+      u.gray = gray;
+      const c = new THREE.Color();
+      for (let i = 0; i < SPRAY; i++) u.spray.setColorAt(i, gray ? c.setHSL(0.58, 0.04, 0.42 + (i % 4) * 0.08) : c.setHSL(0.09 + (i % 5) * 0.008, 0.5, 0.55 + (i % 3) * 0.08));
+      u.spray.instanceColor.needsUpdate = true;
+    }
     u.t += dt;
     const A = this.toWorld(CHUTE[CHUTE.length - 1], new THREE.Vector3(), u.k), q = u.group.quaternion, p = u.group.position;
     const land = chipToWorld([p.x, p.y, p.z], [q.x, q.y, q.z, q.w], [SHAPE.DISCHARGE[0], -SHAPE.BODY_Y, SHAPE.DISCHARGE[1]]);

@@ -221,14 +221,17 @@ export class DroneView {
   updateBits(src, shirtOf) {
     if (!this.gone) this.gone = new Set();
     const list = this.view.world.droneBits;
-    for (const [id, m] of [...this.bits]) if (!list.has(id)) { this.scene.remove(m); m.geometry.dispose(); this.bits.delete(id); }
+    for (const [id, m] of [...this.bits]) if (!list.has(id)) { this.scene.remove(m); m.traverse((o) => o.geometry && o.geometry.dispose()); this.bits.delete(id); }
     for (const [id, b] of list) {
       let m = this.bits.get(id);
       if (!m) {
-        const D = DRONE_BITS[b.k] || DRONE_BITS[0], h = D[0];
-        const col = D[2] === 'paint' ? (b.c >= 0 ? b.c : shirtOf(b.o)) : D[2] === 'prop' ? PROP : ARM;
-        m = new THREE.Mesh(new THREE.BoxGeometry(2 * h[0], 2 * h[1], 2 * h[2]), new THREE.MeshLambertMaterial({ color: col, flatShading: true }));
-        m.castShadow = true; m.receiveShadow = true;
+        if (b.k === 'hat') m = scuffedHat();
+        else {
+          const D = DRONE_BITS[b.k] || DRONE_BITS[0], h = D[0];
+          const col = D[2] === 'paint' ? (b.c >= 0 ? b.c : shirtOf(b.o)) : D[2] === 'prop' ? PROP : ARM;
+          m = new THREE.Mesh(new THREE.BoxGeometry(2 * h[0], 2 * h[1], 2 * h[2]), new THREE.MeshLambertMaterial({ color: col, flatShading: true }));
+          m.castShadow = true; m.receiveShadow = true;
+        }
         this.scene.add(m); this.bits.set(id, m);
       }
       const pose = !b.fz && src && src.pose ? src.pose(id) : null;
@@ -267,4 +270,38 @@ export class DroneView {
     g.opacity = CFG.DRONE_GHOST;
     return g;
   }
+}
+
+// A G.O.E.'s hard hat after the chipper (D168): white, scuffed and scratched, a dent or two. Drawn once, shared.
+let hatTex = null;
+function scuffedHat() {
+  if (!hatTex) {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#eeeeea'; g.fillRect(0, 0, 128, 64);
+    let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 60; i++) {                       // scratches: thin gray strokes every way
+      g.strokeStyle = `rgba(${90 + rnd() * 60 | 0},${90 + rnd() * 60 | 0},${95 + rnd() * 60 | 0},${0.35 + rnd() * 0.5})`;
+      g.lineWidth = 0.5 + rnd() * 1.2; g.beginPath();
+      const x = rnd() * 128, y = rnd() * 64, a = rnd() * Math.PI, l = 4 + rnd() * 18;
+      g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+    }
+    for (let i = 0; i < 14; i++) {                       // scuffs: soft gray smudges
+      g.fillStyle = `rgba(110,110,105,${0.15 + rnd() * 0.25})`;
+      g.beginPath(); g.ellipse(rnd() * 128, rnd() * 64, 3 + rnd() * 8, 1.5 + rnd() * 4, rnd() * 3, 0, 2 * Math.PI); g.fill();
+    }
+    g.font = 'bold 11px system-ui, Arial, sans-serif'; g.fillStyle = 'rgba(40,40,40,0.55)'; g.fillText('G.O.E.', 46, 40);
+    hatTex = new THREE.CanvasTexture(cv); hatTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const mat = new THREE.MeshLambertMaterial({ map: hatTex, flatShading: true });
+  const geo = new THREE.SphereGeometry(0.205, 12, 6, 0, 2 * Math.PI, 0, 1.3);
+  // dents: a few vertices pushed in
+  const pos = geo.attributes.position;
+  for (const k of [9, 23, 40]) if (k < pos.count) pos.setXYZ(k, pos.getX(k) * 0.88, pos.getY(k) * 0.9, pos.getZ(k) * 0.88);
+  geo.computeVertexNormals();
+  const g = new THREE.Group(), dome = new THREE.Mesh(geo, mat);
+  dome.position.y = -0.11;
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.012, 14), mat); brim.position.y = -0.11 + 0.205 * Math.cos(1.3);
+  for (const o of [dome, brim]) { o.castShadow = true; o.receiveShadow = true; g.add(o); }
+  return g;
 }

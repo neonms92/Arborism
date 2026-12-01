@@ -161,6 +161,41 @@ function print() {
     '<path d="M81 28 Q78 52 74 70" stroke="#ffb347" stroke-width="1.6" fill="none" stroke-dasharray="2 2.5"/>');
 }
 
+// a G.O.E. laid to rest in the truck's bed: his box head on a pillow, eyes shut, a nightcap over the hard hat, a
+// moon and stars, and a banner (D168)
+function prince() {
+  return wrap(cut('<circle cx="50" cy="50" r="44" fill="#232a5c"/>', 8) +
+    '<circle cx="74" cy="24" r="9" fill="#f6e7a8"/><circle cx="78" cy="21" r="8" fill="#232a5c"/>' +
+    '<g fill="#fff"><circle cx="24" cy="22" r="1.4"/><circle cx="36" cy="14" r="1"/><circle cx="60" cy="16" r="1.2"/><circle cx="84" cy="40" r="1"/></g>' +
+    '<rect x="18" y="52" width="64" height="12" rx="3" fill="#b8322a"/>' +
+    '<ellipse cx="38" cy="48" rx="16" ry="6" fill="#eef0f6"/>' +
+    '<rect x="30" y="30" width="26" height="20" rx="2" fill="#a4a7aa" transform="rotate(-12 43 40)"/>' +
+    '<path d="M35 40 h6 M47 38 h6" stroke="#3a3c3e" stroke-width="2" stroke-linecap="round" transform="rotate(-12 43 40)"/>' +
+    '<path d="M28 31 Q34 18 52 22 Q60 26 58 30 Z" fill="#4a6fd6" transform="rotate(-12 43 40)"/><circle cx="62" cy="29" r="3" fill="#fff"/>' +
+    '<text x="66" y="48" font-family="system-ui, Arial, sans-serif" font-weight="800" font-size="8" fill="#c8d6ff">z</text><text x="72" y="40" font-family="system-ui, Arial, sans-serif" font-weight="800" font-size="10" fill="#c8d6ff">Z</text>' +
+    '<rect x="10" y="68" width="80" height="20" rx="5" fill="#fff" stroke="#222" stroke-width="2.5" transform="rotate(-4 50 78)"/>' +
+    '<text x="50" y="76" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-weight="700" font-size="7.5" fill="#222" transform="rotate(-4 50 78)">Good night,</text>' +
+    '<text x="50" y="85" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-weight="700" font-size="7.5" fill="#222" transform="rotate(-4 50 78)">sweet prince</text>');
+}
+// Purpose Fulfilled (D168): a G.O.E. through the chipper. A heap of gray flakes with his two yellow square eyes
+// peering out of it, and his scuffed white hard hat leaning on its side against the heap
+function fulfilled() {
+  const fl = [];
+  for (let i = 0; i < 52; i++) {
+    const a = (i * 2.399) % (Math.PI * 2), r = Math.sqrt((i + 0.5) / 52), x = 54 + Math.cos(a) * r * 30, y = 68 - Math.abs(Math.sin(a)) * r * 22 + r * 4;
+    fl.push(`<rect x="${(x - 3).toFixed(1)}" y="${(y - 1.5).toFixed(1)}" width="6" height="3" rx="0.8" fill="${['#8a8d90', '#a4a7aa', '#6b6e72', '#bfc2c5'][i % 4]}" transform="rotate(${(i * 37) % 180} ${x.toFixed(1)} ${y.toFixed(1)})"/>`);
+  }
+  return wrap(cut('<circle cx="50" cy="50" r="44" fill="#e0b020"/>', 8) +
+    '<defs><clipPath id="ffc"><circle cx="50" cy="50" r="44"/></clipPath></defs><path clip-path="url(#ffc)" d="M4 80 Q50 74 96 80 L96 100 L4 100 Z" fill="#9a7a18"/>' +
+    '<path d="M22 80 Q26 48 54 42 Q82 48 86 80 Z" fill="#7d8084"/>' + fl.join('') +
+    '<rect x="45" y="58" width="7" height="7" fill="#ffd21a" stroke="#3a3c3e" stroke-width="1"/><rect x="59" y="58" width="7" height="7" fill="#ffd21a" stroke="#3a3c3e" stroke-width="1"/>' +
+    // the hard hat, on its side, its brim on the ground and its crown against the heap
+    '<g transform="translate(2 4) rotate(28 24 70)"><path d="M10 70 Q11 52 24 51 Q37 52 38 70 Z" fill="#f4f4f4" stroke="#9a9a9a" stroke-width="1"/>' +
+    '<rect x="6" y="69" width="36" height="4" rx="2" fill="#f4f4f4" stroke="#9a9a9a" stroke-width="1"/>' +
+    '<path d="M16 58 l6 3 M27 55 l-3 6 M30 63 l5 -2 M18 65 l3 -1" stroke="#8a8a8a" stroke-width="0.9" stroke-linecap="round"/>' +
+    '<path d="M24 51 Q28 56 26 61" stroke="#c8c8c8" stroke-width="1.2" fill="none"/></g>');
+}
+
 // bankrupt: an empty wallet, open, a moth flying out
 function broke() {
   return wrap(cut('<circle cx="50" cy="50" r="44" fill="#c4302b"/>', 8) +
@@ -216,7 +251,7 @@ function timber() {
     '<text x="50" y="84" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="13" fill="#222" transform="rotate(-5 50 79)">TIMBER!</text>');
 }
 
-const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), drone: () => ghost('drone'), ground: () => ghost('ground'), print,
+const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), drone: () => ghost('drone'), ground: () => ghost('ground'), print, prince, fulfilled,
   cutself: () => lanyard('OOPS!', '#f2c230'), cutother: () => lanyard('SORRY!', '#8e5bd0'), rigcut, lower,
   perch: () => perch('#e0663a', 'GOING DOWN!'), perchother: () => perch('#8e5bd0', 'LOOK OUT!'),
   stump, grabman, grablog, timber };
@@ -251,6 +286,8 @@ export function stickerInfo(k, t = 0) {
     case 'car': return { name: 'Sorry, Car!', desc: 'Wood you sent, or a chipper or loader running away from you, smashed part of a parked car this job.' };
     case 'drone': return { name: 'Sorry, Drone!', desc: 'Your camera drone flew into something and broke this job.' };
     case 'ground': return { name: 'Sorry, Ground!', desc: `You cracked $${CFG.STICKER_GROUND} or more of pavers, driveway or street this job, landing hard on it or with wood, a chipper or a loader you sent.` };
+    case 'prince': return { name: 'Good night, sweet prince', desc: 'You put a switched-off G.O.E. on the log truck, and he was taken away.' };
+    case 'fulfilled': return { name: 'Purpose Fulfilled', desc: 'You fed a G.O.E. into the chipper. His hard hat came out.' };
     case 'print': return { name: 'Fresh print', desc: 'You printed a G.O.E. on the log truck\'s printer this job.' };
     case 'wreck': return { name: 'Sorry, Chipper!', desc: 'Wood you sent wrecked a chipper this job.' };
     case 'rigcut': return { name: 'Rigged', desc: 'On your spurs, you sawed free wood that was tied to the rigging rope.' };

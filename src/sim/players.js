@@ -790,7 +790,7 @@ export class Players {
       if (pressed.interact) {
         p.chLock.add('lanyard');
         if (bot.button) { this.setPower(bot.o, !this.isOn(bot.o)); this.sim.goe.switched(bot.o, p); }
-        else p.grab = { bot: bot.o.id, p: bot.local, L0: Math.max(0.2, this.hands(p, _a).distanceTo(bot.point)), prev: 0 };
+        else { p.grab = { bot: bot.o.id, p: bot.local, L0: Math.max(0.2, this.hands(p, _a).distanceTo(bot.point)), prev: 0 }; bot.o.movedBy = p.id; }
       }
       first = bot.button ? (!this.isOn(bot.o) ? `{interact}: switch ${nm} on` : `{interact}: switch ${nm} off`) : `{interact}: grab ${nm}`;
     } else if (ld && !p.chips && !p.grab) {
@@ -821,7 +821,11 @@ export class Players {
       const loose = wood && !sim.world.pieces.get(wood.piece).fixed;
       // what {interact} would grab: the wood looked at, or, just missing loose wood, the nearest in the grab cone
       const gaim = p.grab || !control ? null : reach ? aim : sim.coneAim(p);
-      if (pressed.interact && wood && atChip) {
+      // a G.O.E. in hand held up to a chipper's mouth goes in (D168)
+      const hb = p.grab && p.grab.bot !== undefined ? this.list.get(p.grab.bot) : null;
+      const botMouth = hb && hb.bot ? sim.chipper.mouthNear(hb.body.translation(), CFG.CHIP_BOT_R) : null;
+      if (pressed.interact && botMouth) { botMouth.chipBot(hb.id, p.id); p.grab = null; p.chLock.add('lanyard'); }
+      else if (pressed.interact && wood && atChip) {
         if (loose) { ca.u.feed(wood.piece, wood.id, p.grab.p, p.id); sim.awards.touch(wood.piece, p.id); sim.awards.touchChipper(ca.u.k, p.id); p.grab = null; p.chLock.add('lanyard'); }
         else this.say(p, 'Only loose wood can go in the chipper');
       } else if (pressed.interact && p.grab) { p.grab = null; p.chLock.add('lanyard'); }
@@ -836,7 +840,8 @@ export class Players {
       else if (pressed.interact && gaim) this.grabStart(p, gaim);
       // the weight of the wood in hand, or of loose wood looked at, goes on the button (nothing for wood still on the tree)
       const kg = (piece) => { const m = sim.weightOf(piece); return isFinite(m) ? ` {mass:${Math.round(m)}}` : ''; };
-      if (wood && atChip) first = loose ? '{interact}: feed' + kg(wood.piece) : 'Only loose wood can go in the chipper';
+      if (botMouth) first = '{interact}: feed G.O.E.';
+      else if (wood && atChip) first = loose ? '{interact}: feed' + kg(wood.piece) : 'Only loose wood can go in the chipper';
       else if (p.grab) first = p.grab.chip || p.grab.bin !== undefined || p.grab.bot !== undefined ? '{interact}: let go   {move}: tow' : '{interact}: let go' + (wood ? kg(wood.piece) : '');
       else if (atRack) first = p.held ? '' : '{interact}: take salad';
       else if (atChip && ca.u.seized()) first = 'The chipper\'s rollers have seized on wood too heavy for it: saw it smaller';

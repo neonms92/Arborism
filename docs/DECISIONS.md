@@ -3044,3 +3044,33 @@ tipping back (pushed at the shins), harmless for 3 s. The presser owns him and g
 - The sticker goes to the presser only if they are still in the game when he comes out.
 - Arm look: orange, elbow up, parks over the pedestal; the plate has a scored grid; the sticker art is his head
   and shoulders under the hard hat, the print head above, the body still in layers.
+
+## D168 — Disposing of G.O.E.s: the truck takes them, the chipper eats them (2026-12-01)
+
+**Owner's ask:** "We need a way to dispose of GOEs. Let's let robots go into the truck if they are powered off, and
+then they disappear. Let's let GOEs get chipped if you are holding on to one and then you hit feed at a chipper.
+Can they produce gray flakes?" And a sticker for each: "Good night, sweet prince" for the truck; for the chipper,
+"Purpose Fulfilled" (owner's name), his eyes peering out of a heap of gray flakes with his hard hat leaning on it
+(owner liked that art). And: "Let GOE's helmet survive the chipper with scuffs and scratches as debris: frozen after a
+minute." The owner expects both ways to free a slot under the GOE_MAX cap.
+
+**Built.**
+- **Truck** (sim/loader.js `haulCheck`): a switched-off G.O.E. whose middle lies still (under TRUCK_REST_V) in the
+  bed for TRUCK_TAKE_T, held by nobody's hands or claw, is removed from the game (`players.remove`), as wood is
+  hauled. Sticker `prince` to whoever last grabbed him or lifted him in the loader's claw (`p.movedBy`), else his
+  owner.
+- **Chipper** (sim/chipper.js `chipBot`): holding a G.O.E. (switched off or down: the only ways to hold one) with his
+  middle within CHIP_BOT_R (1.6 m) of a working chipper's infeed, the prompt is "{interact}: feed G.O.E."; the press
+  removes him at once, and the chute blows gray flakes for CHIP_GRAY_T (2.5 s; `aux.chip[k].gray`, the spray
+  recoloured in view/chipper.js). His hard hat flies out of the end of the chute at CHIP_HAT_V ('goehat' event): a
+  loose piece kept with the broken drones' (`world.droneBits`, k 'hat'; a convex dome on the host, view/drone.js
+  `scuffedHat`: white with scratches, smudges and a couple of dents), frozen as scenery after DEBRIS_FREEZE (60 s)
+  like them. Sticker `fulfilled` (Purpose Fulfilled) to the feeder.
+- Either way his player is removed, so his slot is free and the printer can make another (FM-60 checks it with
+  GOE_MAX out).
+- Test FM-60 (both ways). A removed slot can be printed again (D167).
+
+**My calls (unreviewed):** he goes into the chipper at once, not drawn in by the rollers; the flakes make no pile and
+nothing is paid or charged for him; a switched-on G.O.E. lying down in the truck is not taken (the ask says powered
+off); the sticker art (a sleeping box head in a nightcap; his yellow eyes peering out of a heap of gray flakes with
+his hard hat leaning on it, no banner); the hat's dome hull and its 3 m/s throw.
