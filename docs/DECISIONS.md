@@ -2970,3 +2970,32 @@ thin stems (D 0.4 m) never reach the shear to split at all. Limb tear and trunk 
 My calls (unreviewed): `KERF_CLEAR` 1 mm, FM-12's 600 kg crown, the ring and knot colours, knot shape (a cone from
 the pith, its half-length 1/sin of its angle to the stem, at most 4 radii).
 
+
+## D165 — The G.O.E. printer replaces the rack on the log truck (2026-12-01)
+
+**Owner's ask:** replace the G.O.E. storage on the truck with a 3D printer arm; activated, a simple animation prints
+a G.O.E., made switched off, and a plunger ejects him onto the ground; about 6 s from button to ejection. A sticker
+for creating one, once per player per job.
+
+**Built.** Between the bed and the cab (model/loader.js `PRINT_*`): a deck and a pedestal (colliders), a build plate,
+an orange two-link robot arm on the pedestal, and a plunger each side of the plate (drawn only, like the loader's
+arms). {interact} on the deck or pedestal ("print a G.O.E.") starts a print (sim/goe.js `Goes.press`). The host
+keeps the print (`Goes.print`) and sends `aux.gp` = [s since the button, GOE_PRINT_T, side, slot]; the view
+(view/printer.js) plays it: the arm swings over, prints him from the feet up with its head going round him (the
+printed avatar is cut off at the layer by a clipping plane: `renderer.localClippingEnabled`), swings back, the
+plunger behind him creeps to his heels and kicks. At GOE_PRINT_T the host makes the real G.O.E. (player id
+GOE_ID0 - slot) on the plate, switched off, and sends him off at GOE_EJECT_V toward the side the presser stood on,
+tipping back (pushed at the shins), harmless for 3 s. The presser owns him and gets the **Fresh print** sticker
+('print', once per player per job). Test FM-58.
+
+**My calls (unreviewed):**
+- At most `GOE_MAX` 4 out at once (the ids are a fixed block, `GOE_SLOTS` 16 at most); past it the prompt says so.
+  The slot of a G.O.E. that leaves the game is printed again. Nothing ever removes a G.O.E. from the game but a
+  new job (as before).
+- He goes out on the presser's side of the truck; the plunger kicks at 3 m/s, so he lands about 1.2 m out from the
+  truck's side, usually on his back.
+- The ejecting plunger has no collider; its push is a set velocity, not a contact.
+- A print under way is host-only state: a host handover mid-print loses it (no G.O.E., no sticker).
+- The sticker goes to the presser only if they are still in the game when he comes out.
+- Arm look: orange, elbow up, parks over the pedestal; the plate has a scored grid; the sticker art is his head
+  and shoulders under the hard hat, the print head above, the body still in layers.

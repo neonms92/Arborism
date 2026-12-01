@@ -25,6 +25,7 @@
 //            damaged (no 'damage' cost) for STICKER_LOWER_T seconds after
 //   ground   the player who has cracked STICKER_GROUND dollars' worth of pavers, driveway slabs and street this job
 //            (each the first time it cracks, at its *_COST): by landing hard on it, or with their wood, chipper or loader
+//   print    pressed the button on the log truck's printer and a G.O.E. came out (sim/goe.js eject, D165)
 //   perch    sawed free the wood you are lanyarded to; perchother: wood someone else is lanyarded to
 // All but the tree and chipper tiers come once per player per job; cutother and perchother carry once: 1, and a
 // player's browser keeps them only the first time ever (stickerui.js).

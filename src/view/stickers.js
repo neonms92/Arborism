@@ -146,6 +146,21 @@ function lanyard(word, bg) {
     `<text x="50" y="82" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="15" fill="#222" transform="rotate(-6 50 76)">${word}</text>`);
 }
 
+// a G.O.E. fresh off the printer: his head and shoulders under the white hard hat, the print head over him, his
+// body still coming out in layers
+function print() {
+  return wrap(cut('<circle cx="50" cy="50" r="44" fill="#e8731c"/>', 8) +
+    '<defs><clipPath id="prc"><circle cx="50" cy="50" r="44"/></clipPath></defs>' +
+    '<g clip-path="url(#prc)"><rect x="26" y="66" width="48" height="40" fill="#8a8d90"/>' +
+    '<path d="M26 72 H74 M26 78 H74 M26 84 H74 M26 90 H74" stroke="#6b6e72" stroke-width="1.6"/></g>' +
+    '<rect x="34" y="34" width="32" height="30" rx="2" fill="#a4a7aa"/>' +
+    '<rect x="40" y="44" width="7" height="7" fill="#ffd21a"/><rect x="53" y="44" width="7" height="7" fill="#ffd21a"/>' +
+    '<path d="M29 35 Q30 18 50 17 Q70 18 71 35 Z" fill="#f4f4f4"/><rect x="25" y="33" width="50" height="5" rx="2.5" fill="#f4f4f4" stroke="#d0d0d0" stroke-width="1"/>' +
+    '<path d="M66 10 H86" stroke="#262626" stroke-width="5" stroke-linecap="round"/><rect x="76" y="10" width="10" height="9" fill="#262626"/>' +
+    '<path d="M78 19 L84 19 L81 24 Z" fill="#5d6166"/><circle cx="81" cy="26" r="2.6" fill="#ffd27a"/>' +
+    '<path d="M81 28 Q78 52 74 70" stroke="#ffb347" stroke-width="1.6" fill="none" stroke-dasharray="2 2.5"/>');
+}
+
 // bankrupt: an empty wallet, open, a moth flying out
 function broke() {
   return wrap(cut('<circle cx="50" cy="50" r="44" fill="#c4302b"/>', 8) +
@@ -155,7 +170,7 @@ function broke() {
     '<text x="50" y="91" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="11" fill="#fff">$0</text>');
 }
 
-const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), drone: () => ghost('drone'), ground: () => ghost('ground'),
+const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), drone: () => ghost('drone'), ground: () => ghost('ground'), print,
   cutself: () => lanyard('OOPS!', '#f2c230'), cutother: () => lanyard('SORRY!', '#8e5bd0'), rigcut, lower,
   perch: () => perch('#e0663a', 'GOING DOWN!'), perchother: () => perch('#8e5bd0', 'LOOK OUT!') };
 
@@ -189,6 +204,7 @@ export function stickerInfo(k, t = 0) {
     case 'car': return { name: 'Sorry, Car!', desc: 'Wood you sent, or a chipper or loader running away from you, smashed part of a parked car this job.' };
     case 'drone': return { name: 'Sorry, Drone!', desc: 'Your camera drone flew into something and broke this job.' };
     case 'ground': return { name: 'Sorry, Ground!', desc: `You cracked $${CFG.STICKER_GROUND} or more of pavers, driveway or street this job, landing hard on it or with wood, a chipper or a loader you sent.` };
+    case 'print': return { name: 'Fresh print', desc: 'You printed a G.O.E. on the log truck\'s printer this job.' };
     case 'wreck': return { name: 'Sorry, Chipper!', desc: 'Wood you sent wrecked a chipper this job.' };
     case 'rigcut': return { name: 'Rigged', desc: 'On your spurs, you sawed free wood that was tied to the rigging rope.' };
     case 'lower': return { name: 'Soft landing', desc: `On the rope, you let a piece of ${CFG.STICKER_LOWER_KG} kg or more down onto the ground, and nothing broke for ${CFG.STICKER_LOWER_T} seconds after.` };

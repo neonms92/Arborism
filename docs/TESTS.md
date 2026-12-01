@@ -861,6 +861,18 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   length for 3 s, then waits 1 s before the next.
 
 
+### FM-58 G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off
+
+*Why (owner, 2026-12-01, D165):* the truck prints G.O.E.s instead of racking them.
+
+- **Scenario:** the truck at (6, 0, 0) facing +x; a player at the printer's pedestal on its SIDE, looking at it,
+  presses {interact}, and presses again a second later; run until a G.O.E. exists, then 4 s more.
+- **Parameters:** SIDE −1 or 1.
+- **Pass if:** the prompt offers "print a G.O.E."; he comes out GOE_PRINT_T after the button (−0.1 / +0.5 s); the
+  second press made no second one; he is switched off, unhurt, owned by the presser, his middle within 0.95 m of
+  the ground, more than the truck's half width out on the presser's side; the presser got the 'print' sticker.
+- **Measured on 2026-12-01:** 19 / 19 must points (out at 6.03 s, lying on his back 2.5 m from the truck's middle).
+
 ### FM-57 Grapple loader: its roll cage rolls it back onto its wheels
 
 *Why (owner, 2026-12-01, D160):* a roll cage like the chipper's.

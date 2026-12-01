@@ -83,6 +83,7 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(1);
     this.renderer.shadowMap.enabled = true;
+    this.renderer.localClippingEnabled = true;   // the G.O.E. printer cuts its print off at the layer (view/printer.js)
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9fc4e0);
     this.fog = new THREE.Fog(0x9fc4e0, 40, 140);   // the sky's colour, so fully fogged ground meets the sky with no seam

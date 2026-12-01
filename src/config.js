@@ -245,6 +245,9 @@ export const CFG = {
   GOE_FOLLOW_FAR: 3.5,     // m: his owner further off than this and he walks after them (D134)...
   GOE_FOLLOW_NEAR: 2.0,    // m: ...until he is this close
   GOE_BUTTON_R: 0.15,      // m: looking this close to it (across his front, back or side) is looking at the button
+  GOE_MAX: 4,              // G.O.E.s out at once, at most: the truck's printer refuses past this (D165; 16 at most, GOE_SLOTS)
+  GOE_PRINT_T: 6,          // s: the printer, from its button being pressed to the plunger pushing the new G.O.E. off the truck (owner)
+  GOE_EJECT_V: 3.0,        // m/s: the plunger sends him off the side of the truck this fast (he slides 0.8 m and drops 1.1 m)
 
   // --- player ---
   P_MASS: 85, P_RADIUS: 0.28, P_HALF: 0.6,
