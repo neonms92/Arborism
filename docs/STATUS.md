@@ -90,6 +90,13 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Fix: trunk "swelling" with the saw in the cut (D165, 2026-12-01)
+
+After PR #140 a level fell with the saw still in the cut set off a lengthwise split that ran up the trunk, drawn
+as a bulge climbing it. A kerf squeezing the bar now counts as whole wood in the split check, and the bar never
+squeezes the faces at once. Headless with the bar in the cut: level no-notch fells 0 splits (was 19 of 81).
+To check in game: level back cut, no notch, leave the saw in the cut as the fibres take over: no bulge.
+
 ## Wood Model step 3, part 2: the bar in the kerf, cut faces (D164, 2026-12-01)
 
 A bar lying in a kerf now gets pinched when the kerf closes by a millimetre (`KERF_CLEAR`), not the full 8 mm, and
