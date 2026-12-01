@@ -103,7 +103,18 @@ Not built: design note part C (no bundles in intact wood, bark from geometry, zo
 merged, zones growing ahead of a split, tear-out). Known regression: FM-19 barber chair (`ZONE_AT` 0.5; the
 crack stops one segment into a zone). Rewritten tests: FM-02 (loads only to `ZONE_AT`), FM-04 (judged
 against `ZONE_AT`), FM-12 (no "no split"), FM-41 (a climbed limb must be rigid again, not "never live"),
-FM-24 (cut side and 0.5 m default). Results: see the table in D159's PR and below once re-run.
+FM-24 (cut side and 0.5 m default). Must-pass, 4 workers (D157 round → now):
+
+| Test | D157 | now | Note |
+|---|---|---|---|
+| FM-24 deep cut | 33 / 33 | 49 / 49 | wider box now: lean to 9°, any cut side |
+| FM-41 climbable | 957 / 1135 | 902 / 1052 | new judge: limb rigid again after the climber |
+| FM-02 root stress | 69 / 81 | 65 / 81 | loads only to `ZONE_AT` |
+| FM-04 overload | 8 / 49 | 14 / 49 | judged against `ZONE_AT` |
+| FM-10 notch steers | 54 / 113 | 37 / 113 | worse: hinge lets go before 10° in 74 runs; default point now 0° off (was 19°) |
+| FM-19 barber chair | 14 / 33 | 7 / 33 | worse: the crack stops one segment into a zone |
+
+Smoke: the same failures as D157 (FM-05, FM-12 pinch, FM-13, FM-20, FM-10 step cost) plus FM-19.
 
 ## Fibre zones (D157, 2026-12-01)
 

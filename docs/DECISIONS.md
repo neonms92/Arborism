@@ -2769,6 +2769,9 @@ tear-out under a failing limb). It changes what a segment is everywhere (about 6
 doing it in the same change as the above would have left nothing to check against. The CLAUDE.md convention
 "bark and fibres are both drawn from seg.f" stays for now, with the collar and seam as the only exceptions.
 
+Must-pass (4 workers, D157 → now): FM-24 33/33 → 49/49 (wider box), FM-41 902/1052 (new judge), FM-02 69 → 65/81,
+FM-04 8 → 14/49, FM-10 54 → 37/113 (the hinge lets go before folding 10° far more often), FM-19 14 → 7/33.
+
 Known regression: FM-19 (barber chair) at its default point splits only 0.24 m up the stem (needs 1 m). It is
 `ZONE_AT` 0.5 that does it (same with the saw trigger off): the zone forms before the stiff split check fires,
 and the crack front inside a zone (D157 liveRip) stops after the first segment.
