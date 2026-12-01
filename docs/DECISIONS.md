@@ -2988,3 +2988,30 @@ capsules (`sim/loader.js frameHit`), as the chipper's cage is (D155). FM-58: thr
 My calls (unreviewed): no fore-and-aft hoop (it would cross the arms' path and the driver's head); the cap is
 1.8 x the bar radius; players and wood still meet the whole dome, not the bars.
 
+
+## D166 — Stickers: Stump puller, Gotcha!, Logged!, Timber! (2026-12-01)
+
+The owner asked for four more stickers, each once per player per job: pulling a stump with the loader, grabbing a
+player with the loader, grabbing a log with the loader, and chainsawing through the target tree.
+
+- **Stump puller** (`stump`): the driver whose {interact} rips a stump out of the ground (`loader.uproot`). A
+  neighbour's stump counts too.
+- **Gotcha!** (`grabman`): the driver whose claw picks up another player (`loader.takeThing`). A G.O.E. does not
+  count: the owner said "a player".
+- **Logged!** (`grablog`): the driver whose claw takes loose wood to carry. Wood too light to stay in the claw
+  (slips out halfway up) and wood too long (pinned, the loader tips) do not count, nor a stump (its own sticker)
+  or a length torn out of a utility pole.
+- **Timber!** (`timber`): the player whose own saw went through the standing job tree's stem: a split of the rooted
+  job piece where the cut is on the stem from the base up, followed the way it carries on (`world.stemNext`), so
+  everything above came off. A branch cut does not count; a felling cut, a topping cut or a cut lowering the
+  spar all do. It is handed out at the split, so a hinge of fibres may still be holding the top. The 3 s
+  "last sawyer" fallback used for other stickers is not used here: it must have been that player's saw on that
+  segment. `world._split` now also reports the parent of the sawn segment (`info.parent`) so a cut at a segment's
+  base can be told from a cut through a branch at its base.
+
+Tests: FM-50, FM-51 and FM-53 now start a job and check the driver got Logged!, Stump puller (and not Logged!)
+and Gotcha! respectively.
+
+My calls (unreviewed): the names, the art (the green arm and grey claw on a coloured disc; a chainsaw through a
+tipping trunk), that a twig-thin leader topped near the very top counts as "through the tree", the G.O.E.
+exclusion, the light/long/pole exclusions for Logged!.

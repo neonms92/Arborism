@@ -304,6 +304,7 @@ async function loaderRun(env, p, place, offer) {
   // the loader at the origin facing +x; the truck ahead and to its left, its side toward the loader's path
   const lp = ld.pose(0, 0, yawQ(0)), T = { p: [8, 0, 8], q: yawQ(0) };
   sim.emit({ t: 'loader', p: lp.p, q: lp.q, truck: T });
+  sim.emit({ t: 'job', id: 'test' });                            // a job, so the claw's stickers are handed out
   const tg = place(ctx, p);
   // what the claw goes for: wood (a segment id) or a thing ({at, body, kg, done}: a chipper, a bin, a player)
   const seg = typeof tg === 'number' ? tg : -1, thing = seg < 0 ? tg : null;
@@ -342,6 +343,7 @@ async function loaderRun(env, p, place, offer) {
   press();                                                       // grab and lift
   if (!(await ctx.run(1, () => ld.hold && ld.hold.kind === 'carry'))) return { ...m, why: 'the claw did not take it: ' + (ld.hold ? ld.hold.kind : ld.note || 'nothing') };
   m.grabbed = +ctx.t.toFixed(2); m.kg = Math.round(thing ? thing.kg() : sim.weightOf(piece()));
+  m.stickers = Object.keys(w.awards.got).filter((k) => w.awards.got[k][1] !== undefined).sort().join(',');
   if (!(await ctx.run(10, () => ld.phase === 'up'))) return { ...m, why: 'the arms did not get up' };
   m.lifted = +ctx.t.toFixed(2); m.topY = +bodyOf().worldCom().y.toFixed(2);
   // to the truck: out to a spot in front of its side, turn to face it, drive in until it stops
@@ -902,6 +904,7 @@ export const TESTS = [
       is('the prompt offered the round, and {interact} took it', m.grabbed !== null, m.why || m.prompt),
       ge('lifted it overhead (centre of mass, m)', m.topY, 2.0),
       is('let go over the truck, it was hauled away', m.hauled !== null, m.why || m.truckKg),
+      is('the driver got the Logged! sticker for the grab', m.stickers === 'grablog', m.stickers),
     ],
     view: () => ({ target: [5, 1, 4], dist: 16, yaw: -0.6, pitch: 0.45 }),
   },
@@ -921,6 +924,7 @@ export const TESTS = [
       ge('lifted it overhead (centre of mass, m)', m.topY, 1.6),
       is('let go over the truck, it was hauled away', m.hauled !== null, m.why || m.truckKg),
       is('a dirt patch where it stood', m.dirt === 1, m.dirt),
+      is('the driver got the Stump puller sticker (not Logged!)', m.stickers === 'stump', m.stickers),
     ],
     view: () => ({ target: [5, 1, 4], dist: 16, yaw: -0.6, pitch: 0.45 }),
   },
@@ -971,6 +975,7 @@ export const TESTS = [
       ge('lifted them overhead (centre of mass, m)', m.topY, 1.6),
       is('put down, back on their own feet', m.mode === 0, m.why || m.mode),
       is('unhurt (no injury from the ride or the fall)', m.inj === 0, m.inj),
+      is('the driver got the Gotcha! sticker', m.stickers === 'grabman', m.stickers),
     ],
     view: () => ({ target: [5, 1, 4], dist: 16, yaw: -0.6, pitch: 0.45 }),
   },
