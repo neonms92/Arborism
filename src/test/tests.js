@@ -772,6 +772,41 @@ export const TESTS = [
     view: (p) => ({ target: [0.5, 0.8, 0], dist: 4, yaw: 0, pitch: 0.3 }),
   },
   {
+    // The owner's (2026-11-30, the fibre zones design note): sawing about 90 % through a trunk left the top
+    // floating on an open kerf, held on a few fibres. The top must sag onto what is left until the kerf
+    // closes, then pinch or commit to falling, from the fibres alone.
+    id: 'FM-24', title: 'A deep cut sags shut instead of floating', time: 30,
+    params: {
+      H: P([8, 16], [4, 30], FELL.H, 'm'), D: P([0.3, 0.7], [0.15, 1.2], FELL.D, 'm'), lean: P([0, 2], [0, 8], 0, '°'),
+      d: P([0.85, 0.92], [0.7, 0.97], 0.9, '× D'),
+    },
+    async run(env, p) {
+      const ctx = await env.ctx(), m = ctx.stem(p.H, p.D, p.lean * DEG, 0);
+      await ctx.run(2);
+      // a level cut from the side the stem leans away from (with no lean, any side): the strip left is on the lean side
+      const dB = perpTo([-1, 0, 0], m.axis), hc = FELL.hc, R = m.R(hc), D = 2 * R, top0 = m.top().p.clone();
+      const back = ctx.progressive(m, hc, (o) => (dot(o, dB) * R > R - p.d * D ? [hc, hc] : null), (o) => -dot(o, dB));
+      await ctx.run(90, () => back.done);
+      const tCut = ctx.t;
+      let closedAt = null;
+      // physically shut: a live zone's kerf faces bearing, or a stiff kerf the stem has rotated shut (act 2)
+      const closed = () => { const J = ctx.allJoints()[0]; return (J && J.closed) || m.segAt(hc).s.f.act.some((x) => x === 2); };
+      const trace = [];
+      ctx.hooks.push((c) => { if (closedAt === null && closed()) closedAt = c.t - tCut; const J = c.allJoints()[0]; if (c.tick % 15 === 0) { const t = m.top().p; trace.push([+(c.t - tCut).toFixed(2), +((t.x - top0.x) * dB[0] + (t.z - top0.z) * dB[2]).toFixed(3), J ? +(J.j.angle / DEG).toFixed(2) : null, J ? J.contact.size : 0, ...(J ? (() => { const j = J.j, n = j.count; let el = 0, ct = 0, nt = 0, nc = 0, br = 0; for (let i = 0; i < n; i++) { const f = j.force[i]; if (j.st[i] === 0) { el += f; if (f > 0) nt++; else nc++; } else if (j.st[i] === 1) ct += f || 0; else br++; } return [+el.toFixed(2), +ct.toFixed(2), nt, nc, br]; })() : [])]); } });
+      await ctx.run(12, () => closedAt !== null && ctx.t > tCut + closedAt + 2);
+      const t = m.top().p, fell = t.y < 0.5 * p.H, J = ctx.allJoints()[0];
+      return { closedAt: closedAt !== null ? +Math.max(0, closedAt).toFixed(2) : null, fell, sag: +(top0.y - t.y).toFixed(4),
+        drift: +Math.hypot(t.x - top0.x, t.z - top0.z).toFixed(4), zone: !!J, zoneAt: J ? +((J.start - back.start) * CFG.TICK).toFixed(2) : null,
+        zoneH: J ? +ctx.world.segs.get(J.parentSeg)?.b[1].toFixed(2) : null, angle: J ? +(J.j.angle / DEG).toFixed(1) : null, cutDone: +(tCut - back.start * CFG.TICK).toFixed(2),
+        contact: J ? J.contact.size : 0, snapped: J ? J.snapped.length : 0, towardKerf: +((t.x - top0.x) * dB[0] + (t.z - top0.z) * dB[2]).toFixed(3),
+        trace };
+    },
+    judge: (m) => [
+      le('the kerf closes (or the top commits to falling) within 10 s of the cut (s)', m.fell ? 0 : m.closedAt ?? NaN, 10),
+    ],
+    view: () => ({ target: [0, 0.6, 0], dist: 2.5, yaw: -Math.PI / 2, pitch: 0.2 }),
+  },
+  {
     // The owner's (2026-11-28): show the grapple loader working the way a player uses it. A player walks up to
     // the loader, looks at it and presses {interact}; drives up to a round lying on the ground, by stick and
     // throttle only, until the prompt says it is between the jaws; presses {interact} (grab and lift); drives to

@@ -196,7 +196,10 @@ function probe(sim, c0, c1) {
       }
       // the last fibres of a live bundle are cut where the two bodies meet
       if (liveSameAxis && (lv[2] ? z < zone : z > L - zone)) {
-        if (lv[1].st[i] === 0) block.push({ seg: s.id, i, z, A: fa, live: lv[0] });
+        const J = lv[1];
+        if (J.st[i] === 0) block.push({ seg: s.id, i, z, A: fa, live: lv[0] });
+        // a kerf in a fibre zone that the wood has sagged shut bears on the bar (D157)
+        else if (J.force[i] < 0) pinch -= J.force[i] * CFG.MOR * Ly.dA * J.R * J.R;
         continue;
       }
       block.push({ seg: s.id, i, z, A: fa });

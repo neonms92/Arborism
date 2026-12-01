@@ -161,6 +161,9 @@ export const CFG = {
   FIBRE_DAMP: 0.01,        // s, stiffness-proportional damping of a live bundle
   BEND_MAX: 3.14,          // rad, no fibre survives being folded further than this (3.14 = folded right over)
   LIVE_COMP_X: 1,          // how many times COMP a live fibre bears in compression before it crushes (D54)
+  ZONE_AT: 0.5,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157)
+  CREEP_X: 1.5,            // squeezed wood in a zone creeps towards this many times its elastic shortening at COMP (scaled by load / COMP)
+  CREEP_TAU: 0,            // s, how fast it creeps there (0 = no creep)
   BREAK_STRAIN: 0,         // a live fibre snaps once stretched this fraction of its length (0 = use FIBRE_STRETCH instead)
   SURGE_RATIO: 2,          // a live fibre snaps if its pull grows this many times within SURGE_TIME (0 = off)
   SURGE_TIME: 0.2,         // s
