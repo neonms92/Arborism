@@ -863,12 +863,12 @@ smoothly, not snap upright.
   back, side, front or head); his owner stands 4 m off. His power is switched
   on and the run goes on until he stands (8 s at most).
 - **Parameters:** TILT 20 – 180°, ROLL 0 – 90°, SLOPE −8 – 8° (a slab under
-  him tilted about x; D157: a street's camber left him stuck).
+  him tilted about x; D158: a street's camber left him stuck).
 - **Pass if:** he stands on his legs; within 4 s; under 8° from upright when
   he turns into the standing capsule; it moves him under 0.15 m; he turns no
   faster than 1.5 × GOE_RISE_W; unhurt.
 - **Measured on 2026-11-30:** 21 / 21 must points; up in 1.4 – 2.2 s,
-  at most 2.3 rad/s. 2026-12-01 with SLOPE: 25 / 25 (5 / 25 before D157).
+  at most 2.3 rad/s. 2026-12-01 with SLOPE: 25 / 25 (5 / 25 before D158).
 ### FM-56 A player knocked DOWN goes limp, and a salad gets them back up smoothly
 
 *Why (owner, 2026-11-30, D152):* downed players ragdoll like a switched-off

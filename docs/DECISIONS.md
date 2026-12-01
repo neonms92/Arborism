@@ -2704,7 +2704,7 @@ My calls (unreviewed): `ZONE_AT` 0.9, `CREEP_X` 1.5, `CREEP_TAU` 2 s, the collar
 crack front's pace, leaving FM-04 (which measures the load at which wood goes live and now sees half the analytic
 load, by design) and the other tests unchanged. Test shifts are in STATUS.md.
 
-D157 (2026-12-01, owner's bug report on D151): switched on lying on the street
+D158 (2026-12-01, owner's bug report on D151): switched on lying on the street
 (nothing near), G.O.E. lay still for 4 s and then appeared upright. The
 street's camber left him at 92.7° from upright, so riseStep took him to be on
 his head and pushed his feet down into the road, which moved nothing until
