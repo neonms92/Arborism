@@ -371,13 +371,19 @@ the saw's probe and planting, and the parent side of a live bundle.
 `sim.segToWorld / segToLocal / segDirToWorld` are the only way sim code should
 place a point on a segment.
 
-`phi` and the stretch follow their targets like a damped spring (`FLEX_FREQ`,
-`FLEX_DAMP`), so wood bounces when a load comes on or off; that lag is also
-what gives the cascade above its pace.
+Those tilts are the rod's static answer (a tree is statically determinate, so
+this is exact). How fast the wood gets there is the rod's own (D162): every
+stem, with all it carries, swings at its first natural frequency (Rayleigh's
+quotient from each segment's EI / L and the mass beyond each joint: the trunk
+slowest, about 0.5 Hz, limbs 1.5–5 Hz, twigs up to `ROD_W_MAX`), and each tilt
+follows its target as a damped oscillator at that frequency (`FLEX_DAMP`),
+stepped implicitly. The stretch follows at `FLEX_FREQ`. That lag is also what
+gives the cascade above its pace.
 
 When a bundle goes live, the new body starts in the pose those fibre lengths
 describe (`flex.joint`), and its fibres there have the same stiffness
-(3.3), so they are already carrying what they carried a tick earlier. Wood
+(3.3) and start from the bend the wood actually has (`structure.carryNow`,
+D162), so they are already carrying what they carried a tick earlier. Wood
 beyond that bundle keeps its shape relative to the new body and relaxes
 straight over ~0.3 s (dynamic pieces are not analysed, so they have no strain
 to hold a bend).

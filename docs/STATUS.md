@@ -90,6 +90,13 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Wood Model step 2: the tree swings as a rod (D162, 2026-12-01)
+
+Each stem swings at its own natural frequency (trunk about 0.5 Hz, limbs 1.5–5 Hz, twigs about 4 Hz) instead
+of one bounce speed for all wood; a zone's fibres start from the bend the wood actually has. The static solve
+stays (it is the rod's exact static answer for a tree); segment bundles stay until step 3.
+To check in game: limbs sag and spring back under a climber; the trunk sways slowly after a big limb drops.
+
 ## Wood Model step 1: grown trees and one skin (D161, 2026-12-01)
 
 Plan approved by the owner (Claude Doc "Arborism — Wood Model Plan"): 1 grown tree and skin (this), 2 rod

@@ -2848,3 +2848,32 @@ fibres). FM-42 finds the trunk with `trunkOf` (segment count along it is no long
 
 My calls (unreviewed): `TREE_AGE` 30, `CROWN_RATIO` 0.66, `TREE_FORK` 0.5, `TWIG_LIFE` 14, bud and twig
 rates (1.3 and 2.2 per m), the fillet sizes, ridge spacing 5 cm.
+
+**D162 — Wood Model step 2: the standing tree swings as a rod** (2026-12-01).
+What I found: a tree is statically determinate (the load beyond any section fixes the force on it), so the
+stiff solve (beam pass + `fibres.analyse`) already is the exact static answer of a rod network, worked out on
+the bent shape, with the fibre section law that a cut weakens. What it lacked was the rod's own dynamics:
+every segment followed its static bend at one made-up frequency (`FLEX_FREQ` 9 rad/s), so a 22 m trunk and a
+twig bounced alike. Step 2 keeps the static solve and gives the shape real dynamics (`model/flex.js`):
+
+- Each stem (a chain of segments carrying on from each other, with all it carries) swings at its own first
+  natural frequency: Rayleigh's quotient on the shape the stem's weight would push it to sideways, from the
+  bending stiffness EI / L of each segment (intact fibres, mean of the two moduli) and the mass beyond each
+  joint. Seed oak: trunk 0.5 Hz, the codominant stem 1.7 Hz, limbs 1.5–5 Hz, twigs about 4 Hz. Worked out
+  again only when the wood changes (6 ms on the job tree); host and clients compute the same.
+- Each tilt follows its target as a damped oscillator at that frequency (`FLEX_DAMP` 0.35), stepped
+  implicitly. `ROD_W_MIN` 0.5 / `ROD_W_MAX` 25 rad/s bound it. The cap matters: at 60 rad/s a nearly sawn
+  section followed the stiff solve's enormous bend within a tick and FM-14's strap tore at the handoff.
+  `FLEX_FREQ` now drives only the stretch along a stem.
+- A zone's fibres start from the bend the wood actually has (`structure.carryNow`), not the static answer it
+  is swinging towards: the plan's "fibres start at the rod's strain", built now because a slower rod is still
+  on its way when a cut lets go.
+
+Plan change: the plan said step 2 would remove the segment bundles and the stiff solve. They stay: the bundle
+is the rod's section law (it is what makes a cut stem sag more), and removing it from intact wood goes with
+step 3, where damage patches take over the fibres.
+
+Must-pass after → before (round 2): FM-24 49/49 = 49/49, FM-02 64/81 ← 65, FM-04 14/49 = 14, FM-10 32/113 ← 37,
+FM-19 6/33 ← 7, FM-14 27/81 ← 23. Smoke: the same failures as before.
+Measured: 85 kg 2 m out on a 24 cm limb sags it 1.6 cm and it springs back when lifted.
+My calls (unreviewed): `ROD_W_MIN`, `ROD_W_MAX`, EI at the mean modulus, `FLEX_DAMP` kept at 0.35.
