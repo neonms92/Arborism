@@ -42,9 +42,13 @@ function droneMesh() {
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.22), m(BODY)); g.add(body);
   const shell = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), paint);
   shell.scale.set(0.95, 0.5, 1.3); shell.position.y = 0.03; g.add(shell);
-  const cam = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), m(0x111214)); cam.position.set(0, -0.04, -0.1); g.add(cam);
+  // the camera on its gimbal: a yoke under the nose, and the camera in it tilting up and down with the pilot's view
+  const gimbal = new THREE.Group(); gimbal.position.set(0, -0.045, -0.1); g.add(gimbal);
+  for (const x of [-0.036, 0.036]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.035, 0.012), m(ARM)); arm.position.set(x, 0.012, 0); g.add(arm); arm.position.y += gimbal.position.y; arm.position.z = gimbal.position.z; }
+  const cam = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), m(0x111214)); gimbal.add(cam);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.02, 10), m(0x111214)); barrel.rotation.x = Math.PI / 2; barrel.position.z = -0.026; gimbal.add(barrel);
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.016, 10), new THREE.MeshBasicMaterial({ color: 0x3a6db0 }));
-  lens.position.set(0, -0.04, -0.13); lens.rotation.y = Math.PI; g.add(lens);
+  lens.position.z = -0.037; lens.rotation.y = Math.PI; gimbal.add(lens);
   const led = new THREE.MeshBasicMaterial({ color: 0xffffff }), rotors = [];
   for (const [x, z] of [[0.16, 0.16], [-0.16, 0.16], [0.16, -0.16], [-0.16, -0.16]]) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.018, Math.hypot(x, z)), paint);
@@ -69,7 +73,7 @@ function droneMesh() {
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.012, 8), new THREE.MeshLambertMaterial({ color: BODY })); base.position.y = TOP - 0.01; g.add(base);
   for (const [x, y, z] of NAV) { const pod = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.016, 0.02), new THREE.MeshLambertMaterial({ color: ARM })); pod.position.set(x * 0.94, y, z); g.add(pod); }
   g.traverse((o) => { if (o.isMesh && o.material.isMeshLambertMaterial) o.castShadow = true; });
-  return { g, rotors, led, paint, lamps };
+  return { g, rotors, led, paint, lamps, gimbal };
 }
 
 /** Is the strobe of drone d (player id) lit at time t (s)? One short flash a period, each drone at its own phase;
@@ -136,6 +140,9 @@ export class DroneView {
       d.lean[1] += (Math.max(-0.35, Math.min(0.35, -side * 0.03)) - d.lean[1]) * k;
       d.g.position.copy(d.p);
       d.g.rotation.set(d.lean[0], d.yaw, d.lean[1], 'YXZ');
+      // the gimbal holds the camera at the pilot's pitch whatever the body's lean (clamped to what it can reach)
+      d.pitch = d.pitch === undefined ? (a.dr[4] || 0) : d.pitch + ((a.dr[4] || 0) - d.pitch) * k;
+      d.gimbal.rotation.x = Math.max(-1.6, Math.min(0.5, d.pitch)) - d.lean[0];
       for (const r of d.rotors) r.rotation.y += dt * 70;
       d.led.color.setHex(shirtOf(a.id)); d.paint.color.setHex(shirtOf(a.id));
       d.g.visible = a.id !== hide;
