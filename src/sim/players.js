@@ -148,7 +148,9 @@ export class Players {
     if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0).applyQuaternion(_q).setY(0);
     if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0);
     ax.normalize();
-    const H = CFG.GOE_BOX, m = body.mass(), e = up.y >= 0 ? 1 : -1, arm = 2 * H[1];
+    // (the head lifts until he is plainly on his head: lying about flat on a sloping street or kerb, his feet can be a
+    // little higher than his head, and pushing the feet down into the ground there moved nothing at all)
+    const H = CFG.GOE_BOX, m = body.mass(), e = tilt < CFG.GOE_RISE_HEAD ? 1 : -1, arm = 2 * H[1];
     // the end that moves: its place, its speed, and the way it goes as he turns upright (ax x up, for the head)
     const end = _c.copy(up).multiplyScalar(e * H[1]).add(c);
     const rx = end.x - c.x, ry = end.y - c.y, rz = end.z - c.z;
@@ -186,7 +188,8 @@ export class Players {
       .setFriction(0).setFrictionCombineRule(R.CoefficientCombineRule.Min).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(300), body);
     body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); body.setAngvel({ x: 0, y: 0, z: 0 }, true); body.lockRotations(true, true);
     const t = body.translation(), here = [t.x, Math.max(t.y, sim.groundY(t.x, t.z) + CFG.P_HALF + CFG.P_RADIUS), t.z];
-    const c = this.clearAt(p, here) ? here : this.safeSpot(p, t.x, t.z, 0, 0.3);   // (a distance of 0 there would be no angle step)
+    // (checked a little higher: clearAt's capsule is 5 cm fatter, and would find a street slab or a kerb he stands on)
+    const c = this.clearAt(p, [here[0], here[1] + 0.06, here[2]]) ? here : this.safeSpot(p, t.x, t.z, 0, 0.3);   // (a distance of 0 there would be no angle step)
     body.setTranslation({ x: c[0], y: c[1], z: c[2] }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     p.input.yaw = yaw; p.vPre.set(0, 0, 0); p.hit = 0; p.box = false;
     sim.colPlayer.set(p.col.handle, p.id);
