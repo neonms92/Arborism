@@ -37,7 +37,7 @@ import { CFG, MODE, INJ } from '../config.js';
 import { SHAPE as CHIP } from '../model/chipper.js';
 import { BIN } from '../model/bin.js';
 import { segRadius } from '../model/world.js';
-import { LOADER, TRUCK, LOADER_BODY_ID, jawAt, cagePoints, frameToWorld, worldToFrame, inBed } from '../model/loader.js';
+import { LOADER, TRUCK, LOADER_BODY_ID, jawAt, cagePoints, cageBars, frameToWorld, worldToFrame, inBed } from '../model/loader.js';
 import { effMass } from './chipper.js';
 import { sawOff } from './saw.js';
 
@@ -158,7 +158,7 @@ export class Loader {
     for (const wh of L.WHEELS) add(R.ColliderDesc.ball(L.WHEEL_R), wh, M * 0.04, 0);   // the tyres are tyres()
     // the roll cage (D160): the solid hull of its dome, which rolls it back onto its wheels
     const pts = cagePoints(), hull = new Float32Array(pts.length * 3); pts.forEach((q, i) => hull.set(q, i * 3));
-    add(R.ColliderDesc.convexHull(hull), [0, 0, 0], M * 0.01);
+    add(R.ColliderDesc.convexHull(hull), [0, 0, 0], M * 0.01); this.cageCol = [...this.cols].pop();
     this.body = body;
     // the truck: a fixed body of boxes
     const T = TRUCK, tq = ev.truck.q;
@@ -187,7 +187,7 @@ export class Loader {
     if (this.body) sim.rapier.removeRigidBody(this.body);
     if (this.truck) { sim.rapier.removeRigidBody(this.truck.body); sim.goe.offTruck(); }
     this.body = this.truck = null;
-    this.cols.clear(); this.truckCols.clear();
+    this.cols.clear(); this.truckCols.clear(); this.cageCol = null;
   }
 
   dropJoint() {
@@ -333,6 +333,7 @@ export class Loader {
       if (st && !st.why) {                           // a short stump: out it comes, roots and all
         const np = this.uproot(s.piece, st);
         sim.awards.touch(np, p.id);
+        sim.awards.claw('stump', p.id);
         this.take(np, sim.bodies.get(np), sim.weightOf(np), 'carry', true);
         this.note = 'Stump out, roots and all';
         this.setPhase(GRAB); return;
@@ -344,7 +345,7 @@ export class Loader {
     const len = piece.fixed ? Infinity : this.lengthOf(s.piece);
     if (!piece.fixed && kg < CFG.LOADER_LIGHT * CFG.CHIP_CAPACITY) this.take(s.piece, body, kg, 'light');
     else if (len > CFG.LOADER_MAX_LEN) this.pin(s.piece, body, kg, piece.fixed);
-    else this.take(s.piece, body, kg, 'carry');
+    else { this.take(s.piece, body, kg, 'carry'); sim.awards.claw('grablog', p.id); }
     this.setPhase(GRAB);
   }
   setPhase(ph) { this.phase = ph; this.phaseT = 0; }
@@ -477,6 +478,7 @@ export class Loader {
       p.mode = MODE.CLAW;
       fixQ = qP.clone();
       sim.toast(`${sim.players.name(by.id)} picked you up in the loader's claw`, p.id);
+      if (!p.bot) sim.awards.claw('grabman', by.id);
     }
     for (const b of t.bodies) b.setBodyType(sim.R.RigidBodyType.KinematicPositionBased, true);
     t.bodies = t.bodies.slice(0, 1);                 // (a bin's lid hangs on its hinge: only the bin is carried)
@@ -830,6 +832,33 @@ export class Loader {
   // ---- outputs ----
   /** Is collider h the loader (heavy: it breaks fences and cracks pavers as the chipper does)? */
   solid(h) { return this.cols.has(h); }
+  /** Is collider h the roll cage's solid hull? (A drone goes by the bars instead: frameHit.) */
+  isCage(h) { return h !== null && h !== undefined && h === this.cageCol; }
+  /** The cage collider's handle if a drone's shape at (pos, rot) touches one of the cage's bars as drawn
+   *  (model/loader.js cageBars), else null (D165): the hull is solid, but a drone fits through the gaps. */
+  frameHit(shape, pos, rot) {
+    if (!this.body || this.cageCol === null || this.cageCol === undefined) return null;
+    const t = this.body.translation();
+    if (Math.hypot(pos.x - t.x, pos.y - t.y, pos.z - t.z) > 4) return null;
+    const R = this.sim.R, q = this.body.rotation(), Q = new THREE.Quaternion(q.x, q.y, q.z, q.w), T = new THREE.Vector3(t.x, t.y, t.z);
+    if (!this.bars) {
+      const up = new THREE.Vector3(0, 1, 0), r = LOADER.CAGE_BAR;
+      this.bars = [];
+      for (const pts of cageBars()) {
+        const n = pts.closed ? pts.length : pts.length - 1;
+        for (let i = 0; i < n; i++) {
+          const a = new THREE.Vector3(...pts[i]), b = new THREE.Vector3(...pts[(i + 1) % pts.length]), d = b.clone().sub(a), L = d.length();
+          if (L < 1e-4) continue;
+          this.bars.push({ shape: new R.Capsule(L / 2, r), c: a.add(b).multiplyScalar(0.5), q: new THREE.Quaternion().setFromUnitVectors(up, d.normalize()) });
+        }
+      }
+    }
+    for (const f of this.bars) {
+      const c = f.c.clone().applyQuaternion(Q).add(T), fq = Q.clone().multiply(f.q);
+      if (shape.intersectsShape(pos, rot, f.shape, { x: c.x, y: c.y, z: c.z }, { x: fq.x, y: fq.y, z: fq.z, w: fq.w })) return this.cageCol;
+    }
+    return null;
+  }
   eachRigid(fn) { if (this.body) fn(this.body); }
   eachBody(fn) { if (this.body) fn(LOADER_BODY_ID, this.body.translation(), this.body.rotation(), true); }
   bodyOf(id) { return id === LOADER_BODY_ID ? this.body : null; }

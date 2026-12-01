@@ -2970,7 +2970,82 @@ thin stems (D 0.4 m) never reach the shear to split at all. Limb tear and trunk 
 My calls (unreviewed): `KERF_CLEAR` 1 mm, FM-12's 600 kg crown, the ring and knot colours, knot shape (a cone from
 the pith, its half-length 1/sin of its angle to the stem, at most 4 radii).
 
-## D165 — Fix: the bar in the kerf set off lengthwise splits (2026-12-01)
+## D165 Fixed draw distance; the loader's roll cage as bars for drones (2026-12-01)
+
+Owner: "Remove the view distance auto-scaling. The loader roll cage collision isn't tight and drones are crashing
+into the empty space. The roll cage bars don't meet at the top either."
+
+**Draw distance.** The far plane is `DRAW_DIST`, fixed. The frame-rate ride-down of D73 is gone with its tunables
+(`DRAW_DIST_MIN`, `DRAW_FPS`, `DRAW_ADAPT`) and the HUD note. A drone's preset view can still push it further
+(`drawNeed`), and the fog still runs to it.
+
+**Cage.** The bars are now one shared shape, `model/loader.js cageBars()`: the hoop across, four corner bars that
+all start at the top point (they used to stop 0.02 rad short, leaving a hole), and the ring round their feet. The
+view draws those with a round cap at the top. The collider stays the solid hull (it is what rights the loader,
+D160, and it still stops wood, players and vehicles). A drone ignores the hull and is tested against the bars as
+capsules (`sim/loader.js frameHit`), as the chipper's cage is (D155). FM-58: through a gap, not through a bar.
+
+My calls (unreviewed): no fore-and-aft hoop (it would cross the arms' path and the driver's head); the cap is
+1.8 x the bar radius; players and wood still meet the whole dome, not the bars.
+
+
+## D166 — Stickers: Stump puller, Gotcha!, Logged!, Timber! (2026-12-01)
+
+The owner asked for four more stickers, each once per player per job: pulling a stump with the loader, grabbing a
+player with the loader, grabbing a log with the loader, and chainsawing through the target tree.
+
+- **Stump puller** (`stump`): the driver whose {interact} rips a stump out of the ground (`loader.uproot`). A
+  neighbour's stump counts too.
+- **Gotcha!** (`grabman`): the driver whose claw picks up another player (`loader.takeThing`). A G.O.E. does not
+  count: the owner said "a player".
+- **Logged!** (`grablog`): the driver whose claw takes loose wood to carry. Wood too light to stay in the claw
+  (slips out halfway up) and wood too long (pinned, the loader tips) do not count, nor a stump (its own sticker)
+  or a length torn out of a utility pole.
+- **Timber!** (`timber`): the player whose own saw went through the standing job tree's stem: a split of the rooted
+  job piece where the cut is on the stem from the base up, followed the way it carries on (`world.stemNext`), so
+  everything above came off. A branch cut does not count; a felling cut, a topping cut or a cut lowering the
+  spar all do. It is handed out at the split, so a hinge of fibres may still be holding the top. The 3 s
+  "last sawyer" fallback used for other stickers is not used here: it must have been that player's saw on that
+  segment. `world._split` now also reports the parent of the sawn segment (`info.parent`) so a cut at a segment's
+  base can be told from a cut through a branch at its base.
+
+Tests: FM-50, FM-51 and FM-53 now start a job and check the driver got Logged!, Stump puller (and not Logged!)
+and Gotcha! respectively.
+
+My calls (unreviewed): the names, the art (the green arm and grey claw on a coloured disc; a chainsaw through a
+tipping trunk), that a twig-thin leader topped near the very top counts as "through the tree", the G.O.E.
+exclusion, the light/long/pole exclusions for Logged!.
+
+## D167 — The G.O.E. printer replaces the rack on the log truck (2026-12-01)
+
+**Owner's ask:** replace the G.O.E. storage on the truck with a 3D printer arm; activated, a simple animation prints
+a G.O.E., made switched off, and a plunger ejects him onto the ground; about 6 s from button to ejection. A sticker
+for creating one, once per player per job.
+
+**Built.** Between the bed and the cab (model/loader.js `PRINT_*`): a deck and a pedestal (colliders), a build plate,
+an orange two-link robot arm on the pedestal, and a plunger each side of the plate (drawn only, like the loader's
+arms). {interact} on the deck or pedestal ("print a G.O.E.") starts a print (sim/goe.js `Goes.press`). The host
+keeps the print (`Goes.print`) and sends `aux.gp` = [s since the button, GOE_PRINT_T, side, slot]; the view
+(view/printer.js) plays it: the arm swings over, prints him from the feet up with its head going round him (the
+printed avatar is cut off at the layer by a clipping plane: `renderer.localClippingEnabled`), swings back, the
+plunger behind him creeps to his heels and kicks. At GOE_PRINT_T the host makes the real G.O.E. (player id
+GOE_ID0 - slot) on the plate, switched off, and sends him off at GOE_EJECT_V toward the side the presser stood on,
+tipping back (pushed at the shins), harmless for 3 s. The presser owns him and gets the **Fresh print** sticker
+('print', once per player per job). Test FM-59.
+
+**My calls (unreviewed):**
+- At most `GOE_MAX` 4 out at once (the ids are a fixed block, `GOE_SLOTS` 16 at most); past it the prompt says so.
+  The slot of a G.O.E. that leaves the game is printed again. Nothing ever removes a G.O.E. from the game but a
+  new job (as before).
+- He goes out on the presser's side of the truck; the plunger kicks at 3 m/s, so he lands about 1.2 m out from the
+  truck's side, usually on his back.
+- The ejecting plunger has no collider; its push is a set velocity, not a contact.
+- A print under way is host-only state: a host handover mid-print loses it (no G.O.E., no sticker).
+- The sticker goes to the presser only if they are still in the game when he comes out.
+- Arm look: orange, elbow up, parks over the pedestal; the plate has a scored grid; the sticker art is his head
+  and shoulders under the hard hat, the print head above, the body still in layers.
+
+## D168 — Fix: the bar in the kerf set off lengthwise splits (2026-12-01)
 
 Owner, in play after PR #140: a level back cut, no notch; when the fibres took over the trunk "swelled" about
 20 cm and the swelling climbed the trunk about 1 m a frame, with the saw still in the cut. PR #139 was fine.
@@ -2995,4 +3070,3 @@ early splits 14 (15 with no bar at all). FM-12 29/49, FM-19 12/33, FM-04 19/49, 
 
 Open (not changed here): a split-off half is drawn as a branch union and bulges; the barber-chair slab work
 (next) redraws split halves.
-

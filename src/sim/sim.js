@@ -97,7 +97,7 @@ export class Sim {
     this.lines = new Lines(this);     // the power lines; made by the 'lines' event (grow)
     this.drones = new Drones(this);   // the camera drones' cases, and what the drones touch (D146)
     this.loader = new Loader(this);   // the grapple loader and the log truck; made by the 'loader' event (grow)
-    this.goe = new Goes(this);        // the groundbots: racked on the log truck until someone takes one off (D134)
+    this.goe = new Goes(this);        // the groundbots: printed on the log truck when someone presses its button (D167)
     this.onLoads = null;              // optional fn(dt), called each tick where point loads go in (test harness)
 
     if (opts.tree !== false) this.grow();
@@ -580,6 +580,6 @@ export class Sim {
 
   aux() {
     // sky: [days, s per day, cloud cover] so a client can run its clock smoothly between packets
-    return { t: 'aux', tick: this.tick, sky: [+this.days.toFixed(6), CFG.DAY_LENGTH, +this.cloud.toFixed(3)], pl: this.players.aux(), rope: this.rope.aux(), chip: this.chipper.aux(), ld: this.loader.aux(), ln: this.lines.aux(), ...this.structure.aux() };
+    return { t: 'aux', tick: this.tick, sky: [+this.days.toFixed(6), CFG.DAY_LENGTH, +this.cloud.toFixed(3)], pl: this.players.aux(), rope: this.rope.aux(), chip: this.chipper.aux(), ld: this.loader.aux(), gp: this.goe.aux(), ln: this.lines.aux(), ...this.structure.aux() };
   }
 }

@@ -861,6 +861,18 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   length for 3 s, then waits 1 s before the next.
 
 
+### FM-59 G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off
+
+*Why (owner, 2026-12-01, D167):* the truck prints G.O.E.s instead of racking them.
+
+- **Scenario:** the truck at (6, 0, 0) facing +x; a player at the printer's pedestal on its SIDE, looking at it,
+  presses {interact}, and presses again a second later; run until a G.O.E. exists, then 4 s more.
+- **Parameters:** SIDE −1 or 1.
+- **Pass if:** the prompt offers "print a G.O.E."; he comes out GOE_PRINT_T after the button (−0.1 / +0.5 s); the
+  second press made no second one; he is switched off, unhurt, owned by the presser, his middle within 0.95 m of
+  the ground, more than the truck's half width out on the presser's side; the presser got the 'print' sticker.
+- **Measured on 2026-12-01:** 19 / 19 must points (out at 6.03 s, lying on his back 2.5 m from the truck's middle).
+
 ### FM-57 Grapple loader: its roll cage rolls it back onto its wheels
 
 *Why (owner, 2026-12-01, D160):* a roll cage like the chipper's.
@@ -870,6 +882,21 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
 - **Parameters:** ROLL 70 – 180°, PITCH −80 – 80°.
 - **Pass if:** back on its wheels (up axis within 15° of vertical) and at rest.
 - **Measured on 2026-12-01:** 21 / 21 must points, 200 / 200 explore.
+
+### FM-58 Grapple loader: a drone flies through the gaps in its roll cage, not through its bars
+
+*Why (owner, 2026-12-01, D165):* drones crashed into the empty space inside the cage.
+
+- **Scenario:** the loader parked upright; a drone's disc flown level from 1 m
+  outside the cage to 0.3 m inside it, through the gap between the hoop across
+  (90°) and a corner bar (45°), at PHI round from the nose and ANG down from the
+  top; then the same flight aimed at the corner bar; then straight down onto the
+  top where the bars meet.
+- **Parameters:** PHI 60 – 72°, ANG 42 – 72° (the disc's edge clears both bars
+  and the chassis).
+- **Pass if:** the gap flight touches nothing, the bar flight and the top
+  flight touch the cage.
+- **Measured on 2026-12-01:** 21 / 21 must points.
 
 ### FM-55 G.O.E. switched on while tipped over gets up smoothly
 

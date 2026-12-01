@@ -33,10 +33,7 @@ export const CFG = {
   WOBBLE: 0.08,            // rad, how far the view swims while shaken (0 = steady)
   WOBBLE_HZ: 0.6,          // how fast it swims (cycles per second)
   IMPERIAL: true,          // HUD numbers in feet, pounds, mph... (the settings menu stays in SI)
-  DRAW_DIST: 150,          // m, how far the view draws while the frame rate keeps up (the camera's far plane)
-  DRAW_DIST_MIN: 50,       // m, the shortest it rides down to while the frame rate is low
-  DRAW_FPS: 40,            // frames per second: below this the draw distance shrinks; above it by 10% it grows back
-  DRAW_ADAPT: 0.25,        // fraction of the draw distance it shrinks by per second while too slow (it grows back at a fifth of this)
+  DRAW_DIST: 150,          // m, how far the view draws (the camera's far plane; fixed, D165)
   AUTO_FOG: true,          // fog thickens towards the draw distance so the far edge fades into the sky instead of being clipped
   FOG_START: 0.3,          // fog begins at this fraction of the draw distance
   WEEDS: true,             // tufts of long grass along the foot of fences, sheds, houses and tree trunks (drawing only)
@@ -245,6 +242,9 @@ export const CFG = {
   GOE_FOLLOW_FAR: 3.5,     // m: his owner further off than this and he walks after them (D134)...
   GOE_FOLLOW_NEAR: 2.0,    // m: ...until he is this close
   GOE_BUTTON_R: 0.15,      // m: looking this close to it (across his front, back or side) is looking at the button
+  GOE_MAX: 4,              // G.O.E.s out at once, at most: the truck's printer refuses past this (D167; 16 at most, GOE_SLOTS)
+  GOE_PRINT_T: 6,          // s: the printer, from its button being pressed to the plunger pushing the new G.O.E. off the truck (owner)
+  GOE_EJECT_V: 3.0,        // m/s: the plunger sends him off the side of the truck this fast (he slides 0.8 m and drops 1.1 m)
 
   // --- player ---
   P_MASS: 85, P_RADIUS: 0.28, P_HALF: 0.6,

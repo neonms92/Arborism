@@ -133,7 +133,6 @@ export class Hud {
     const a = aux && aux.pl.find((p) => p.id === me);
     let s = info;
     if (dbg) s += `  |  ${Math.round(this.fps)} fps`;
-    if (dbg && this.view && this.view.drawDist < CFG.DRAW_DIST - 0.5) s += `  |  view ${qty('len', this.view.drawDist, 0)}`;   // ridden down for the frame rate
     const cash = this.world.cash();
     if (cash !== null) s += `  |  cash ${cash < 0 ? '-' : ''}${money(Math.abs(cash))}${dbg ? `, ${wageMath(aux ? aux.pl.length : 1)}` : ''}`;
     if (a && a.ck > 0) s += `  |  carrying ${qty('vol', a.ck * 1000, 0)} of chips`;

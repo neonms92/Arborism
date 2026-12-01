@@ -16,9 +16,11 @@
 //                n: loads}. Parked fresh ('loader' event) with every new tree (not in the engine tests).
 
 export const LOADER_BODY_ID = 59800;       // the loader's body in transform snapshots
-// The G.O.E.s racked on the truck (D134): the one in slot i, once taken off it, is player id GOE_ID0 - i (people are
-// 1, 2, 3...). A slot is empty while that player exists, so the rack needs no state of its own.
+// The G.O.E.s printed on the truck (D167; racked, D134): the one in slot i is player id GOE_ID0 - i (people are
+// 1, 2, 3...). A slot is free while that player does not exist, so the printer needs no state in the model.
+// CFG.GOE_MAX of them at once, never more than GOE_SLOTS.
 export const GOE_ID0 = 99;
+export const GOE_SLOTS = 16;
 export const GOE_NAME = 'G.O.E.';
 export const GOE_COLOR = 0x8a8d90;         // gray
 
@@ -54,6 +56,7 @@ export const LOADER = {
   // nose or back it rolls on until it is back on its wheels. Its feet stand out past the wheels, so it hands the
   // loader back to them while the weight is still inside them (on the wheels alone it would go on over past 68° to
   // the side, 73° onto its nose, 50° onto its back). Keep o matched to the mass shares in sim/loader.js build.
+  CAGE_BAR: 0.035,                         // m, radius of the roll cage's tubes (cageBars)
   CAGE: { o: [-0.34, 0.02], RF: 1.6, RB: 1.43, RZ: 1.4, TF: 104, K: 0.05, STEP: 4, AROUND: 24 },
 };
 
@@ -70,6 +73,21 @@ export function cagePoints() {
   return out;
 }
 
+/** The roll cage's steel as drawn, loader-local (D165): polylines [[x, y, z], ...] with `closed` set on the ring
+ *  round its feet. A hoop across and four corner bars (clear of the driver and the arms), all down from the one top
+ *  point so they meet there, and the ring joining their feet. Bar radius LOADER.CAGE_BAR. The view draws these; a drone
+ *  touches these and not the solid hull (sim/loader.js frameHit), so it can fly through the gaps between them. */
+export function cageBars() {
+  const tf = LOADER.CAGE.TF * Math.PI / 180, N = 16;
+  const bar = (phi) => { const pts = []; for (let i = 0; i <= N; i++) pts.push(cageAt(tf * i / N, phi)); return pts; };
+  const hoop = (phi) => [...bar(phi + Math.PI).reverse(), ...bar(phi).slice(1)];
+  const out = [hoop(Math.PI / 2)];
+  for (const phi of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) out.push(bar(phi));
+  const ring = []; for (let k = 0; k < 48; k++) ring.push(cageAt(tf, k * Math.PI / 24));
+  ring.closed = true; out.push(ring);
+  return out;
+}
+
 /** The arms' ends (the claw's origin) in loader-local coordinates for arm angle a (rad). */
 export function armTip(a) {
   const P = LOADER.PIVOT, L = LOADER.ARM_L;
@@ -82,7 +100,7 @@ export function jawAt(a) {
 }
 
 export const TRUCK = {
-  // a flatbed dump truck: cab at +x, an open steel bed behind it, and between them the G.O.E. rack. Boxes in the truck's frame.
+  // a flatbed dump truck: cab at +x, an open steel bed behind it, and between them the G.O.E. printer. Boxes in the truck's frame.
   FRAME: { c: [0, 0.72, 0], h: [4.15, 0.34, 0.62] },
   CAB: { c: [3.35, 1.65, 0], h: [0.8, 0.95, 1.2] },
   HOOD: { c: [4.2, 1.15, 0], h: [0.25, 0.45, 1.1] },
@@ -97,12 +115,22 @@ export const TRUCK = {
   BED: { lo: [-4.05, 1.2, -1.15], hi: [0.55, 4.5, 1.15] },
   HW: 1.3,                                 // half its width, for parking it
   HL: 4.5,                                 // half its length
-  // The G.O.E. rack, between the headboard and the cab (D134): a deck on the frame and a spine down the middle,
-  // with the groundbots stood back to back against it, two facing each side of the street, switched off.
-  // Each slot: c, the middle of the bot (as his body's centre), and f, the way his front faces (+1: +z, -1: -z).
-  RACK_DECK: { c: [1.6, 1.1, 0], h: [0.93, 0.04, 1.2] },
-  RACK_SPINE: { c: [1.6, 1.95, 0], h: [0.9, 0.8, 0.03] },
-  RACK_SLOTS: [{ c: [1.18, 2.03, 0.22], f: 1 }, { c: [2.02, 2.03, 0.22], f: 1 }, { c: [1.18, 2.03, -0.22], f: -1 }, { c: [2.02, 2.03, -0.22], f: -1 }],
+  // The G.O.E. printer, between the headboard and the cab (D167; it replaced the rack of D134): a deck on the frame,
+  // a build plate on it, a robot arm on a pedestal at the cab end (the pedestal carries the red print button, one on
+  // each side), and a plunger either side of the plate. Pressed, the arm prints a G.O.E. standing on the plate (his
+  // body centre at PRINT_AT, facing the side he goes out), and the plunger behind him pushes him off the side of the
+  // truck, switched off. Only the deck and the pedestal have colliders; the arm, plate and plungers are drawn only.
+  PRINT_DECK: { c: [1.6, 1.1, 0], h: [0.93, 0.04, 1.2] },
+  PRINT_PLATE: { c: [1.3, 1.16, 0], h: [0.45, 0.02, 0.36] },
+  PRINT_BASE: { c: [2.28, 1.33, 0], h: [0.2, 0.19, 0.2] },
+  PRINT_AT: [1.3, 2.06, 0],                // (the plate's top, 1.18, plus half his height, GOE_BOX)
+  PRINT_SHOULDER: [2.28, 1.66, 0],         // the arm's shoulder joint, on top of the pedestal (it turns about y here)
+  PRINT_ARM: [1.05, 1.0],                  // upper arm and forearm lengths
+  PRINT_HEAD: 0.16,                        // the print head hangs this far below the wrist
+  PRINT_PARK: [1.95, 2.45, 0],             // where the wrist waits between prints, over the pedestal
+  // a plunger each side of the plate: a housing on the deck at z = +-z, its pad (a bumper at his shins) pushes
+  // across the plate by `stroke`
+  PLUNGER: { x: 1.3, y: 1.3, z: 0.47, hx: 0.3, stroke: 0.8 },
 };
 
 /** A frame-local point to world, given position p:[3] and quaternion q:[4] (as chipToWorld). */

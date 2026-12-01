@@ -179,7 +179,7 @@ export class Structure {
     if (!analyse(ref, R, Nax, Mu, Mv)) return false;
     const T = fibreForces(f, R, _T), Tr = fibreForces(ref, R, _Tr);
     for (let i = 0; i < n; i++) _DT[i] = T[i] - Tr[i];
-    // (a kerf whose faces bear carries its squeeze across the cut like wood: it counts as whole, D165)
+    // (a kerf whose faces bear carries its squeeze across the cut like wood: it counts as whole, D168)
     const { best, big, bc, bs, bd, bA } = worstChord(f.N, R, (i) => isGone(f, i), (i) => f.state[i] === INTACT || f.act[i], shearOf(s));
     f.ripTau = best;
     if (!big) return false;
@@ -613,7 +613,7 @@ export class Structure {
         // when its zone formed, and cannot spring back more than a fibre can.
         // (while the bar lies in the kerf its faces close on the bar, D164)
         // A bar only takes up room the kerf still has when it is first counted there (the bar was in the kerf all
-        // along: a zone that forms, or a bar counted again, must not squeeze the faces at once, D165)
+        // along: a zone that forms, or a bar counted again, must not squeeze the faces at once, D168)
         if (barOn && j.bar[i] && !(j.gb[i] >= 0)) j.gb[i] = Math.min(bw, Math.max(0, del + j.gap[i]));
         const gb = barOn && j.bar[i] ? j.gb[i] : 0;
         if (del + j.gap[i] - gb < -ec) j.gap[i] = -del - ec + gb;
@@ -825,7 +825,7 @@ export class Structure {
     const present = root ? (i) => !gone[i] && !isGone(f, i) : (i) => !isGone(f, i);
     // what is left of this segment's own wood: past the zone, a fibre the crack has cut off at its base
     // a kerf whose faces bear (on each other, or on the bar lying in it) carries its squeeze straight across the
-    // cut like the wood it was: nothing has to shear round it, so it counts as whole here (D165)
+    // cut like the wood it was: nothing has to shear round it, so it counts as whole here (D168)
     const intact = root ? (i) => j.st[i] === ELASTIC || (j.st[i] === CONTACT && j.force[i] < 0) : (i) => f.state[i] === INTACT;
     let Nax = 0, Mu = 0, Mv = 0, cut = 0;
     for (let i = 0; i < n; i++) {

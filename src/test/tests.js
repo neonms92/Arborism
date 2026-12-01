@@ -14,7 +14,7 @@ import { trunkOf } from '../model/stands.js';
 import { frameApply } from '../model/flex.js';
 import { DEG, Member, dot, sub, norm } from './harness.js';
 import { cantilever, yieldMoment, edgeStress, bimodularCircle } from './analytic.js';
-import { TRUCK, worldToFrame, jawAt } from '../model/loader.js';
+import { TRUCK, LOADER, worldToFrame, jawAt, cageAt } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
 
 // ---------- criteria ----------
@@ -304,6 +304,7 @@ async function loaderRun(env, p, place, offer) {
   // the loader at the origin facing +x; the truck ahead and to its left, its side toward the loader's path
   const lp = ld.pose(0, 0, yawQ(0)), T = { p: [8, 0, 8], q: yawQ(0) };
   sim.emit({ t: 'loader', p: lp.p, q: lp.q, truck: T });
+  sim.emit({ t: 'job', id: 'test' });                            // a job, so the claw's stickers are handed out
   const tg = place(ctx, p);
   // what the claw goes for: wood (a segment id) or a thing ({at, body, kg, done}: a chipper, a bin, a player)
   const seg = typeof tg === 'number' ? tg : -1, thing = seg < 0 ? tg : null;
@@ -342,6 +343,7 @@ async function loaderRun(env, p, place, offer) {
   press();                                                       // grab and lift
   if (!(await ctx.run(1, () => ld.hold && ld.hold.kind === 'carry'))) return { ...m, why: 'the claw did not take it: ' + (ld.hold ? ld.hold.kind : ld.note || 'nothing') };
   m.grabbed = +ctx.t.toFixed(2); m.kg = Math.round(thing ? thing.kg() : sim.weightOf(piece()));
+  m.stickers = Object.keys(w.awards.got).filter((k) => w.awards.got[k][1] !== undefined).sort().join(',');
   if (!(await ctx.run(10, () => ld.phase === 'up'))) return { ...m, why: 'the arms did not get up' };
   m.lifted = +ctx.t.toFixed(2); m.topY = +bodyOf().worldCom().y.toFixed(2);
   // to the truck: out to a spot in front of its side, turn to face it, drive in until it stops
@@ -902,6 +904,7 @@ export const TESTS = [
       is('the prompt offered the round, and {interact} took it', m.grabbed !== null, m.why || m.prompt),
       ge('lifted it overhead (centre of mass, m)', m.topY, 2.0),
       is('let go over the truck, it was hauled away', m.hauled !== null, m.why || m.truckKg),
+      is('the driver got the Logged! sticker for the grab', m.stickers === 'grablog', m.stickers),
     ],
     view: () => ({ target: [5, 1, 4], dist: 16, yaw: -0.6, pitch: 0.45 }),
   },
@@ -921,6 +924,7 @@ export const TESTS = [
       ge('lifted it overhead (centre of mass, m)', m.topY, 1.6),
       is('let go over the truck, it was hauled away', m.hauled !== null, m.why || m.truckKg),
       is('a dirt patch where it stood', m.dirt === 1, m.dirt),
+      is('the driver got the Stump puller sticker (not Logged!)', m.stickers === 'stump', m.stickers),
     ],
     view: () => ({ target: [5, 1, 4], dist: 16, yaw: -0.6, pitch: 0.45 }),
   },
@@ -971,6 +975,7 @@ export const TESTS = [
       ge('lifted them overhead (centre of mass, m)', m.topY, 1.6),
       is('put down, back on their own feet', m.mode === 0, m.why || m.mode),
       is('unhurt (no injury from the ride or the fall)', m.inj === 0, m.inj),
+      is('the driver got the Gotcha! sticker', m.stickers === 'grabman', m.stickers),
     ],
     view: () => ({ target: [5, 1, 4], dist: 16, yaw: -0.6, pitch: 0.45 }),
   },
@@ -1119,6 +1124,80 @@ export const TESTS = [
       is('came to rest', m.settled, m.t),
     ],
     view: () => ({ target: [0, 1, 0], dist: 9, yaw: -0.6, pitch: 0.35 }),
+  },
+  {
+    id: 'FM-58', title: 'Grapple loader: a drone flies through the gaps in its roll cage, not through its bars', time: 10,
+    params: { PHI: P([60, 72], [0, 90], 66, '°'), ANG: P([42, 72], [20, 95], 60, '°') },
+    async run(env, p) {
+      // the loader parked upright; a drone's disc flown level into the cage through the gap between the hoop across
+      // (90°) and a corner bar (45°), at angle PHI round from the nose and ANG down from the top, from 1 m outside it to
+      // 0.3 m inside it (the ranges keep the disc's edge clear of both bars and of the chassis); then the same flight
+      // aimed straight at the corner bar, and one straight down onto the top where the bars meet (D165)
+      const ctx = await env.ctx(), sim = ctx.sim, ld = sim.loader;
+      sim.emit({ t: 'loader', p: [0, 0.8, 0], q: [0, 0, 0, 1], truck: { p: [30, 0, 30], q: [0, 0, 0, 1] } });
+      await ctx.run(2);
+      const b = ld.body, t = b.translation(), r = b.rotation(), Q = new THREE.Quaternion(r.x, r.y, r.z, r.w), T = new THREE.Vector3(t.x, t.y, t.z);
+      const at = (ang, phi, k) => { const c = cageAt(ang, phi), o = new THREE.Vector3(LOADER.CAGE.o[0], LOADER.CAGE.o[1], 0), v = new THREE.Vector3(...c).sub(o); return o.addScaledVector(v, k).applyQuaternion(Q).add(T); };
+      const what = (h) => (h === null ? null : ld.isCage(h) ? 'cage' : sim.drones.what(h));
+      const fly = (ang, phi) => {
+        const a = at(ang, phi, 1), u = new THREE.Vector3(Math.cos(phi), 0, Math.sin(phi)).applyQuaternion(Q);
+        const from = a.clone().addScaledVector(u, 1), to = a.clone().addScaledVector(u, -0.3);
+        return what(sim.drones.sweep({}, from.toArray(), to.toArray()));
+      };
+      const gap = fly(p.ANG * DEG, p.PHI * DEG), bar = fly(p.ANG * DEG, Math.PI / 4);
+      const top = at(0, 0, 1), down = what(sim.drones.sweep({}, [top.x, top.y + 1, top.z], [top.x, top.y - 0.2, top.z]));
+      return { gap, bar, down };
+    },
+    judge: (m) => [
+      is('flies through a gap', m.gap === null, m.gap),
+      is('hits a bar', m.bar === 'cage', m.bar),
+      is('hits the top where the bars meet', m.down === 'cage', m.down),
+    ],
+    view: () => ({ target: [0, 1, 0], dist: 6, yaw: -0.6, pitch: 0.35 }),
+  },
+  {
+    id: 'FM-59', title: 'G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off', time: 16,
+    params: { SIDE: P(list(-1, 1), list(-1, 1), 1) },
+    async run(env, p) {
+      // the truck at (6, 0, 0) facing +x (its frame is the world's, moved); a player at its printer's pedestal on
+      // its SIDE (+z or -z), looking at it, presses {interact}, then presses again while it prints
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, B = TRUCK.PRINT_BASE, X = 6;
+      sim.emit({ t: 'loader', p: [-6, 0.75, -6], q: [0, 0, 0, 1], truck: { p: [X, 0, 0], q: [0, 0, 0, 1] } });
+      sim.awards.begin();
+      sim.players.add(1, 'Tester', 0x3a9be8, [], false, [X + B.c[0], p.SIDE * 1.7]);
+      const pl = sim.players.list.get(1);
+      const inp = { mx: 0, my: 0, yaw: p.SIDE > 0 ? 0 : Math.PI, pitch: -0.3, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...pl.input.c } };
+      const press = () => { inp.c = { ...inp.c, interact: (inp.c.interact || 0) + 1 }; };
+      ctx.actions.push(() => sim.players.setInput(1, { ...inp, c: { ...inp.c } }));
+      await ctx.run(1);
+      const m = { prompt: pl.prompt || '', made: NaN, again: 0, off: null, y: NaN, side: NaN, inj: NaN, owner: null, sticker: null };
+      press();
+      const t0 = ctx.t;
+      await ctx.run(1);
+      press();                                                   // again, while it prints: nothing more
+      const ids = () => [...sim.players.list.values()].filter((q) => q.bot).map((q) => q.id);
+      if (!(await ctx.run(CFG.GOE_PRINT_T + 1, () => ids().length > 0))) return { ...m, why: 'no G.O.E. came out' };
+      m.made = +(ctx.t - t0).toFixed(2);
+      await ctx.run(4);
+      const b = sim.players.list.get(ids()[0]), at = b.body.translation();
+      m.again = ids().length;
+      m.off = !sim.players.isOn(b); m.inj = b.inj; m.owner = w.players.get(b.id)?.owner ?? null;
+      m.y = +(at.y - sim.groundY(at.x, at.z)).toFixed(2); m.side = +(at.z * p.SIDE).toFixed(2);
+      m.sticker = w.awards.got.print ? w.awards.got.print[1] ?? null : null;
+      return m;
+    },
+    judge: (m) => [
+      is('the printer offers {interact}: print a G.O.E.', /print a G\.O\.E\./.test(m.prompt), m.prompt),
+      ge('he comes out GOE_PRINT_T after the button (s)', m.made, CFG.GOE_PRINT_T - 0.1), le('...and no later than 0.5 s after it (s)', m.made, CFG.GOE_PRINT_T + 0.5),
+      is('a second press while printing makes no second one', m.again === 1, m.again),
+      is('switched off', m.off === true, m.off),
+      le('on the ground, not on the truck (his middle above the ground, m)', m.y, 0.95),
+      ge('off the side of the truck the player stood on (m out from its middle)', m.side, TRUCK.HW),
+      is('unhurt by the drop', m.inj === 0, m.inj),
+      is('his owner is whoever pressed', m.owner === 1, m.owner),
+      is('the presser got the Fresh print sticker', m.sticker === 0, m.sticker),
+    ],
+    view: () => ({ target: [7.3, 1.9, 0], dist: 6, yaw: 0.7, pitch: 0.3 }),
   },
   {
     id: 'FM-40', title: 'A generated tree stands up', time: 30, exploreN: 2000, seed: TREE_SEED,
