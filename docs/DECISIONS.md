@@ -2610,7 +2610,7 @@ sticker, plus the one just stuck) is furthest. Allowed area: anywhere above
 1.2 rad elevation; lower down only the sides (0.8 to 2.0 rad either side of
 the front), so the face and the name on the back stay clear. The first sticker
 on an empty helmet is a random allowed spot. Also the owner's ask: on Stick!
-the sticker beside the head flies onto its shadow (420 ms, shrinking and
+the sticker beside the head flies onto its shadow (0.2 s, STICKER_FLY, owner; shrinking and
 turning to match it), then goes on with the confetti; with reduced motion it
 goes on at once. Unreviewed: the allowed area, the candidate count, and that
 spot ignores sticker size (so a nearly full helmet still overlaps).
