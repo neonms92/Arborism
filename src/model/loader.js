@@ -56,6 +56,7 @@ export const LOADER = {
   // nose or back it rolls on until it is back on its wheels. Its feet stand out past the wheels, so it hands the
   // loader back to them while the weight is still inside them (on the wheels alone it would go on over past 68° to
   // the side, 73° onto its nose, 50° onto its back). Keep o matched to the mass shares in sim/loader.js build.
+  CAGE_BAR: 0.035,                         // m, radius of the roll cage's tubes (cageBars)
   CAGE: { o: [-0.34, 0.02], RF: 1.6, RB: 1.43, RZ: 1.4, TF: 104, K: 0.05, STEP: 4, AROUND: 24 },
 };
 
@@ -69,6 +70,21 @@ export function cageAt(ang, phi) {
 export function cagePoints() {
   const C = LOADER.CAGE, tf = C.TF * Math.PI / 180, n = Math.round(C.TF / C.STEP), out = [cageAt(0, 0)];
   for (let i = 1; i <= n; i++) for (let j = 0; j < C.AROUND; j++) out.push(cageAt(tf * i / n, j * 2 * Math.PI / C.AROUND));
+  return out;
+}
+
+/** The roll cage's steel as drawn, loader-local (D165): polylines [[x, y, z], ...] with `closed` set on the ring
+ *  round its feet. A hoop across and four corner bars (clear of the driver and the arms), all down from the one top
+ *  point so they meet there, and the ring joining their feet. Bar radius LOADER.CAGE_BAR. The view draws these; a drone
+ *  touches these and not the solid hull (sim/loader.js frameHit), so it can fly through the gaps between them. */
+export function cageBars() {
+  const tf = LOADER.CAGE.TF * Math.PI / 180, N = 16;
+  const bar = (phi) => { const pts = []; for (let i = 0; i <= N; i++) pts.push(cageAt(tf * i / N, phi)); return pts; };
+  const hoop = (phi) => [...bar(phi + Math.PI).reverse(), ...bar(phi).slice(1)];
+  const out = [hoop(Math.PI / 2)];
+  for (const phi of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) out.push(bar(phi));
+  const ring = []; for (let k = 0; k < 48; k++) ring.push(cageAt(tf, k * Math.PI / 24));
+  ring.closed = true; out.push(ring);
   return out;
 }
 

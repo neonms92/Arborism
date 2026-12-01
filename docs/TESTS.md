@@ -883,6 +883,21 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
 - **Pass if:** back on its wheels (up axis within 15° of vertical) and at rest.
 - **Measured on 2026-12-01:** 21 / 21 must points, 200 / 200 explore.
 
+### FM-58 Grapple loader: a drone flies through the gaps in its roll cage, not through its bars
+
+*Why (owner, 2026-12-01, D165):* drones crashed into the empty space inside the cage.
+
+- **Scenario:** the loader parked upright; a drone's disc flown level from 1 m
+  outside the cage to 0.3 m inside it, through the gap between the hoop across
+  (90°) and a corner bar (45°), at PHI round from the nose and ANG down from the
+  top; then the same flight aimed at the corner bar; then straight down onto the
+  top where the bars meet.
+- **Parameters:** PHI 60 – 72°, ANG 42 – 72° (the disc's edge clears both bars
+  and the chassis).
+- **Pass if:** the gap flight touches nothing, the bar flight and the top
+  flight touch the cage.
+- **Measured on 2026-12-01:** 21 / 21 must points.
+
 ### FM-55 G.O.E. switched on while tipped over gets up smoothly
 
 *Why (owner, 2026-11-30, D151):* power-on should have him right himself

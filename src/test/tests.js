@@ -14,7 +14,7 @@ import { trunkOf } from '../model/stands.js';
 import { frameApply } from '../model/flex.js';
 import { DEG, Member, dot, sub, norm } from './harness.js';
 import { cantilever, yieldMoment, edgeStress, bimodularCircle } from './analytic.js';
-import { TRUCK, worldToFrame, jawAt } from '../model/loader.js';
+import { TRUCK, LOADER, worldToFrame, jawAt, cageAt } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
 
 // ---------- criteria ----------
@@ -1119,6 +1119,36 @@ export const TESTS = [
       is('came to rest', m.settled, m.t),
     ],
     view: () => ({ target: [0, 1, 0], dist: 9, yaw: -0.6, pitch: 0.35 }),
+  },
+  {
+    id: 'FM-58', title: 'Grapple loader: a drone flies through the gaps in its roll cage, not through its bars', time: 10,
+    params: { PHI: P([60, 72], [0, 90], 66, '°'), ANG: P([42, 72], [20, 95], 60, '°') },
+    async run(env, p) {
+      // the loader parked upright; a drone's disc flown level into the cage through the gap between the hoop across
+      // (90°) and a corner bar (45°), at angle PHI round from the nose and ANG down from the top, from 1 m outside it to
+      // 0.3 m inside it (the ranges keep the disc's edge clear of both bars and of the chassis); then the same flight
+      // aimed straight at the corner bar, and one straight down onto the top where the bars meet (D165)
+      const ctx = await env.ctx(), sim = ctx.sim, ld = sim.loader;
+      sim.emit({ t: 'loader', p: [0, 0.8, 0], q: [0, 0, 0, 1], truck: { p: [30, 0, 30], q: [0, 0, 0, 1] } });
+      await ctx.run(2);
+      const b = ld.body, t = b.translation(), r = b.rotation(), Q = new THREE.Quaternion(r.x, r.y, r.z, r.w), T = new THREE.Vector3(t.x, t.y, t.z);
+      const at = (ang, phi, k) => { const c = cageAt(ang, phi), o = new THREE.Vector3(LOADER.CAGE.o[0], LOADER.CAGE.o[1], 0), v = new THREE.Vector3(...c).sub(o); return o.addScaledVector(v, k).applyQuaternion(Q).add(T); };
+      const what = (h) => (h === null ? null : ld.isCage(h) ? 'cage' : sim.drones.what(h));
+      const fly = (ang, phi) => {
+        const a = at(ang, phi, 1), u = new THREE.Vector3(Math.cos(phi), 0, Math.sin(phi)).applyQuaternion(Q);
+        const from = a.clone().addScaledVector(u, 1), to = a.clone().addScaledVector(u, -0.3);
+        return what(sim.drones.sweep({}, from.toArray(), to.toArray()));
+      };
+      const gap = fly(p.ANG * DEG, p.PHI * DEG), bar = fly(p.ANG * DEG, Math.PI / 4);
+      const top = at(0, 0, 1), down = what(sim.drones.sweep({}, [top.x, top.y + 1, top.z], [top.x, top.y - 0.2, top.z]));
+      return { gap, bar, down };
+    },
+    judge: (m) => [
+      is('flies through a gap', m.gap === null, m.gap),
+      is('hits a bar', m.bar === 'cage', m.bar),
+      is('hits the top where the bars meet', m.down === 'cage', m.down),
+    ],
+    view: () => ({ target: [0, 1, 0], dist: 6, yaw: -0.6, pitch: 0.35 }),
   },
   {
     id: 'FM-59', title: 'G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off', time: 16,
