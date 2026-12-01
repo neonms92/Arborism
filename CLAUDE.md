@@ -56,7 +56,7 @@ branch → `/ (root)`. The game is then at
 - Every tunable number goes in `src/config.js`, SI units. To let the owner
   iterate on one in game, add a line to `ROWS` in `src/view/menu.js` (the
   Tab menu); code must read `CFG.X` at use, not copy it at load.
-- Bark is one skin per piece shaped from the stems (DESIGN.md 3.5, D160); which
+- Bark is one skin per piece shaped from the stems (DESIGN.md 3.5, D161); which
   parts of it show comes from the fibres behind it (`seg.f`): a cut fibre is a
   gap in the bark. Never draw wood that the fibres do not account for.
 - Model geometry is piece-local plain arrays `[x,y,z]`; sim/view use

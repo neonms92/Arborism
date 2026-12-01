@@ -1,4 +1,4 @@
-// Bark and foliage geometry (DESIGN.md 3.5, D160): for the pieces of wood the world model holds (view.js) and for
+// Bark and foliage geometry (DESIGN.md 3.5, D161): for the pieces of wood the world model holds (view.js) and for
 // the other trees in the yards before they have any (stands.js, from bundles made just to draw them). Also the
 // orange X sprayed on the job tree, which is paint on its bark: it rides the bark as it bends, and goes where the
 // bark goes (a kerf through it is a gap in it; a slab sawn off takes that part of it away).

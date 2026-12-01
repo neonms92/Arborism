@@ -1,4 +1,4 @@
-// Seeded tree generator (Wood Model step 1, D160): a tree is grown year by year from a sapling, then cut into
+// Seeded tree generator (Wood Model step 1, D161): a tree is grown year by year from a sapling, then cut into
 // the segments the physics runs on. Shaped by the TREE_* / BRANCH_* / SEG_LEN / FIBRE_* values in config (the
 // Tab menu), or by an explicit shape `o` (treeShape), so that every machine grows the same tree from the same
 // numbers whatever its own menu says (the other trees in the yards, model/stands.js, are drawn on every machine
