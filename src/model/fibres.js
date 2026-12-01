@@ -67,10 +67,9 @@ export function makeBundle(N) {
 }
 
 export function gapOf(b, i) { return b.zmax[i] - b.zmin[i] + CFG.KERF_WIDTH; }
-/** Strain a severed fibre's kerf faces are pressed together by, given the plane strain eps at its place:
- *  a kerf closed by crushing (act 1) carries the whole strain, one the stem has rotated shut (act 2)
- *  only what is left after its gap has closed (DECISIONS D51). */
-export function kerfStrain(b, c, eps) { return b.act[c] === 2 ? eps + gapOf(b, c) / b.Lf : eps; }
+/** Strain a severed fibre's kerf faces are pressed together by, given the plane strain eps at its place: only
+ *  what is left once the stem has rotated its gap shut (DECISIONS D51; D13's crushing shortcut is gone, D157). */
+export function kerfStrain(b, c, eps) { return eps + gapOf(b, c) / b.Lf; }
 
 /** Sever fibres idx[] at axial positions z[] (m from the segment base). */
 export function cutFibres(b, idx, z) {
@@ -99,9 +98,9 @@ export function cutFibres(b, idx, z) {
  * COMP/COMP_STRAIN if it is squeezed (found by iteration, since which is which
  * depends on the answer; a fibre that will not settle sits on the neutral axis
  * and gets the mean of the two, b.sgn = 0). Severed fibres carry nothing and have no say in the
- * plane -- unless the wood beside the kerf is being crushed, in which case the
- * kerf has closed and its faces carry compression too (b.act marks those;
- * they are what clamps a saw bar).
+ * plane -- unless the stem has rotated the kerf's gap shut (eps * Lf + gap < 0), in which case its faces
+ * carry compression too, from zero as the gap closes (b.act marks those; they are what clamps a saw bar).
+ * An open kerf never carries anything, however hard the wood beside it is squeezed (D157).
  *
  * b.maxT / b.minC: worst tension / compression stress at a fibre's edge (Pa).
  * The plane is also the bend: see model/flex.js.
@@ -109,24 +108,26 @@ export function cutFibres(b, idx, z) {
 export function analyse(b, R, Nax, Mu, Mv, Lf = 0) {
   const L = layout(b.N), n = L.n, X = L.X, Y = L.Y, dA = L.dA * R * R;
   const Et = CFG.MOR / CFG.TENS_STRAIN, Ec = CFG.COMP / CFG.COMP_STRAIN, Ek = CFG.KERF_CONTACT * Ec;
-  const closedGap = CFG.KERF_WIDTH * 1.5, half = L.cs * R / 2;
+  const half = L.cs * R / 2;
   const st = b.state, act = b.act;
   if (!b.sgn) b.sgn = new Int8Array(n);
   const sgn = b.sgn, Em = (Et + Ec) / 2;
   // A fibre lying on the neutral axis can flip between stretched and squeezed from one iteration to the next
   // forever (its strain is ~0 either way, but its stiffness moves the centroid). After two flips it is taken
   // to be exactly on the axis: sgn 0, the mean stiffness, and no more flipping in this solve. Kerf contact
-  // that keeps toggling is settled the same way (left closed).
+  // that keeps toggling is left open after its third change: a kerf face never pulls (D157).
   const flips = flipScratch(n);
   let e0 = 0, e1 = 0, e2 = 0, cx = 0, cy = 0, ok = false;
-  act.fill(0); b.closed = false; b.Lf = Lf;
-  let crushed = false;
+  // which kerfs are shut starts from last tick's answer: a stem resting on its kerf faces has them all right at
+  // the edge of touching, and starting from all open each tick only sets them flipping (D157)
+  if (!(Lf > 0) || b.Lf !== Lf) act.fill(0);
+  b.closed = false; b.Lf = Lf;
   for (let it = 0; it < 16; it++) {
     let A = 0, Sx = 0, Sy = 0, Pn = 0, Pu = 0, Px = 0;
     for (let c = 0; c < n; c++) {
       const w = st[c] === INTACT ? (sgn[c] < 0 ? Ec : sgn[c] > 0 ? Et : Em) : (act[c] ? Ek : 0);
       if (w) { A += w; Sx += w * X[c]; Sy += w * Y[c]; }
-      if (act[c] === 2) { const pw = w * gapOf(b, c) / Lf; Pn += pw; Pu += pw * Y[c] * R; Px += pw * X[c] * R; }
+      if (act[c]) { const pw = w * gapOf(b, c) / Lf; Pn += pw; Pu += pw * Y[c] * R; Px += pw * X[c] * R; }
     }
     // faces of a rotated-shut kerf push only once their gap is gone: that offset acts like a load
     const NaxE = Nax - Pn * dA, MuE = Mu - Pu * dA, MvE = Mv + Px * dA;
@@ -148,8 +149,7 @@ export function analyse(b, R, Nax, Mu, Mv, Lf = 0) {
     e0 = NaxE / A - e1 * cx - e2 * cy;
     ok = true;
     // which fibres are stretched and which squeezed? (their stiffness depends on it)
-    let changed = false, minE = 0;
-    const edge = (Math.abs(e1) + Math.abs(e2)) * half;
+    let changed = false;
     for (let c = 0; c < n; c++) {
       const eps = e0 + e1 * X[c] * R + e2 * Y[c] * R;
       if (st[c] === INTACT) {
@@ -158,19 +158,16 @@ export function analyse(b, R, Nax, Mu, Mv, Lf = 0) {
           if (sgn[c] !== 0 && ++flips[c] >= 2) sgn[c] = 0; else sgn[c] = sg;
           changed = true;
         }
-        if (eps - edge < minE) minE = eps - edge;
       } else if (st[c] === CUT) {
-        // the faces touch when the wood around the kerf shortens by more than its gap (the stem rotating
-        // over the cut), or when the wood beside it crushes
-        const gap = gapOf(b, c);
-        const want = Lf > 0 && eps * Lf + gap < 0 ? 2 : crushed && gap <= closedGap && eps < 0 ? 1 : 0;
-        if (want !== act[c] && flips[c] < 2) { const was = act[c]; act[c] = want; if (++flips[c] >= 2) act[c] = was || want; changed = true; }
+        // the faces touch only when the wood around the kerf shortens by more than its gap (the stem rotating
+        // over the cut): an open kerf carries nothing (D157)
+        const want = Lf > 0 && eps * Lf + gapOf(b, c) < 0 ? 2 : 0;
+        // a face that keeps toggling is left open: kerf faces push, they never pull (D157)
+        if (want !== act[c] && flips[c] < 3) { act[c] = ++flips[c] >= 3 ? 0 : want; changed = true; }
       }
     }
-    if (!crushed && b.ncut > 0 && minE < -CFG.COMP_STRAIN) { crushed = true; changed = true; }
     if (!changed) break;
   }
-  b.closed = crushed;
   for (let c = 0; c < n && !b.closed; c++) if (act[c]) b.closed = true;
   if (!ok) { b.e0 = b.e1 = b.e2 = 0; b.maxT = b.minC = 0; return false; }
   b.e0 = e0; b.e1 = e1; b.e2 = e2;
@@ -193,7 +190,7 @@ export function fibreForces(b, R, out) {
   for (let c = 0; c < n; c++) {
     const eps = b.e0 + b.e1 * L.X[c] * R + b.e2 * L.Y[c] * R;
     const w = b.state[c] === INTACT ? (eps < 0 ? Ec : Et) : (b.act[c] ? Ek : 0);
-    out[c] = w * (w === Ek ? kerfStrain(b, c, eps) : eps) * dA;
+    out[c] = w * (w === Ek ? Math.min(0, kerfStrain(b, c, eps)) : eps) * dA;
   }
   return out;
 }

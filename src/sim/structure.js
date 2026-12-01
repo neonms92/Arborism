@@ -5,11 +5,15 @@
 //  * STIFF  - while every fibre of a bundle is elastic, the wood on both sides
 //    is one rigid body and load is shared between fibres by a static solve
 //    (fibres.analyse). That solve is the exact stiff limit of the fibre model.
-//  * LIVE   - the moment a fibre passes its elastic limit, the wood beyond
+//  * LIVE   - a fibre zone (DESIGN 3.3, D157). Once any fibre of a bundle is
+//    past ZONE_AT of its limit, in tension or in compression, the wood beyond
 //    that bundle becomes its own rigid body, held to its parent by nothing but
-//    the bundle's fibres acting as individual elastic-plastic springs (plus
-//    contact where saw kerfs close). Hinging, tearing, peeling, twisting off
-//    and coming free are not states: they are whatever the surviving fibres do.
+//    the bundle's fibres acting as individual elastic-plastic springs that creep
+//    under sustained compression (plus contact where saw kerfs close). The new
+//    body starts where the bending put it and every fibre starts carrying what
+//    the static solve gave it, so the handoff does not jump. Hinging, tearing,
+//    peeling, twisting off and coming free are not states: they are whatever the
+//    surviving fibres do. A zone never turns back into stiff wood.
 //
 // Rooted (fixed) pieces are created at the origin with identity rotation, so
 // for them piece-local coordinates ARE world coordinates. The beam pass relies
@@ -17,7 +21,7 @@
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
-import { segAxis, segLen, segMass, segCentroidT, segParam, segRadius, lerp3 } from '../model/world.js';
+import { segAxis, segLen, segMass, segCentroidT, segParam, segRadius, lerp3, junctionStrength } from '../model/world.js';
 import { analyse, bundleBasis, layout, gapOf, makeBundle, fibreForces, isGone, INTACT, CUT } from '../model/fibres.js';
 import { Flex, frameApply, frameDir } from '../model/flex.js';
 
@@ -121,8 +125,11 @@ export class Structure {
     const R = segRadius(s, f.at), Nax = dot(F, ax), Mu = dot(Mc, u), Mv = dot(Mc, v);
     if (!analyse(f, R, Nax, Mu, Mv, segLen(s))) { this.separate(s, false); return; }
     if (f.ncut > 0 && this.ripCheck(s, R, Nax, Mu, Mv)) return;
-    // a fibre past its elastic limit: from here on the fibres themselves decide
-    if (f.maxT > CFG.MOR && (s.parent >= 0 || f.ncut > 0)) this.separate(s, true);
+    // a fibre on its way to its limit, stretched or squeezed: from here on the fibres themselves decide (D157).
+    // Early, while little is stored in the bend, so the handoff is gentle.
+    // a branch union is stronger (collar) or weaker (included bark) than the wood either side of it
+    const k = f.at <= 0 && s.parent >= 0 ? junctionStrength(w, s) : 1;
+    if (zoneLoad(f) > CFG.ZONE_AT * k && (s.parent >= 0 || f.ncut > 0)) this.separate(s, true);
   }
 
   // ---- splitting along the grain (DECISIONS D50) ----
@@ -144,29 +151,9 @@ export class Structure {
     for (let i = 0; i < n; i++) { const g = isGone(f, i); ref.state[i] = g ? CUT : INTACT; ref.zmin[i] = f.zmin[i]; ref.zmax[i] = f.zmax[i]; if (g) ref.ncut++; }
     if (ref.sgn) ref.sgn.fill(0);
     if (!analyse(ref, R, Nax, Mu, Mv)) return false;
-    const T = fibreForces(f, R, _T), Tr = fibreForces(ref, R, _Tr), cs = Ly.cs;
-    let best = 0, big = 0, bc = 0, bs = 0, bd = 0, bA = true;
-    for (let o = 0; o < 8; o++) {
-      const c = Math.cos(o * Math.PI / 8), sn = Math.sin(o * Math.PI / 8);
-      for (let k = 1; k < f.N; k++) {
-        const d = -1 + cs * k;
-        let dA = 0, nA = 0, nB = 0, on = 0, iA = 0, iB = 0;
-        for (let i = 0; i < n; i++) {
-          if (isGone(f, i)) continue;
-          const p = X[i] * c + Y[i] * sn, intact = f.state[i] === INTACT;
-          if (p > d) { dA += T[i] - Tr[i]; nA++; if (intact) iA++; } else { nB++; if (intact) iB++; }
-          if (Math.abs(p - d) < cs / 2) on++;            // fibres along the plane: about one per fibre pitch of its width
-        }
-        if (!nA || !nB || !on) continue;
-        // wood can only come away on a side that is already severed right across: wood held at both ends
-        // by intact fibres can crack between them, but nothing moves
-        if (iA && iB) continue;
-        const tau = Math.abs(dA) / (on * cs * R * CFG.BOND_LEN);
-        if (tau > best) best = tau;
-        // of the planes that give way, the crack is the one that frees the most load
-        if (tau > CFG.SHEAR && Math.abs(dA) > big) { big = Math.abs(dA); bc = c; bs = sn; bd = d; bA = !iA; }
-      }
-    }
+    const T = fibreForces(f, R, _T), Tr = fibreForces(ref, R, _Tr);
+    for (let i = 0; i < n; i++) _DT[i] = T[i] - Tr[i];
+    const { best, big, bc, bs, bd, bA } = worstChord(f.N, R, (i) => isGone(f, i), (i) => f.state[i] === INTACT);
     f.ripTau = best;
     if (!big) return false;
     const sim = this.sim, w = sim.world, L = segLen(s);
@@ -206,8 +193,8 @@ export class Structure {
       parent: ps.piece, parentSeg, rootSeg, O: r.a.slice(), n: ax, u, v, R: r.r0, N: f.N, count: n,
       st: Uint8Array.from({ length: n }, (_, i) => (forces && forces[i] === -128 ? BROKEN : f.state[i] === CUT ? CONTACT : ELASTIC)),
       gap: Float32Array.from({ length: n }, (_, i) => (f.state[i] === CUT ? gapOf(f, i) : 0)),
-      p: new Float32Array(n), force: new Float32Array(n), angle: 0, age: 2, settle: true,
-      Lg: Math.max(0.15, segLen(r)),
+      p: new Float32Array(n), cr: new Float32Array(n), force: new Float32Array(n), angle: 0, age: 2, settle: true,
+      Lg: Math.max(0.15, segLen(r)), str: junctionStrength(w, r, parentSeg),
     };
     this.live.set(piece, j);
     let set = this.noHit.get(parentSeg); if (!set) this.noHit.set(parentSeg, set = new Set());
@@ -230,10 +217,13 @@ export class Structure {
       parent, parentSeg, rootSeg: newSeg, O, n: ax, u, v, R, N: f.N, count: n,
       st: Uint8Array.from(f.state, (x) => (x === CUT ? CONTACT : ELASTIC)),
       gap: Float32Array.from({ length: n }, (_, i) => (f.state[i] === CUT ? gapOf(f, i) : 0)),
-      p: new Float32Array(n), force: new Float32Array(n), angle: 0, age: 0,
+      p: new Float32Array(n), cr: new Float32Array(n), force: new Float32Array(n), angle: 0, age: 0,
       Lg: Math.max(0.15, segLen(s) * (1 - at)),      // length of the fibres across this bundle: what they stretch over
+      str: at > 0 || s.parent < 0 ? 1 : junctionStrength(w, s),      // a branch union's own strength
+      // what each fibre carried in the static solve a tick ago (N): the first live step starts it there (D157)
+      carry: f.e0 || f.e1 || f.e2 ? Float32Array.from(fibreForces(f, segRadius(s, f.at), _T).subarray(0, n)) : null,
     } : null;
-    const fr = at > 0 ? this.flex.at(s.id, at) : this.flex.joint(s.id);
+    const fr = this.bentPose(s, at, O, at > 0 ? this.flex.at(s.id, at) : this.flex.joint(s.id));
     sim.partFrame = fr ? { q: fr.q.slice(), t: fr.t.slice() } : null;      // where this wood is right now, bend included
     sim.emit({ t: 'split', seg: s.id, at, newSeg, newPiece });
     this.findInside(newPiece, parent, newSeg, parentSeg, !!j);
@@ -245,6 +235,39 @@ export class Structure {
     sim.segCol.get(parentSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
     sim.segCol.get(newSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
     sim.toast('fibres are giving way');
+  }
+
+  /**
+   * Where a new body should start (D157). A rigid body cannot be bent, but the wood it is made of was: frame
+   * `fr` is the cut face's, and the wood beyond it curved on from there. Turned about the face so that its
+   * centre of mass sits where the bent wood's was, the body's weight has the same lever on the zone's fibres
+   * as the static solve gave it, so the fibres that carry on that solve's forces hold it where it is instead of
+   * springing it straight.
+   */
+  bentPose(s, at, O, fr) {
+    if (!fr) return fr;
+    const w = this.sim.world, straight = [0, 0, 0], bent = [0, 0, 0];
+    let M = 0;
+    const add = (g, t0) => {
+      const m = segMass(g, t0, 1), tc = segCentroidT(g, t0, 1), p = lerp3(g.a, g.b, tc);
+      const parts = [[m, p, this.flex.at(g.id, tc)], [g.leaf || 0, g.b, this.flex.at(g.id, 1)]];
+      for (const [mm, pp, f] of parts) {
+        if (!mm) continue;
+        const ps = frameApply(fr, pp), pb = frameApply(f, pp);
+        for (let k = 0; k < 3; k++) { straight[k] += mm * ps[k]; bent[k] += mm * pb[k]; }
+        M += mm;
+      }
+    };
+    for (const id of w.subtree(s.id)) { const g = w.segs.get(id); if (g) add(g, id === s.id ? at : 0); }
+    if (!(M > 0)) return fr;
+    const C = frameApply(fr, O);
+    _pa.set(straight[0] / M - C[0], straight[1] / M - C[1], straight[2] / M - C[2]);
+    _pb.set(bent[0] / M - C[0], bent[1] / M - C[1], bent[2] / M - C[2]);
+    if (_pa.lengthSq() < 1e-8 || _pb.lengthSq() < 1e-8) return fr;
+    _qa.setFromUnitVectors(_pa.normalize(), _pb.normalize());
+    _qb.set(fr.q[0], fr.q[1], fr.q[2], fr.q[3]).premultiply(_qa);
+    _pa.set(fr.t[0] - C[0], fr.t[1] - C[1], fr.t[2] - C[2]).applyQuaternion(_qa);
+    return { q: [_qb.x, _qb.y, _qb.z, _qb.w], t: [C[0] + _pa.x, C[1] + _pa.y, C[2] + _pa.z] };
   }
 
   // The last fibre has gone. The two bodies may still overlap where they were joined (colliders know
@@ -347,9 +370,11 @@ export class Structure {
     const L = layout(j.N), n = L.n, R = j.R, X = L.X, Y = L.Y;
     const A = L.dA * R * R, h = L.cs * R;
     // a fibre reaches MOR having stretched TENS_STRAIN of its length, and COMP having shortened COMP_STRAIN of it
-    const Ft = CFG.MOR * A, Fc = CFG.COMP * CFG.LIVE_COMP_X * A, ey = CFG.TENS_STRAIN * j.Lg, ec = CFG.COMP_STRAIN * j.Lg;
+    // a branch union (j.str) is stronger or weaker than plain wood, not stiffer: strengths and strains scale together
+    const ks0 = j.str || 1;
+    const Ft = CFG.MOR * A * ks0, Fc = CFG.COMP * CFG.LIVE_COMP_X * A * ks0, ey = CFG.TENS_STRAIN * j.Lg * ks0, ec = CFG.COMP_STRAIN * j.Lg * ks0;
     // how far a fibre stretches before it snaps: a fraction of its own length, or failing that FIBRE_STRETCH (D54)
-    const stretch = CFG.BREAK_STRAIN > 0 ? CFG.BREAK_STRAIN * j.Lg : CFG.FIBRE_STRETCH;
+    const stretch = (CFG.BREAK_STRAIN > 0 ? CFG.BREAK_STRAIN * j.Lg : CFG.FIBRE_STRETCH) * ks0;
     const kt = Ft / ey, kc = Fc / ec, ks = 0.4 * kt, ply = Math.min(h, CFG.FIBRE_PLY);
     // frames: the bundle face on the parent (O, u, v, nrm) and the same face carried by the distal body
     // the parent's side of the bundle rides on the (possibly bent) segment it grows from
@@ -367,6 +392,9 @@ export class Structure {
     j.angle = bend;
     // the part of the fold the fibres have taken as a set (kept in the parent face's u, v so it turns with it)
     const fs = j.fold || (j.fold = [0, 0]);
+    // a new zone starts with the bend it has as its fibres' rest fold: the static solve's fibre forces (j.carry)
+    // already hold that bend, so the fibres' own stiffness must not also push it straight (D157)
+    if (j.carry && bend > 1e-9) { fs[0] = thp[0] * uw.x + thp[1] * uw.y + thp[2] * uw.z; fs[1] = thp[0] * vw.x + thp[1] * vw.y + thp[2] * vw.z; }
     const set = [fs[0] * uw.x + fs[1] * vw.x, fs[0] * uw.y + fs[1] * vw.y, fs[0] * uw.z + fs[1] * vw.z];
 
     // Fibre force law over this step (implicit):  f = k (e + (dt + damp) * rate),  clamped to [-Fc, Ft]
@@ -402,6 +430,14 @@ export class Structure {
       RX[i] = dOx + x * ub.x + y * vb.x; RY[i] = dOy + x * ub.y + y * vb.y; RZ[i] = dOz + x * ub.z + y * vb.z;   // lever from O
       DEL[i] = del;
       if (j.settle) { if (j.st[i] === ELASTIC) j.p[i] = del; else if (del + j.gap[i] < 0) j.gap[i] = -del; }   // restoreJoint: as it is now is at rest
+      else if (j.carry) {
+        // a new zone: every fibre carries on with the force the static solve gave it, so the new body neither
+        // drops nor jumps. The geometry already holds most of it (the body starts in the bent pose); the set
+        // takes up the rest. A closed kerf goes on bearing what it bore.
+        const c = j.carry[i];
+        if (j.st[i] === ELASTIC) j.p[i] = del - c / (c > 0 ? kt : kc);
+        else if (c < 0) j.gap[i] = Math.max(0, c / kc - del);
+      }
       if (j.st[i] !== ELASTIC) continue;
       const fold = bend * (ply / 2 + (grp.of[i] >= 0 ? Math.max(0, SF[i] - GC[grp.of[i]]) : 0));
       if (del - j.p[i] > stretch - fold || del + fold > stretch || (j.surge && j.surge[i])
@@ -423,7 +459,8 @@ export class Structure {
         if ((j.force[k] || 0) > 0) { j.st[k] = BROKEN; snapped[nSnap++] = k; }
       }
     }
-    j.settle = false;
+    j.settle = false; j.carry = null;
+    const cr = j.cr || (j.cr = new Float32Array(n));
     for (let i = 0; i < n; i++) {
       const del = DEL[i];
       if (j.st[i] === ELASTIC) {
@@ -432,12 +469,14 @@ export class Structure {
         // each ply, crushed on the inside), not as one solid block h thick (D52)
         alive++; kOwn += kt * h * ply / 12; cFold += kt * h * h / 12 * CFG.FOLD_DAMP; mOwn += Ft * ply * Fc / (2 * (Ft + Fc));
         // a fibre found beyond its elastic range has already stretched or crushed that far: it takes a set
-        if (del - j.p[i] > ey) j.p[i] = del - ey; else if (del - j.p[i] < -ec) j.p[i] = del + ec;
-        E[i] = del - j.p[i];
+        if (del - j.p[i] - cr[i] > ey) j.p[i] = del - cr[i] - ey; else if (del - j.p[i] - cr[i] < -ec) j.p[i] = del - cr[i] + ec;
+        E[i] = del - j.p[i] - cr[i];
       } else {
-        // severed faces: touching once the gap has closed. Wood that has been pushed into wood has crushed
-        // to fit, so contact only ever resists further closing - it never springs back.
-        if (del + j.gap[i] < 0) j.gap[i] = -del;
+        // severed faces: touching once the gap has closed. The wood either side of them is wood like any
+        // other: it gives elastically up to its crushing strain, and wood pushed in further than that has
+        // crushed to fit and never springs back (D19, D157). So a closed kerf goes on bearing what it bore
+        // when its zone formed, and cannot spring back more than a fibre can.
+        if (del + j.gap[i] < -ec) j.gap[i] = -del - ec;
         E[i] = del + j.gap[i];
       }
       mode[i] = j.st[i] === ELASTIC || E[i] <= 0 ? LIN : OFF;    // OFF = not touching
@@ -528,7 +567,18 @@ export class Structure {
       if (j.st[i] === BROKEN && mode[i] === OFF) { j.force[i] = NaN; continue; }
       const f = mode[i] === LIN ? KF[i] * (E[i] + coef * RATE[i]) : mode[i] === CAP ? capF[i] : 0;
       j.force[i] = j.st[i] === BROKEN ? NaN : f / Ft;
-      if (j.st[i] === ELASTIC && mode[i] === CAP) j.p[i] = DEL[i] + dt * RATE[i] - capF[i] / (capF[i] > 0 ? kt : kc);
+      if (j.st[i] === ELASTIC && mode[i] === CAP) j.p[i] = DEL[i] + dt * RATE[i] - cr[i] - capF[i] / (capF[i] > 0 ? kt : kc);
+    }
+    // Creep (D157): squeezed wood keeps shortening under a load it holds, more the closer that load is to
+    // crushing it, towards CREEP_X times its elastic shortening at the crushing load, over CREEP_TAU. Unloaded,
+    // it slowly recovers. This is what lets a deep cut sag shut over seconds below the crushing point.
+    if (CFG.CREEP_TAU > 0) {
+      const kr = Math.min(1, dt / CFG.CREEP_TAU);
+      for (let i = 0; i < n; i++) {
+        if (j.st[i] !== ELASTIC) { cr[i] = 0; continue; }
+        const f = j.force[i] * Ft, el = f < 0 ? f / kc : 0;
+        cr[i] += (CFG.CREEP_X * el * Math.min(1, -f / Fc) - cr[i]) * kr;
+      }
     }
     // a fibre whose pull has grown SURGE_RATIO times within SURGE_TIME is jerked apart: it snaps next step (D54)
     const KS = Math.max(1, Math.round(CFG.SURGE_TIME / dt));
@@ -542,6 +592,7 @@ export class Structure {
       }
       j.histAt = (j.histAt + 1) % KS; j.histN++;
     } else j.surge = null;
+    if ((sim.tick + id) % 4 === 0 && this.liveRip(id, j, Ft)) return;       // the crack runs a segment every 4 ticks
     // a fold past what the fibres can hold elastically stays folded (D20, D52)
     if (ownCap && kOwn > 0) {
       const tx = thp[0] + dt * ue[3], ty = thp[1] + dt * ue[4], tz = thp[2] + dt * ue[5];
@@ -564,6 +615,56 @@ export class Structure {
       for (let a = 0; a < 6; a++) rf[a] += (-lam[a] / dt - rf[a]) * kf;
       sim.loads.push({ seg: j.parentSeg, p: [Ow.x, Ow.y, Ow.z], f: [rf[0], rf[1], rf[2]], m: [rf[3], rf[4], rf[5]] });
     }
+  }
+
+  /**
+   * Splitting along the grain inside a fibre zone: the same rule as ripCheck (D50), with the forces the zone's
+   * fibres are carrying now against the same load spread over the section as if nothing were severed. The side
+   * that is severed right across splits off the moving wood's root segment and hangs from the wood above it, so
+   * a crack can run up a stem that is already on its way over (a barber chair, D157).
+   */
+  liveRip(id, j, Ft) {
+    const sim = this.sim, w = sim.world;
+    // the crack front: the zone's root segment, then each segment up the stem it has run into
+    const s = w.segs.get(j.ripSeg ?? j.rootSeg);
+    if (!s || s.piece !== id || s.f.N !== j.N) return false;
+    const root = s.id === j.rootSeg, f = s.f;
+    const n = j.count, L = layout(j.N), R = root ? j.R : s.r0, gone = j.gone || (j.gone = new Uint8Array(n));
+    const present = root ? (i) => !gone[i] && !isGone(f, i) : (i) => !isGone(f, i);
+    // what is left of this segment's own wood: past the zone, a fibre the crack has cut off at its base
+    const intact = root ? (i) => j.st[i] === ELASTIC : (i) => f.state[i] === INTACT;
+    let Nax = 0, Mu = 0, Mv = 0, cut = 0;
+    for (let i = 0; i < n; i++) {
+      const T = present(i) && !gone[i] && (root || f.state[i] === INTACT) && Number.isFinite(j.force[i]) ? j.force[i] * Ft : 0;
+      _T[i] = T; Nax += T; Mu += T * L.Y[i] * R; Mv -= T * L.X[i] * R;
+      if (present(i) && !intact(i)) cut++;
+    }
+    if (!cut) return false;
+    let ref = REF.get(j.N); if (!ref) REF.set(j.N, ref = makeBundle(j.N));
+    ref.ncut = 0;
+    for (let i = 0; i < n; i++) { const g = !present(i); ref.state[i] = g ? CUT : INTACT; ref.zmin[i] = g ? -1e3 : 0; ref.zmax[i] = g ? 1e3 : 0; if (g) ref.ncut++; }
+    if (ref.sgn) ref.sgn.fill(0);
+    if (!analyse(ref, R, Nax, Mu, Mv)) return false;
+    const Tr = fibreForces(ref, R, _Tr);
+    for (let i = 0; i < n; i++) _DT[i] = _T[i] - Tr[i];
+    const r = worstChord(j.N, R, (i) => !present(i), intact);
+    j.ripTau = r.best;
+    if (!r.big) return false;
+    const h = [];
+    for (let i = 0; i < n; i++) if (present(i) && (L.X[i] * r.bc + L.Y[i] * r.bs > r.bd) === r.bA) h.push(i);
+    if (!h.length || h.length >= n) return false;
+    let cont = -1, cr = 0;
+    for (const k of w.kids(s.id)) {
+      const c = w.segs.get(k);
+      if (Math.abs(c.a[0] - s.b[0]) + Math.abs(c.a[1] - s.b[1]) + Math.abs(c.a[2] - s.b[2]) < 1e-3 && c.r0 > cr) { cr = c.r0; cont = k; }
+    }
+    // the wood that split off the root segment no longer reaches the zone: its faces there are gone
+    if (root) for (const i of h) { gone[i] = 1; j.st[i] = BROKEN; j.gap[i] = 1e3; j.force[i] = NaN; }
+    sim.emit({ t: 'rip', seg: s.id, h, newSeg: w.newId(), cont });
+    // the crack runs on into the wood above, the way it runs up standing wood one segment a tick (D50)
+    j.ripSeg = cont >= 0 ? cont : s.id;
+    if (root) sim.toast('the wood is splitting along the grain');
+    return false;
   }
 
   /** For the clients' fibre colours and bending: stiff bundles' strain planes (x 1e7), live ones fibre by fibre. */
@@ -648,11 +749,45 @@ function solve6(A, b) {
   return b;
 }
 
+/**
+ * The lengthwise plane through a bundle most likely to split (D50): over chords in 8 directions between every
+ * pair of fibre rows, the shear tau = |sum on one side of _DT| / (chord length x BOND_LEN), where _DT[i] is how
+ * much more fibre i carries than it would with nothing severed. Wood can only come away on a side that is
+ * severed right across. Of the chords past SHEAR, the one that frees the most load.
+ */
+function worstChord(N, R, gone, intact) {
+  const Ly = layout(N), n = Ly.n, X = Ly.X, Y = Ly.Y, cs = Ly.cs;
+  let best = 0, big = 0, bc = 0, bs = 0, bd = 0, bA = true;
+  for (let o = 0; o < 8; o++) {
+    const c = Math.cos(o * Math.PI / 8), sn = Math.sin(o * Math.PI / 8);
+    for (let k = 1; k < N; k++) {
+      const d = -1 + cs * k;
+      let dA = 0, nA = 0, nB = 0, on = 0, iA = 0, iB = 0;
+      for (let i = 0; i < n; i++) {
+        if (gone(i)) continue;
+        const p = X[i] * c + Y[i] * sn, it = intact(i);
+        if (p > d) { dA += _DT[i]; nA++; if (it) iA++; } else { nB++; if (it) iB++; }
+        if (Math.abs(p - d) < cs / 2) on++;            // fibres along the plane: about one per fibre pitch of its width
+      }
+      if (!nA || !nB || !on) continue;
+      // wood held at both ends by intact fibres can crack between them, but nothing moves
+      if (iA && iB) continue;
+      const tau = Math.abs(dA) / (on * cs * R * CFG.BOND_LEN);
+      if (tau > best) best = tau;
+      if (tau > CFG.SHEAR && Math.abs(dA) > big) { big = Math.abs(dA); bc = c; bs = sn; bd = d; bA = !iA; }
+    }
+  }
+  return { best, big, bc, bs, bd, bA };
+}
+
+/** How close a stiff bundle's worst fibre is to its limit: the larger of tension / MOR and compression / COMP. */
+export function zoneLoad(f) { return Math.max(f.maxT / CFG.MOR, -f.minC / CFG.COMP); }
+
 const REF = new Map();             // N -> scratch bundle for ripCheck
 const _K = new Float64Array(36), _W = new Float64Array(36), _D = new Float64Array(36), _A = new Float64Array(36);
 const _J = new Float64Array(18), _M = new Float64Array(18);
 const NF = 520;   // >= the most fibres in a bundle
-const _T = new Float64Array(NF), _Tr = new Float64Array(NF);
+const _T = new Float64Array(NF), _Tr = new Float64Array(NF), _DT = new Float64Array(NF);
 const KF = new Float64Array(NF);
 const _E = new Float64Array(NF), DEL = new Float64Array(NF), RATE = new Float64Array(NF), _RX = new Float64Array(NF), _RY = new Float64Array(NF), _RZ = new Float64Array(NF);
 const _SF = new Float64Array(NF), _GC = new Float64Array(NF), _GN = new Float64Array(NF), _snapped = new Int32Array(NF), _UF = new Int32Array(NF), _GID = new Int32Array(NF), _ROOT = new Int32Array(NF);

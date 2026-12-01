@@ -513,6 +513,20 @@ through that overlap, but never sink further in.
 - **Measured on 2026-11-23:** 5 / 21 before the fix (36 cm deep at FM-10's
   default point), 21 / 21 after it.
 
+### FM-24 A deep cut sags shut instead of floating
+
+*Why (owner, 2026-11-30, the fibre zones design note):* sawing about 90 %
+through a trunk left the top floating on an open kerf, held on a few fibres.
+
+- **Scenario:** Stem(H, D, lean). A level progressive cut from the side the
+  stem leans away from, to depth `d`, leaving a strip on the lean side. Then
+  up to 12 s.
+- **Parameters:** H 8 – 16 m, D 0.3 – 0.7 m, lean 0 – 2°, d 0.85 – 0.92 D.
+- **Pass if:** the kerf physically shuts (a zone's kerf faces bearing, or a
+  stiff kerf rotated shut, `act` 2) or the top commits to falling, within
+  10 s of the cut.
+- **Measured on 2026-12-01:** 33 / 33 (D157).
+
 ---
 
 ## 5. Tree generation

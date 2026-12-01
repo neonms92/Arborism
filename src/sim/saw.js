@@ -181,6 +181,11 @@ function probe(sim, c0, c1) {
     const lv = liveAt.get(s.id);
     const liveSameAxis = lv && (lv[2] || Math.abs(ax[0] * lv[1].n[0] + ax[1] * lv[1].n[1] + ax[2] * lv[1].n[2]) > 0.99);
     const zone = Math.max(0.05, 0.6 * s.r0), fa = Ly.dA * s.r0 * s.r0;
+    // One owner per piece of wood (D157): a branch grows from its parent stem's axis, so its first few
+    // centimetres lie inside the stem. That wood is the stem's (a knot in it): the saw cuts the stem's fibres
+    // there, not the branch's.
+    const ps = s.parent >= 0 ? w.segs.get(s.parent) : null;
+    const host = ps && ps.piece === s.piece && w.stemNext(ps.id) !== s.id ? ps : null, hax = host ? segAxis(host) : null;
     for (let i = 0; i < f.n; i++) {
       const X = Ly.X[i], Y = Ly.Y[i];
       const p0 = [s.a[0] + (u[0] * X + v[0] * Y) * s.r0, s.a[1] + (u[1] * X + v[1] * Y) * s.r0, s.a[2] + (u[2] * X + v[2] * Y) * s.r0];
@@ -189,6 +194,11 @@ function probe(sim, c0, c1) {
       const hw = (s.r0 + (s.r1 - s.r0) * r.t) / f.N;
       if (r.d > hw * 0.9 + 0.004) continue;
       if (z < (f.lo ? f.lo[i] : 0) - 1e-4 || z > (f.hi ? f.hi[i] : L) + 1e-4) continue;      // this fibre ends before here
+      if (host) {
+        const q = [p0[0] + (p1[0] - p0[0]) * r.t - host.b[0], p0[1] + (p1[1] - p0[1]) * r.t - host.b[1], p0[2] + (p1[2] - p0[2]) * r.t - host.b[2]];
+        const qa = q[0] * hax[0] + q[1] * hax[1] + q[2] * hax[2];
+        if (Math.hypot(q[0] - qa * hax[0], q[1] - qa * hax[1], q[2] - qa * hax[2]) < host.r1) continue;     // inside the stem
+      }
       if (f.state[i] === CUT && z > f.zmin[i] - CFG.KERF_WIDTH && z < f.zmax[i] + CFG.KERF_WIDTH) {
         // lying in an existing kerf: free to move, unless the kerf has closed on the bar
         if (f.act[i]) pinch += Math.max(0, -CFG.KERF_CONTACT * CFG.COMP / CFG.COMP_STRAIN * kerfStrain(f, i, f.e0 + f.e1 * X * s.r0 + f.e2 * Y * s.r0)) * Ly.dA * s.r0 * s.r0;
@@ -196,7 +206,10 @@ function probe(sim, c0, c1) {
       }
       // the last fibres of a live bundle are cut where the two bodies meet
       if (liveSameAxis && (lv[2] ? z < zone : z > L - zone)) {
-        if (lv[1].st[i] === 0) block.push({ seg: s.id, i, z, A: fa, live: lv[0] });
+        const J = lv[1];
+        if (J.st[i] === 0) block.push({ seg: s.id, i, z, A: fa, live: lv[0] });
+        // a kerf in a fibre zone that the wood has sagged shut bears on the bar (D157)
+        else if (J.force[i] < 0) pinch -= J.force[i] * CFG.MOR * (J.str || 1) * Ly.dA * J.R * J.R;
         continue;
       }
       block.push({ seg: s.id, i, z, A: fa });
