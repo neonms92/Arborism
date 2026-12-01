@@ -245,7 +245,7 @@ export class Structure {
       Lg: Math.max(0.15, segLen(s) * (1 - at)),      // length of the fibres across this bundle: what they stretch over
       str: at > 0 || s.parent < 0 ? 1 : junctionStrength(w, s),      // a branch union's own strength
       // what each fibre carried in the static solve a tick ago (N): the first live step starts it there (D157)
-      carry: f.e0 || f.e1 || f.e2 ? Float32Array.from(fibreForces(f, segRadius(s, f.at), _T).subarray(0, n)) : null,
+      carry: f.e0 || f.e1 || f.e2 ? this.carryNow(s, n) : null,
     } : null;
     // what made it a zone, and where: a toast and a marker on the wood (view/zones.js), so a player can see it happen
     if (j && why) {
@@ -268,6 +268,22 @@ export class Structure {
     this.rootOf.set(newSeg, parent);
     sim.segCol.get(parentSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
     sim.segCol.get(newSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
+  }
+
+  /**
+   * What each fibre of s's bundle carries right now (N), for a zone's first step (D157, D162). From the bend the
+   * wood actually has (flex: phi and stretch), not the static answer it is swinging towards: the rod is still
+   * on its way there when a cut lets go, and fibres that started at the static forces would jolt it.
+   */
+  carryNow(s, n) {
+    const f = s.f, e = this.flex.st.get(s.id), R = segRadius(s, f.at);
+    if (!e || e.loose || !e.L) return Float32Array.from(fibreForces(f, R, _T).subarray(0, n));
+    const { u, v } = bundleBasis(segAxis(s)), L = e.L;
+    const keep = [f.e0, f.e1, f.e2];
+    f.e0 = e.ext; f.e2 = (e.phi[0] * u[0] + e.phi[1] * u[1] + e.phi[2] * u[2]) / L; f.e1 = -(e.phi[0] * v[0] + e.phi[1] * v[1] + e.phi[2] * v[2]) / L;
+    const out = Float32Array.from(fibreForces(f, R, _T).subarray(0, n));
+    [f.e0, f.e1, f.e2] = keep;
+    return out;
   }
 
   /**

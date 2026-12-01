@@ -159,8 +159,10 @@ export const CFG = {
   TENS_STRAIN: 0.006,      // how much a fibre has stretched, as a fraction of its length, when it reaches MOR
   COMP_STRAIN: 0.009,      // how much a fibre has shortened, as a fraction of its length, when it starts to crush
                            // (so its stiffness is MOR / TENS_STRAIN in tension and COMP / COMP_STRAIN in compression)
-  FLEX_FREQ: 9,            // rad/s, how fast bending follows a change of load (the bounce)
-  FLEX_DAMP: 0.35,         // damping ratio of that bounce (1 = no bounce)
+  FLEX_FREQ: 9,            // rad/s, how fast a stem's stretch along its length follows a change of load
+  FLEX_DAMP: 0.35,         // damping ratio of the wood's swing (1 = no bounce); each stem swings at its own frequency (D162)
+  ROD_W_MIN: 0.5,          // rad/s: no stem swings slower than this...
+  ROD_W_MAX: 25,           // ...or faster than this (4 Hz: a twig. Faster, a nearly sawn-through section would follow the stiff solve's huge bend in a tick)
   FIBRE_STRETCH: 0.02,     // m, elongation at which a fibre snaps (it stretches plastically in between)
   FIBRE_PLY: 0.01,         // m, a fibre bundle folds like layers this thick sliding on each other (FIBRE_PITCH or more = one solid block)
   FIBRE_SLIP: 0.03,        // m, sideways slip at which a fibre shears off

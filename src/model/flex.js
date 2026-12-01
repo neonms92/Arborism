@@ -24,16 +24,16 @@
 // relative to its new body for a moment and relaxes straight ("loose" entries).
 
 import { CFG } from '../config.js';
-import { segAxis, segLen, lerp3 } from './world.js';
-import { bundleBasis } from './fibres.js';
+import { segAxis, segLen, lerp3, segMass } from './world.js';
+import { bundleBasis, layout, INTACT } from './fibres.js';
 
 const MAX = 0.6;                               // rad per segment; anything near this has long since gone live
 const IDENT = { q: [0, 0, 0, 1], t: [0, 0, 0] };
 
 export class Flex {
-  constructor(world) { this.world = world; this.st = new Map(); this.ver = 0; }
+  constructor(world) { this.world = world; this.st = new Map(); this.ver = 0; this.omKey = new Map(); this.om = new Map(); }
 
-  clear() { this.st.clear(); this.ver++; }
+  clear() { this.st.clear(); this.omKey.clear(); this.om.clear(); this.ver++; }
   drop(segId) { this.st.delete(segId); }
   copy(from, to) {
     const e = this.st.get(from);
@@ -97,6 +97,53 @@ export class Flex {
     this.ver++;
   }
 
+  /**
+   * The first natural frequency (rad/s) of every stem of rooted piece pieceId, into this.om (seg id -> rad/s),
+   * worked out again only when the wood has changed (a cut, a split, new wood). Rayleigh's quotient
+   * w^2 = g sum(m d) / sum(m d^2), d being how far each bit of wood would move if its weight pushed the stem
+   * sideways: each joint of the stem turns by (moment beyond it) / (EI / L), and moves everything beyond it by
+   * that angle times its distance.
+   */
+  frequencies(pieceId) {
+    const w = this.world, segs = w.segsOf(pieceId);
+    let key = `${pieceId}:${segs.length}`;
+    for (const s of segs) key += s.f.ncut ? `,${s.id}:${s.f.ncut}` : '';
+    if (this.omKey.get(pieceId) === key) return;
+    this.omKey.set(pieceId, key);
+    const g = 9.81, info = new Map();
+    for (const s of segs) {
+      const L = segLen(s);
+      info.set(s.id, { s, m: segMass(s) + (s.leaf || 0), c: lerp3(s.a, s.b, 0.5), k: bendStiffness(s) / Math.max(0.05, L), kids: w.kids(s.id).filter((k) => w.segs.get(k)?.piece === pieceId) });
+    }
+    const subtree = (id, out = []) => { out.push(id); for (const k of info.get(id).kids) subtree(k, out); return out; };
+    for (const s of segs) {
+      const p = info.get(s.parent);
+      if (p && w.stemNext(s.parent) === s.id) continue;           // not the base of a stem
+      const chain = [s.id];
+      for (let n = w.stemNext(s.id); n && info.has(n); n = w.stemNext(n)) chain.push(n);
+      const idx = new Map(chain.map((id, i) => [id, i]));
+      // every bit of wood the stem carries, and the last joint of the stem it hangs beyond
+      const all = subtree(s.id), att = new Map();
+      for (const id of all) { let a = id; while (!idx.has(a)) a = info.get(a).s.parent; att.set(id, idx.get(a)); }
+      const J = chain.map((id) => info.get(id).s.a);
+      const th = new Float64Array(chain.length);
+      for (let j = 0; j < chain.length; j++) {
+        let M = 0;
+        for (const id of all) { if (att.get(id) < j) continue; const q = info.get(id); M += q.m * g * dist(q.c, J[j]); }
+        th[j] = M / Math.max(1, info.get(chain[j]).k);
+      }
+      let num = 0, den = 0;
+      for (const id of all) {
+        const q = info.get(id); let d = 0;
+        for (let j = 0; j <= att.get(id); j++) d += th[j] * dist(q.c, J[j]);
+        num += q.m * d; den += q.m * d * d;
+      }
+      const om = den > 0 ? Math.sqrt(g * num / den) : CFG.ROD_W_MAX;
+      const wv = Math.min(CFG.ROD_W_MAX, Math.max(CFG.ROD_W_MIN, om));
+      for (const id of chain) this.om.set(id, wv);
+    }
+  }
+
   /** plane(seg) -> [e0, e1, e2], the bundle's strain plane, or null. */
   update(dt, plane) {
     const w = this.world, om = CFG.FLEX_FREQ, damp = 2 * CFG.FLEX_DAMP * om;
@@ -113,6 +160,7 @@ export class Flex {
     }
     for (const piece of w.pieces.values()) {
       if (!piece.fixed) continue;
+      this.frequencies(piece.id);
       for (const s of w.segsOf(piece.id)) {
         seen.add(s.id);
         let e = this.st.get(s.id);
@@ -129,11 +177,13 @@ export class Flex {
           if (m > MAX) for (let k = 0; k < 3; k++) tg[k] *= MAX / m;
           tx = Math.max(-0.2, Math.min(0.2, pl[0]));
         }
+        // the tilt: a damped oscillator at its stem's own frequency, stepped implicitly (stable at any stiffness)
+        const w0 = this.om.get(s.id) || om, z = CFG.FLEX_DAMP, hh = dt, den = 1 + 2 * z * w0 * hh + w0 * w0 * hh * hh;
+        for (let k = 0; k < 3; k++) {
+          e.vel[k] = (e.vel[k] + hh * w0 * w0 * (tg[k] - e.phi[k])) / den;
+          const d = e.vel[k] * hh; e.phi[k] += d; moved += Math.abs(d);
+        }
         for (let n = 0; n < steps; n++) {
-          for (let k = 0; k < 3; k++) {
-            e.vel[k] += (om * om * (tg[k] - e.phi[k]) - damp * e.vel[k]) * h;
-            const d = e.vel[k] * h; e.phi[k] += d; moved += Math.abs(d);
-          }
           e.extV += (om * om * (tx - e.ext) - damp * e.extV) * h;
           const d = e.extV * h; e.ext += d; moved += Math.abs(d);
         }
@@ -147,6 +197,20 @@ export class Flex {
     for (const id of this.st.keys()) if (!seen.has(id)) { this.st.delete(id); moved = 1; }
     if (moved > 1e-7) this.ver++;                        // lets the view skip redrawing wood that has not moved
   }
+}
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** A segment's bending stiffness EI (N m^2) from its intact fibres, at the mean of the tension and compression moduli. */
+export function bendStiffness(s) {
+  const f = s.f; if (!f) return 0;
+  if (f._ei !== undefined && f._eiCut === f.ncut && f._eiR === s.r0 + s.r1) return f._ei;
+  const Ly = layout(f.N), R = (s.r0 + s.r1) / 2, dA = Ly.dA * R * R, E = (CFG.MOR / CFG.TENS_STRAIN + CFG.COMP / CFG.COMP_STRAIN) / 2;
+  let A = 0, Sx = 0, Sy = 0;
+  for (let i = 0; i < Ly.n; i++) if (f.state[i] === INTACT) { A += 1; Sx += Ly.X[i]; Sy += Ly.Y[i]; }
+  let I = 0;
+  if (A > 0) { const cx = Sx / A, cy = Sy / A; for (let i = 0; i < Ly.n; i++) if (f.state[i] === INTACT) I += ((Ly.X[i] - cx) ** 2 + (Ly.Y[i] - cy) ** 2) / 2; }
+  f._ei = E * I * dA * R * R; f._eiCut = f.ncut; f._eiR = s.r0 + s.r1;
+  return f._ei;
 }
 
 export function frameApply(f, p) { if (!f) return [p[0], p[1], p[2]]; const r = rot(f.q, p); return [r[0] + f.t[0], r[1] + f.t[1], r[2] + f.t[2]]; }
