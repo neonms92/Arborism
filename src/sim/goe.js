@@ -1,7 +1,8 @@
 // G.O.E., the groundbot (D117). Host only.
-// Since D134 there are four of them, racked switched off on the log truck between its bed and cab (model/loader.js
-// RACK_SLOTS). {interact} on one there takes him off: a real G.O.E. (a player, id GOE_ID0 - slot) is made where he
-// stood, switched off and in the hands of whoever grabbed him, who is his owner from then on. He stays off until
+// Since D167 they are printed on the log truck, between its bed and cab (model/loader.js PRINT_*; before, four stood
+// on a rack there, D134). {interact} on the printer starts a print: GOE_PRINT_T later a real G.O.E. (a player, id
+// GOE_ID0 - slot) is made on its plate, switched off, and its plunger pushes him off the side of the truck toward
+// whoever pressed, who is his owner from then on. At most GOE_MAX are out at once. He stays off until
 // someone presses his power button (owner, 2026-11-28). He follows his owner about, and while his owner climbs a tree he waits by it to
 // tend it. With his owner gone from the game he switches himself off; switched back on by hand, he works for
 // whoever did it.
@@ -23,72 +24,98 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE } from '../config.js';
 import { segRadius } from '../model/world.js';
 import { SHAPE } from '../model/chipper.js';
-import { TRUCK, GOE_ID0, GOE_NAME, GOE_COLOR, frameToWorld } from '../model/loader.js';
+import { TRUCK, GOE_ID0, GOE_SLOTS, GOE_NAME, GOE_COLOR, frameToWorld, worldToFrame } from '../model/loader.js';
 import { blankInput } from './players.js';
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3();
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);          // yaw 0 looks toward -z; forward = (-sin, 0, -cos)
 
-/** All the G.O.E.s: the ones racked on the truck (colliders on its body) and the ones taken off it (a Goe each). */
+/** All the G.O.E.s: the printer on the truck (colliders on its body) and the ones it has made (a Goe each). */
 export class Goes {
   constructor(sim) {
     this.sim = sim;
     this.bots = new Map();        // player id -> Goe
-    this.rackCols = new Map();    // collider handle -> slot, for the G.O.E.s still on the truck
+    this.printCols = new Set();   // collider handles of the printer (its deck and pedestal): looking at one is looking at it
+    this.print = null;            // the print under way: {t: s since the button, by: who pressed it, slot, side: +-1 truck z, made}
   }
 
-  /** The truck was parked (sim/loader.js build): a box collider for each G.O.E. still on its rack. */
+  /** The truck was parked (sim/loader.js build): the printer's deck and pedestal. */
   onTruck(body) {
-    const R = this.sim.R, H = CFG.GOE_BOX; this.rackCols.clear(); this.truck = body;
-    TRUCK.RACK_SLOTS.forEach((sl, i) => {
-      if (this.sim.players.list.has(GOE_ID0 - i)) return;
-      const col = this.sim.rapier.createCollider(R.ColliderDesc.cuboid(H[0], H[1], H[2]).setTranslation(...sl.c).setFriction(0.7), body);
-      this.rackCols.set(col.handle, i);
-    });
-  }
-  /** The truck went (its colliders with it). */
-  offTruck() { this.rackCols.clear(); this.truck = null; }
-  dropRack(slot) {
-    for (const [h, i] of this.rackCols) if (i === slot) {
-      const c = this.sim.rapier.getCollider(h); if (c) this.sim.rapier.removeCollider(c, false);
-      this.rackCols.delete(h);
+    const R = this.sim.R, T = TRUCK; this.printCols.clear(); this.truck = body; this.print = null;
+    for (const x of [T.PRINT_DECK, T.PRINT_BASE]) {
+      this.printCols.add(this.sim.rapier.createCollider(R.ColliderDesc.cuboid(x.h[0], x.h[1], x.h[2]).setTranslation(...x.c).setFriction(0.7), body).handle);
     }
   }
+  /** The truck went (its colliders with it), and a print under way with it. */
+  offTruck() { this.printCols.clear(); this.truck = null; this.print = null; }
 
-  /** The racked G.O.E. that player p looks at within reach: {slot, point} or null. */
-  aimRack(p) {
-    if (!this.rackCols.size) return null;
+  /** The slot the next G.O.E. is printed into (the lowest not out), or -1 with GOE_MAX already out. */
+  freeSlot() {
+    for (let i = 0; i < Math.min(GOE_SLOTS, CFG.GOE_MAX); i++) if (!this.sim.players.list.has(GOE_ID0 - i)) return i;
+    return -1;
+  }
+
+  /** Is player p looking at the printer, within reach? */
+  aimPrinter(p) {
+    if (!this.printCols.size) return false;
     const sim = this.sim, { o, d } = sim.eye(p);
     const hit = sim.rapier.castRay(new sim.R.Ray(o, d), CFG.REACH, true, undefined, undefined, undefined, p.body);
-    const slot = hit ? this.rackCols.get(hit.collider.handle) : undefined;
-    return slot === undefined ? null : { slot, point: o.clone().addScaledVector(d, hit.timeOfImpact) };
+    return !!hit && this.printCols.has(hit.collider.handle);
+  }
+  /** What {interact} on the printer does now, for the prompt: 'print', 'busy' or 'full'. */
+  printerState() { return this.print ? 'busy' : this.freeSlot() < 0 ? 'full' : 'print'; }
+
+  /** Player by pressed the print button: a G.O.E. starts printing, to be pushed out on their side of the truck. */
+  press(by) {
+    const sim = this.sim, L = sim.loader.truck; if (!L || this.printerState() !== 'print') return;
+    const at = by.body.translation(), l = worldToFrame(L.p, L.q, [at.x, at.y, at.z]);
+    this.print = { t: 0, by: by.id, slot: this.freeSlot(), side: l[2] >= 0 ? 1 : -1, made: false };
   }
 
-  /** Player by grabbed the racked G.O.E. in slot at world point pt: he becomes a player, switched off, in their hands. */
-  unrack(slot, by, pt) {
-    const sim = this.sim, L = sim.loader.truck; if (!L) return;
-    this.dropRack(slot);
-    const sl = TRUCK.RACK_SLOTS[slot], c = frameToWorld(L.p, L.q, sl.c), f = frameToWorld([0, 0, 0], L.q, [0, 0, sl.f]);
-    const g = new Goe(sim, slot, by.id);
+  /** The print goes on; at GOE_PRINT_T the plunger pushes him off, and a little after it is back home. */
+  stepPrint(dt) {
+    const P = this.print; if (!P) return;
+    P.t += dt;
+    if (!P.made && P.t >= CFG.GOE_PRINT_T) { P.made = true; this.eject(P); }
+    if (P.t >= CFG.GOE_PRINT_T + 0.6) this.print = null;
+  }
+
+  /** The printed G.O.E. becomes a player on the plate, switched off, and goes off the side of the truck. */
+  eject(P) {
+    const sim = this.sim, L = sim.loader.truck, id = GOE_ID0 - P.slot;
+    if (!L || sim.players.list.has(id)) return;
+    const c = frameToWorld(L.p, L.q, TRUCK.PRINT_AT), f = frameToWorld([0, 0, 0], L.q, [0, 0, P.side]);
+    const owner = sim.players.list.has(P.by) ? P.by : 0;
+    const g = new Goe(sim, P.slot, owner);
     const p = g.spawn([c[0], c[2]]);
-    p.body.setTranslation({ x: c[0], y: c[1] + 0.01, z: c[2] }, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    p.body.setTranslation({ x: c[0], y: c[1] + 0.01, z: c[2] }, true);
     p.input.yaw = g.inp.yaw = yawTo(f[0], f[2]);
     sim.players.setPower(p, false);
+    // the plunger's pad takes him at the shins: off he goes, feet first, tipping back
+    const v = CFG.GOE_EJECT_V, w = frameToWorld([0, 0, 0], L.q, [-P.side * 2.0, 0, 0]);
+    p.body.setLinvel({ x: f[0] * v, y: 0.8, z: f[2] * v }, true);
+    p.body.setAngvel({ x: w[0], y: w[1], z: w[2] }, true);
+    p.softT = sim.tick + Math.round(3 / CFG.TICK);       // the drop off the truck does him no harm
     this.bots.set(p.id, g);
-    by.grab = { bot: p.id, p: sim.players.botLocal(p, pt), L0: Math.max(0.2, sim.players.hands(by, _o).distanceTo(pt)), prev: 0 };
-    sim.toast(`${sim.players.name(by.id)} took a ${GOE_NAME} off the truck: the red button on his shoulder switches him on`);
+    if (owner) sim.awards.give('print', 0, [owner]);
+    sim.toast(`${sim.players.name(P.by)} printed a ${GOE_NAME}: the red button on his shoulder switches him on`);
   }
+
+  /** For the view: the print under way [s since the button, GOE_PRINT_T, side, slot], or 0. */
+  aux() { const P = this.print; return P ? [+P.t.toFixed(3), CFG.GOE_PRINT_T, P.side, P.slot] : 0; }
 
   /** Host handover (resume.js): a G.O.E. that was a player on the old host, as the world has him. */
   restore(m) {
-    const slot = GOE_ID0 - m.id; if (slot < 0 || slot >= TRUCK.RACK_SLOTS.length) return null;
-    this.dropRack(slot);
+    const slot = GOE_ID0 - m.id; if (slot < 0 || slot >= GOE_SLOTS) return null;
     const g = new Goe(this.sim, slot, m.owner || 0);
     this.bots.set(m.id, g);
     return g.spawn([0, 0]);
   }
 
-  step(dt) { for (const [id, g] of this.bots) { if (!this.sim.players.list.has(id)) { this.bots.delete(id); continue; } g.step(dt); } }
+  step(dt) {
+    this.stepPrint(dt);
+    for (const [id, g] of this.bots) { if (!this.sim.players.list.has(id)) { this.bots.delete(id); continue; } g.step(dt); }
+  }
   /** Someone pressed a G.O.E.'s button (players.act). */
   switched(o, by) { const g = this.bots.get(o.id); if (g) g.switched(o, by); }
 }

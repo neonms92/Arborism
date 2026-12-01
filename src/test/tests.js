@@ -1156,6 +1156,50 @@ export const TESTS = [
     view: () => ({ target: [0, 1, 0], dist: 6, yaw: -0.6, pitch: 0.35 }),
   },
   {
+    id: 'FM-59', title: 'G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off', time: 16,
+    params: { SIDE: P(list(-1, 1), list(-1, 1), 1) },
+    async run(env, p) {
+      // the truck at (6, 0, 0) facing +x (its frame is the world's, moved); a player at its printer's pedestal on
+      // its SIDE (+z or -z), looking at it, presses {interact}, then presses again while it prints
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, B = TRUCK.PRINT_BASE, X = 6;
+      sim.emit({ t: 'loader', p: [-6, 0.75, -6], q: [0, 0, 0, 1], truck: { p: [X, 0, 0], q: [0, 0, 0, 1] } });
+      sim.awards.begin();
+      sim.players.add(1, 'Tester', 0x3a9be8, [], false, [X + B.c[0], p.SIDE * 1.7]);
+      const pl = sim.players.list.get(1);
+      const inp = { mx: 0, my: 0, yaw: p.SIDE > 0 ? 0 : Math.PI, pitch: -0.3, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...pl.input.c } };
+      const press = () => { inp.c = { ...inp.c, interact: (inp.c.interact || 0) + 1 }; };
+      ctx.actions.push(() => sim.players.setInput(1, { ...inp, c: { ...inp.c } }));
+      await ctx.run(1);
+      const m = { prompt: pl.prompt || '', made: NaN, again: 0, off: null, y: NaN, side: NaN, inj: NaN, owner: null, sticker: null };
+      press();
+      const t0 = ctx.t;
+      await ctx.run(1);
+      press();                                                   // again, while it prints: nothing more
+      const ids = () => [...sim.players.list.values()].filter((q) => q.bot).map((q) => q.id);
+      if (!(await ctx.run(CFG.GOE_PRINT_T + 1, () => ids().length > 0))) return { ...m, why: 'no G.O.E. came out' };
+      m.made = +(ctx.t - t0).toFixed(2);
+      await ctx.run(4);
+      const b = sim.players.list.get(ids()[0]), at = b.body.translation();
+      m.again = ids().length;
+      m.off = !sim.players.isOn(b); m.inj = b.inj; m.owner = w.players.get(b.id)?.owner ?? null;
+      m.y = +(at.y - sim.groundY(at.x, at.z)).toFixed(2); m.side = +(at.z * p.SIDE).toFixed(2);
+      m.sticker = w.awards.got.print ? w.awards.got.print[1] ?? null : null;
+      return m;
+    },
+    judge: (m) => [
+      is('the printer offers {interact}: print a G.O.E.', /print a G\.O\.E\./.test(m.prompt), m.prompt),
+      ge('he comes out GOE_PRINT_T after the button (s)', m.made, CFG.GOE_PRINT_T - 0.1), le('...and no later than 0.5 s after it (s)', m.made, CFG.GOE_PRINT_T + 0.5),
+      is('a second press while printing makes no second one', m.again === 1, m.again),
+      is('switched off', m.off === true, m.off),
+      le('on the ground, not on the truck (his middle above the ground, m)', m.y, 0.95),
+      ge('off the side of the truck the player stood on (m out from its middle)', m.side, TRUCK.HW),
+      is('unhurt by the drop', m.inj === 0, m.inj),
+      is('his owner is whoever pressed', m.owner === 1, m.owner),
+      is('the presser got the Fresh print sticker', m.sticker === 0, m.sticker),
+    ],
+    view: () => ({ target: [7.3, 1.9, 0], dist: 6, yaw: 0.7, pitch: 0.3 }),
+  },
+  {
     id: 'FM-40', title: 'A generated tree stands up', time: 30, exploreN: 2000, seed: TREE_SEED,
     params: TREE_PARAMS, fix: fixTree,
     maps: [['TREE_HEIGHT', 'TREE_DIAMETER'], ['BRANCH_DENSITY', 'BRANCH_LENGTH'], ['MOR', 'DENSITY']],

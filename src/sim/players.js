@@ -779,11 +779,12 @@ export class Players {
     // {rig} takes the tail; {interact} keeps doing whatever it does here (the take-tail hint rides alongside)
     const bot = !p.grab && !p.chips && !p.bot ? this.aimBot(p) : null;
     const ld = !p.grab && !p.chips ? sim.loader.aim(p) : null;
-    // a G.O.E. racked on the log truck (D134): grabbing him takes him off it, a real one, switched off, in your hands
-    const racked = !p.grab && !p.chips && !p.bot && !bot ? sim.goe.aimRack(p) : null;
-    if (racked) {
-      if (pressed.interact) { p.chLock.add('lanyard'); sim.goe.unrack(racked.slot, p, racked.point); }
-      first = '{interact}: grab G.O.E.';
+    // the G.O.E. printer on the log truck (D167): {interact} on it prints one, pushed off the truck toward you, switched off
+    const printer = !p.grab && !p.chips && !p.bot && !bot && sim.goe.aimPrinter(p);
+    if (printer) {
+      const st = sim.goe.printerState();
+      if (pressed.interact && st === 'print') { p.chLock.add('lanyard'); sim.goe.press(p); }
+      first = st === 'print' ? '{interact}: print a G.O.E.' : st === 'busy' ? 'Printing a G.O.E....' : `${CFG.GOE_MAX} G.O.E.s are out already: no more`;
     } else if (bot && (bot.button || (bot.o.box && !bot.o.rise))) {
       const nm = this.name(bot.o.id);
       if (pressed.interact) {
