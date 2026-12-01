@@ -170,9 +170,56 @@ function broke() {
     '<text x="50" y="91" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="11" fill="#fff">$0</text>');
 }
 
+// the loader's claw (D130): the green arm coming down from the top left, the plate, the fork below and the curved
+// jaw closing over what it holds (inner, drawn between them), an optional word on a banner below
+function claw(bg, inner, word = '', under = '') {
+  const arm = '<path d="M4 10 L30 36" stroke="#2f7d32" stroke-width="10" stroke-linecap="round"/><circle cx="30" cy="38" r="4" fill="#1f5a22"/>';
+  const plate = '<rect x="24" y="32" width="8" height="40" rx="2" fill="#3b3f44"/>';
+  const fork = '<path d="M30 66 H80 L84 70 H30 Z" fill="#3b3f44"/>';
+  const jaw = '<path d="M30 34 Q56 12 79 28 L75 36 Q56 22 32 42 Z" fill="#3b3f44"/>';
+  const banner = word ? `<rect x="14" y="74" width="72" height="17" rx="5" fill="#fff" stroke="#222" stroke-width="2.5" transform="rotate(-5 50 82)"/>` +
+    `<text x="50" y="87" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="${word.length > 8 ? 11 : 13}" fill="#222" transform="rotate(-5 50 82)">${word}</text>` : '';
+  return wrap(cut(`<circle cx="50" cy="50" r="44" fill="${bg}"/>`, 8) +
+    `<defs><clipPath id="clw"><circle cx="50" cy="50" r="44"/></clipPath></defs><g clip-path="url(#clw)">${under}${arm}</g>` + plate + inner + fork + jaw + banner);
+}
+// a log in the claw, end grain toward us
+const grablog = () => claw('#e8a23a',
+  '<rect x="30" y="47" width="48" height="19" rx="8" fill="#9a6532"/><path d="M38 52 H72 M42 60 H74" stroke="#6b431d" stroke-width="1.5"/>' +
+  '<ellipse cx="74" cy="56.5" rx="6" ry="9.5" fill="#e6c08a"/><circle cx="74" cy="56.5" r="4" fill="none" stroke="#b88a4a" stroke-width="1"/>', 'LOGGED!');
+// a crew member in the claw: orange helmet, plaid shirt, legs kicking over the fork's tip
+const grabman = () => claw('#3a7fb5',
+  '<path d="M60 64 L76 72 M58 64 L70 76" stroke="#2c4a7a" stroke-width="5" stroke-linecap="round"/>' +
+  '<rect x="44" y="48" width="18" height="17" rx="4" fill="#c4302b"/><path d="M47 48 V65 M53 48 V65 M59 48 V65 M44 54 H62 M44 60 H62" stroke="#7a1a17" stroke-width="1.2"/>' +
+  '<path d="M46 51 L36 44 M60 51 L68 42" stroke="#c4302b" stroke-width="4.5" stroke-linecap="round"/>' +
+  '<circle cx="53" cy="42" r="6.5" fill="#f1c9a0"/><path d="M46 41 Q53 30 60 41 Z" fill="#ff8a1f"/><rect x="45" y="39.5" width="16" height="2.5" rx="1" fill="#ff8a1f"/>' +
+  '<circle cx="51" cy="44" r="0.9" fill="#222"/><circle cx="55" cy="44" r="0.9" fill="#222"/><ellipse cx="53" cy="47" rx="1.6" ry="1.2" fill="#222"/>' +
+  '<path d="M69 34 q4 -3 3 -8 M74 38 q5 -1 7 -6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>', 'GOTCHA!');
+// a stump pulled out, roots and all, dirt falling from them
+const stump = () => claw('#5aa0d8',
+  '<path d="M44 66 C42 74 36 78 30 84 M50 66 C50 76 48 82 46 92 M56 66 C58 74 64 80 72 82 M62 64 C68 68 76 70 82 76" stroke="#8a5a2e" stroke-width="3.5" fill="none" stroke-linecap="round"/>' +
+  '<rect x="40" y="44" width="26" height="22" rx="3" fill="#9a6532"/><path d="M44 48 V64 M52 48 V64 M60 48 V64" stroke="#6b431d" stroke-width="1.2"/>' +
+  '<ellipse cx="53" cy="44" rx="13" ry="4" fill="#e6c08a"/><ellipse cx="53" cy="44" rx="7" ry="2" fill="none" stroke="#b88a4a" stroke-width="1"/>' +
+  '<g fill="#4a3018"><circle cx="34" cy="88" r="2"/><circle cx="48" cy="86" r="1.6"/><circle cx="66" cy="88" r="2.2"/><circle cx="78" cy="84" r="1.5"/></g>',
+  '', '<path d="M6 90 Q50 82 94 90 L94 100 L6 100 Z" fill="#5c3a1c"/>');
+// timber: a chainsaw through the trunk, the top tipping away along the cut
+function timber() {
+  return wrap(cut('<circle cx="50" cy="50" r="44" fill="#2f8f6a"/>', 8) +
+    '<defs><clipPath id="tmb"><circle cx="50" cy="50" r="44"/></clipPath></defs>' +
+    '<path clip-path="url(#tmb)" d="M4 80 Q50 74 96 80 L96 100 L4 100 Z" fill="#5c8a3a"/>' +
+    '<rect x="40" y="58" width="18" height="22" fill="#8a5a2e"/><ellipse cx="49" cy="58" rx="9" ry="3" fill="#e6c08a"/>' +
+    '<g transform="rotate(16 58 56)"><rect x="40" y="26" width="18" height="30" fill="#a06a36"/><path d="M44 28 V54 M52 28 V54" stroke="#6b431d" stroke-width="1.3"/>' +
+    '<circle cx="49" cy="24" r="11" fill="#3fae4a"/><circle cx="40" cy="29" r="8" fill="#3fae4a"/><circle cx="58" cy="29" r="8" fill="#3fae4a"/></g>' +
+    '<g transform="rotate(-6 30 57)"><rect x="28" y="54" width="44" height="6" rx="3" fill="#cfd4da" stroke="#555" stroke-width="1"/>' +
+    '<rect x="12" y="49" width="20" height="15" rx="3" fill="#ff8a1f"/><path d="M14 49 Q18 42 26 44" stroke="#222" stroke-width="2.5" fill="none"/></g>' +
+    '<g fill="#e6c08a"><rect x="74" y="60" width="4" height="2" transform="rotate(20 76 61)"/><rect x="78" y="66" width="3" height="2"/><rect x="72" y="68" width="3" height="2" transform="rotate(-30 73 69)"/></g>' +
+    '<rect x="14" y="70" width="72" height="18" rx="5" fill="#fff" stroke="#222" stroke-width="2.5" transform="rotate(-5 50 79)"/>' +
+    '<text x="50" y="84" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="13" fill="#222" transform="rotate(-5 50 79)">TIMBER!</text>');
+}
+
 const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), drone: () => ghost('drone'), ground: () => ghost('ground'), print,
   cutself: () => lanyard('OOPS!', '#f2c230'), cutother: () => lanyard('SORRY!', '#8e5bd0'), rigcut, lower,
-  perch: () => perch('#e0663a', 'GOING DOWN!'), perchother: () => perch('#8e5bd0', 'LOOK OUT!') };
+  perch: () => perch('#e0663a', 'GOING DOWN!'), perchother: () => perch('#8e5bd0', 'LOOK OUT!'),
+  stump, grabman, grablog, timber };
 
 /** The SVG text of sticker kind k at tier t. */
 export function stickerSVG(k, t = 0) { return (ART[k] || bin)(t); }
@@ -212,6 +259,10 @@ export function stickerInfo(k, t = 0) {
     case 'perchother': return { name: 'Look out!', desc: 'You sawed free wood someone else was lanyarded to. Only the first time ever counts.' };
     case 'cutself': return { name: 'Oops!', desc: 'You sawed through your own lanyard this job.' };
     case 'cutother': return { name: 'Sorry!', desc: 'You sawed through someone else\'s lanyard. Only the first time ever counts.' };
+    case 'stump': return { name: 'Stump puller', desc: 'Driving the loader, you ripped a stump out of the ground with the claw, roots and all, this job.' };
+    case 'grabman': return { name: 'Gotcha!', desc: 'Driving the loader, you picked up another player in the claw this job.' };
+    case 'grablog': return { name: 'Logged!', desc: 'Driving the loader, you took hold of a log in the claw to carry it this job.' };
+    case 'timber': return { name: 'Timber!', desc: 'Your chainsaw went through the job tree\'s trunk this job, and the wood above came away.' };
     case 'skull': return { name: 'Skull', desc: 'You went down this job.' };
     case 'salad': return { name: 'Salad', desc: `You ate ${CFG.STICKER_SALADS} tube salads this job.` };
   }

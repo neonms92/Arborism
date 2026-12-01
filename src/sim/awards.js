@@ -27,6 +27,10 @@
 //            (each the first time it cracks, at its *_COST): by landing hard on it, or with their wood, chipper or loader
 //   print    pressed the button on the log truck's printer and a G.O.E. came out (sim/goe.js eject, D167)
 //   perch    sawed free the wood you are lanyarded to; perchother: wood someone else is lanyarded to
+//   timber   sawed through the standing job tree's stem (its trunk, the way it carries on from the base), so the
+//            wood above parted from it (a hinge of fibres may still hold it for a while); the player's saw was there
+//   stump, grabman, grablog   driving the loader: ripped out a stump; picked up a person (not a G.O.E.) in the
+//            claw; took loose wood in the claw to carry (not wood too light to stay in it, nor wood too long, pinned)
 // All but the tree and chipper tiers come once per player per job; cutother and perchother carry once: 1, and a
 // player's browser keeps them only the first time ever (stickerui.js).
 
@@ -84,6 +88,7 @@ export class Awards {
     if (cutter === undefined && sim.tick - this.lastSawT < 3 / CFG.TICK) cutter = this.lastSaw;
     const p = cutter === undefined ? null : sim.players.list.get(cutter);
     if (!p) return;
+    if (this.sawn.get(info.cutSeg) === p.id && this.throughStem(info)) this.give('timber', 0, [p.id]);   // (their own saw there, not the 3 s fallback)
     const r = w.rope;
     if (p.mode === MODE.CLIMB && r.state === 2 && r.anchor.seg !== undefined && moved.has(r.anchor.seg)) this.give('rigcut', 0, [p.id]);
     for (const q of sim.players.list.values()) {
@@ -94,6 +99,29 @@ export class Awards {
       if (q === p) this.give('perch', 0, [p.id]); else this.give('perchother', 0, [p.id], true);
     }
   }
+  /** Did this split go through the standing job tree's stem (the trunk, from its base up the way it carries on:
+   *  model/world.js stemNext), so that all of it above the cut came off? The split has been made already. */
+  throughStem(info) {
+    const w = this.sim.world, pc = w.pieces.get(info.oldPiece);
+    if (!pc || !pc.fixed) return false;
+    const order = w.segsOf(info.oldPiece), base = order[0];
+    if (!base || base.yd || base.pl) return false;
+    // cut part way along a segment, its lower part stays on the stem; cut at its base, it hung from the stem's top
+    const cs = w.segs.get(info.cutSeg);
+    const last = cs && cs.piece === info.oldPiece ? cs.id : info.parent;
+    if (last === undefined || last < 0) return false;
+    let g = base.id;
+    for (let n = 0; g !== null && n < 10000; n++) {
+      if (g === last) break;
+      g = w.stemNext(g);
+    }
+    if (g !== last) return false;
+    if (last === info.cutSeg) return true;
+    // cut at a joint: the wood that came off was the way the stem carried on there, not a branch
+    return w.stemNext(last, [...w.kids(last), info.root]) === info.root;
+  }
+  /** The loader's claw (driven by player id) took what: 'stump', 'grabman' (a person) or 'grablog' (loose wood carried). */
+  claw(what, id) { if (id !== undefined && id >= 0) this.give(what, 0, [id]); }
   /** Every few ticks: a heavy piece on the rope let down onto the ground by whoever holds the tail. */
   lowering() {
     const sim = this.sim, w = sim.world, r = w.rope;
