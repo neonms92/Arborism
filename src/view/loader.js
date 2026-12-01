@@ -74,7 +74,7 @@ export class LoaderView {
     for (const z of [-0.5, 0.5]) box({ c: [L.PLATFORM.c[0] - 0.28, -0.1, z], h: [0.02, 0.25, 0.02] }, M.grey);
     // the arms' towers at the back, either side of the driver
     for (const s of [-1, 1]) box({ c: [L.PIVOT[0], (L.PIVOT[1] + L.CHASSIS.h[1]) / 2 - 0.05, s * L.ARM_Z], h: [0.14, (L.PIVOT[1] - L.CHASSIS.h[1]) / 2 + 0.15, 0.05] }, M.green);
-    // the roll cage (D158; its collider is the dome's hull): a hoop across it, four bars from the top down to its
+    // the roll cage (D160; its collider is the dome's hull): a hoop across it, four bars from the top down to its
     // feet at the corners (clear of the driver), and a ring round its feet
     {
       const C = LOADER.CAGE, tf = C.TF * Math.PI / 180, tube = (pts, closed = false) => {

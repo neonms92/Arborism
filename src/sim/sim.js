@@ -147,7 +147,7 @@ export class Sim {
 
   /** The 'stands' event for the planned trees: each stands on the lowest ground round its trunk, so it never floats. */
   standList(trees, poles = []) {
-    const g = treeShape({ pitch: CFG.YARD_TREES_PITCH });
+    const g = treeShape({ pitch: CFG.YARD_TREES_PITCH, lean: -1, leanAz: -1 });   // the menu's lean is for the job tree
     delete g.h; delete g.d;
     const low = (x, z, d) => { let y = Infinity; for (let k = 0; k < 8; k++) y = Math.min(y, this.groundY(x + Math.cos(k * Math.PI / 4) * d / 2, z + Math.sin(k * Math.PI / 4) * d / 2)); return y - CFG.ROOT_SINK; };
     const list = trees.map(([x, z, seed, h, d]) => [x, +low(x, z, d).toFixed(4), z, seed, h, d]);
@@ -225,7 +225,7 @@ export class Sim {
       if (body) for (const d of ev.segs) this.addCollider(this.world.segs.get(d.id), body);
     } else if (ev.t === 'divide') {
       const s = this.world.segs.get(ev.seg), body = this.bodies.get(s.piece);
-      this.structure.flex.copy(ev.seg, ev.newSeg);
+      this.structure.flex.copy(ev.seg, ev.newSeg); this.structure.flex.trim(ev.seg, ev.at);
       this.dropCollider(ev.seg); this.addCollider(s, body);
       this.addCollider(this.world.segs.get(ev.newSeg), body);
       this.players.onDivide(ev);
@@ -236,6 +236,7 @@ export class Sim {
       this.addCollider(this.world.segs.get(info.newSeg), body);
     } else if (ev.t === 'split') {
       if (!info.moved) return;
+      if (ev.at > 0) this.structure.flex.trim(ev.seg, ev.at);       // the wood left below the cut keeps its own bend
       const old = this.bodies.get(info.oldPiece);
       for (const id of info.moved) this.dropCollider(id);
       if (info.cutSeg !== info.root) { this.dropCollider(info.cutSeg); this.addCollider(this.world.segs.get(info.cutSeg), old); }
@@ -253,6 +254,14 @@ export class Sim {
       this.born.set(ev.newPiece, this.tick);
       for (const id of info.moved) this.addCollider(this.world.segs.get(id), body);
       this.players.onSplit(ev, info);
+    } else if (ev.t === 'rejoin') {
+      if (!info.moved) return;
+      const body = this.bodies.get(ev.piece), into = this.bodies.get(ev.into);
+      this.structure.onRejoin(ev, info);
+      for (const id of info.moved) { this.dropCollider(id); this.addCollider(this.world.segs.get(id), into); }
+      if (body) this.rapier.removeRigidBody(body);
+      this.bodies.delete(ev.piece); this.born.delete(ev.piece);
+      this.players.onRejoin(ev, info);
     } else if (ev.t === 'reset') {
       for (const body of this.bodies.values()) this.rapier.removeRigidBody(body);
       this.bodies.clear(); this.segCol.clear(); this.colSeg.clear(); this.colBase.clear(); this.born.clear();

@@ -21,7 +21,8 @@ function rng(seed) {
 
 /** The job tree's shape from the menu: height, diameter, branch density and length, segment length, segment cap, fibre width. */
 export function treeShape(over = {}) {
-  return { h: CFG.TREE_HEIGHT, d: CFG.TREE_DIAMETER, dens: CFG.BRANCH_DENSITY, blen: CFG.BRANCH_LENGTH, sl: CFG.SEG_LEN, cap: CFG.SEG_CAP, pitch: CFG.FIBRE_PITCH, ...over };
+  return { h: CFG.TREE_HEIGHT, d: CFG.TREE_DIAMETER, dens: CFG.BRANCH_DENSITY, blen: CFG.BRANCH_LENGTH, sl: CFG.SEG_LEN, cap: CFG.SEG_CAP, pitch: CFG.FIBRE_PITCH,
+    lean: CFG.TREE_LEAN, leanAz: CFG.TREE_LEAN_AZ, ...over };
 }
 
 export function generateTree(seed, newId, origin = [0, 0, 0], o = treeShape()) {
@@ -33,6 +34,18 @@ export function generateTree(seed, newId, origin = [0, 0, 0], o = treeShape()) {
     const s = { id: newId(), parent, a, b, r0, r1, leaf, N: gridFor(r0, o.pitch) }; segs.push(s); return s;
   };
   const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+  /**
+   * Where a branch leaving parent segment p's end in direction dir starts: on p's surface, not on its axis (D159).
+   * The part of it that would be inside p is a knot in p's wood (p.k, its radius): grain running across, so p
+   * splits there more easily (structure.ripCheck). A very tight fork is held to 1.5 radii out.
+   */
+  const fromSurface = (p, dir, rb) => {
+    const n = norm(dir), pa = norm([p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]]);
+    const c = n[0] * pa[0] + n[1] * pa[1] + n[2] * pa[2], sn = Math.sqrt(Math.max(0, 1 - c * c));
+    const d = Math.min(1.5 * p.r1, p.r1 / Math.max(1e-3, sn));
+    p.k = Math.max(p.k || 0, rb);
+    return [p.b[0] + n[0] * d, p.b[1] + n[1] * d, p.b[2] + n[2] * d];
+  };
   /** How many branches to start here, for `per` expected per metre of stem. */
   const count = (per, len) => { const x = per * len * dens, n = Math.floor(x); return n + (R() < x - n ? 1 : 0); };
 
@@ -51,9 +64,12 @@ export function generateTree(seed, newId, origin = [0, 0, 0], o = treeShape()) {
     return out;
   }
 
-  // Trunk: a lean, so a felling cut has something to work with.
-  const lean = rnd(0.10, 0.15), leanAz = rnd(0, Math.PI * 2);
-  const trunk = chain(-1, origin, [Math.sin(lean) * Math.cos(leanAz), 1, Math.sin(lean) * Math.sin(leanAz)],
+  // Trunk: a lean, so a felling cut has something to work with. The menu can set it (degrees; -1 = random).
+  // Both draws happen either way, so setting the lean changes nothing else about the tree.
+  let lean = rnd(0.10, 0.15), leanAz = rnd(0, Math.PI * 2);
+  if (o.lean >= 0) lean = o.lean * Math.PI / 180;
+  if (o.leanAz >= 0) leanAz = o.leanAz * Math.PI / 180;
+  const trunk = chain(-1, origin, [Math.sin(lean) * Math.cos(leanAz), o.lean >= 0 ? Math.cos(lean) : 1, Math.sin(lean) * Math.sin(leanAz)],
     H, rBase, rBase * 0.22, 0.03, 0.02);
 
   let az = rnd(0, Math.PI * 2), first = true, h = 0;
@@ -67,14 +83,16 @@ export function generateTree(seed, newId, origin = [0, 0, 0], o = treeShape()) {
       const dir = [Math.cos(az) * Math.cos(elev), Math.sin(elev), Math.sin(az) * Math.cos(elev)];
       const rb = t.r1 * rnd(0.45, 0.62);
       const length = (first ? 5.6 : rnd(2.6, 4.8)) * (1 - 0.45 * frac) * blen;
-      const limb = chain(t.id, t.b, dir, length, first ? Math.max(rb, 0.085 * thick) : rb, 0.02, 0.075, 0.09);
+      const r0 = first ? Math.max(rb, 0.085 * thick) : rb;
+      const limb = chain(t.id, fromSurface(t, dir, r0), dir, length, r0, 0.02, 0.075, 0.09);
       first = false;
       for (let j = 0; j < limb.length - 1; j++) {
         const l = limb[j];
         for (let c2 = count(0.9, length / limb.length); c2 > 0 && segs.length < cap; c2--) {
           const a2 = rnd(0, Math.PI * 2), tl = rnd(1.0, 2.2) * blen;
           const d2 = [dir[0] * 0.5 + Math.cos(a2), 0.3 + rnd(0, 0.6), dir[2] * 0.5 + Math.sin(a2)];
-          chain(l.id, l.b, d2, tl, Math.max(0.018 * tl, l.r1 * rnd(0.45, 0.6)), 0.015, 0.11, 0.14);   // long twigs are thicker: they must carry themselves
+          const r2 = Math.max(0.018 * tl, l.r1 * rnd(0.45, 0.6));     // long twigs are thicker: they must carry themselves
+          chain(l.id, fromSurface(l, d2, r2), d2, tl, r2, 0.015, 0.11, 0.14);
         }
       }
     }

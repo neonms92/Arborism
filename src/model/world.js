@@ -250,6 +250,7 @@ export class World {
         break;
       }
       case 'split': this._split(ev, info); break;
+      case 'rejoin': this._rejoin(ev, info); break;
       case 'rip': this._rip(ev, info); break;
       case 'rmpiece': {             // swept away as debris: twigs too light to bother with (not chipped, so not counted)
         for (const s of [...this.segs.values()]) if (s.piece === ev.piece) { if (!s.yd) this.prog.lost += segMass(s) + s.leaf; this.segs.delete(s.id); }
@@ -352,7 +353,7 @@ export class World {
         for (const k of ['chop', 'chip', 'bin']) { const W = this.awards.work[k] || (this.awards.work[k] = {}); for (const id in ev[k] || {}) W[id] = (W[id] || 0) + ev[k][id]; }
         break;
       case 'chopped': this.prog.cut = ev.kg; break;   // kg of the job tree lying in pieces the chipper or the loader can take (sim/awards.js)
-      case 'toast': break;
+      case 'toast': case 'zone': break;
     }
     for (const fn of this.listeners) fn(ev, info);
   }
@@ -374,6 +375,7 @@ export class World {
     const root = { id: newId, parent: -1, piece: s.piece, a: p, b: s.b, r0: r, r1: s.r1, leaf: s.leaf, f: makeBundle(old.N) };
     if (s.yd) root.yd = 1;
     if (s.pl) root.pl = 1;
+    if (s.k) { root.k = s.k; delete s.k; }          // a branch's knot is at the segment's top end (treegen, D159)
     for (const k of this.kids(s.id)) this.segs.get(k).parent = root.id;
     this.segs.set(root.id, root);
     const P = makeBundle(old.N), D = root.f;
@@ -391,6 +393,8 @@ export class World {
     }
     if (np) P.at = Math.min(0.96, zp / np / zc);
     if (nd) D.at = Math.min(0.96, zd / nd / (L - zc));
+    // the wood below goes on bending as it was until its own load is next solved (host scratch; D159)
+    if (old.e0 !== undefined) { P.e0 = old.e0; P.e1 = old.e1; P.e2 = old.e2; }
     s.f = P;
     for (const nm of ['block', 'anchor', 'device']) {
       const node = this.rope[nm];
@@ -426,6 +430,19 @@ export class World {
     this.pieces.set(ev.newPiece, { id: ev.newPiece, fixed: false });
     this._dirty();
     info.oldPiece = oldPiece; info.moved = moved; info.root = root.id; info.cutSeg = s.id;
+  }
+
+  // A fibre zone with nothing cut or broken in it, carrying well under what made it a zone, is rigid wood again
+  // (D159): piece ev.piece goes back into piece ev.into, its root segment ev.root hanging from ev.parent again.
+  _rejoin(ev, info) {
+    const r = this.segs.get(ev.root), ps = this.segs.get(ev.parent);
+    if (!r || !ps || r.piece !== ev.piece || ps.piece !== ev.into || !this.pieces.has(ev.into)) return;
+    r.parent = ps.id;
+    const moved = [];
+    for (const s of this.segs.values()) if (s.piece === ev.piece) { s.piece = ev.into; moved.push(s.id); }
+    this.pieces.delete(ev.piece);
+    this._dirty();
+    info.moved = moved;
   }
 
   // The wood of segment ev.seg splits lengthwise (DECISIONS D50). Fibres ev.h[] leave it and become a new

@@ -391,6 +391,18 @@ export class Ctx {
       this.joints.delete(piece); this.jointLog.push(J);
     }
   }
+  /** The fibre zones holding now: their bend (°), speed, fibres elastic / kerf faces / broken, kerf and wood load (kN), gap (mm). */
+  liveSummary() {
+    const sim = this.sim, out = [];
+    for (const [id, j] of sim.structure.live) {
+      const B = sim.bodies.get(id), v = B.linvel(), a = B.angvel();
+      let c = 0, br = 0, el = 0; for (let i = 0; i < j.count; i++) { if (j.st[i] === L_CONTACT) c++; else if (j.st[i] === L_BROKEN) br++; else el++; }
+      const cm = B.worldCom();
+      out.push({ ang: +(j.angle / DEG).toFixed(2), y: +cm.y.toFixed(4), vy: +v.y.toFixed(3), v: +Math.hypot(v.x, v.y, v.z).toFixed(3), w: +Math.hypot(a.x, a.y, a.z).toFixed(3), el, c, br,
+        tau: +((j.ripTau || 0) / CFG.SHEAR).toFixed(3), kerf: +((j.kzKerf || 0) / 1000).toFixed(2), wood: +((j.kzWood || 0) / 1000).toFixed(2), gap: +((j.kzGap ?? 0) * 1000).toFixed(1) });
+    }
+    return out;
+  }
   /** Every joint seen so far, live or ended, oldest first. */
   allJoints() { return [...this.jointLog, ...this.joints.values()].sort((a, b) => a.start - b.start); }
 
@@ -489,8 +501,11 @@ export class Ctx {
         if (!piece.fixed) continue;
         for (const s of w.segsOf(piece.id)) snap.set(s.id, frameApply(flex.at(s.id, 1), s.b));
       }
+      // wood held by a fibre zone (D159): where it is, not its velocity (a body resting on its fibres reads back
+      // a velocity of part of one tick of gravity, though it does not move)
+      for (const id of sim.structure.live.keys()) { const c = sim.bodies.get(id)?.worldCom(); if (c) snap.set('b' + id, [c.x, c.y, c.z]); }
       tr.ring.push(snap); if (tr.ring.length > 11) tr.ring.shift();
-      let ok = tr.ring.length === 11 && sim.structure.live.size === 0;
+      let ok = tr.ring.length === 11;      // fibre zones too: their bodies must have stopped (below) (D159)
       if (ok) {
         const last = tr.ring[tr.ring.length - 1];
         outer: for (const [id, p] of last) for (const old of tr.ring) {
@@ -499,7 +514,7 @@ export class Ctx {
         }
       }
       if (ok) for (const [id, b] of sim.bodies) {
-        if (w.pieces.get(id)?.fixed) continue;
+        if (w.pieces.get(id)?.fixed || sim.structure.live.has(id)) continue;
         const v = b.linvel(), a = b.angvel();
         if (Math.hypot(v.x, v.y, v.z) > 0.05 || Math.hypot(a.x, a.y, a.z) > 0.05) { ok = false; break; }
       }

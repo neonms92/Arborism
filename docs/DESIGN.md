@@ -385,13 +385,14 @@ out; with both deformations at 3 % that is ≈ 60 cm.
 
 ### 3.3 Live regime — fibre zones, every fibre a spring
 
-Once any fibre of a bundle reaches `ZONE_AT` (0.9, see D157) of its limit, stretched
-(`MOR`) or squeezed (`COMP`), that bundle becomes a **fibre zone** (it goes
+Once any fibre of a bundle reaches `ZONE_AT` (0.5, D159) of its limit, stretched
+(`MOR`) or squeezed (`COMP`), or a saw cut has severed `ZONE_SAW` (half) of its
+fibres, that bundle becomes a **fibre zone** (it goes
 live, D157): the wood beyond it becomes its own dynamic body (a `split`
 event), joined to its parent by nothing except the bundle's fibres. A
 climber overloading a limb and a chainsaw cut take the same path. The zone
 sits at the bundle's weak plane: the cut, or the joint at the segment's base.
-At a branch union the limit is scaled by the union's own strength (3.3b).
+At a branch union the limit is scaled by the union's own strength (3.3c).
 Each fibre is then an individual element between the two bodies:
 
 ```
@@ -473,11 +474,23 @@ severed right across splits off the moving wood's root segment, and the
 crack front then moves up the stem one segment per check, so a barber chair
 can run up a trunk that is already going over.
 
-### 3.3b Branch unions (D157)
+### 3.3b Seeing zones, and zones that end (D159)
 
-- **One owner.** A branch grows from its parent stem's axis, so its first
-  centimetres lie inside the stem. That wood belongs to the stem (a knot):
-  the saw cuts the stem's fibres there, never the branch's.
+A zone forming toasts what set it off (stretched, squeezed, saw) and where,
+and a ring shows on the wood. Tab → `KERF_DEBUG` labels every saw cut with
+the load across it, its gap and the lean of the stem above. A zone with
+nothing cut or broken in it, held to the standing tree, nearly straight and
+carrying under `ZONE_BACK` of its trigger for `ZONE_BACK_TIME` is rigid wood
+again (`rejoin`): a limb a climber left stops swinging loose. Zones with any
+cut or broken fibre stay zones.
+
+### 3.3c Branch unions (D157, D159)
+
+- **One owner.** A branch starts on its parent stem's surface (D159). The
+  part of it that would lie inside the stem is a knot in the stem's wood
+  (`s.k`): grain running across, so that segment splits along the grain at
+  `KNOT_SHEAR` of `SHEAR`. The view draws a collar flare at every branch base
+  and a dark seam inside an included fork.
 - **Collar.** A branch's base bundle is `COLLAR_STRENGTH` (1.3) times as
   strong as its own wood (strength and strain scale together, so it is no
   stiffer), so a limb usually breaks a little way out, not flush.
@@ -930,7 +943,7 @@ shows "Chopped: x%, Chipped: y%, Chucked: z%" from `jobShares` (D141),
 coloured by `pctColour` (hud.js); the tree, chipper and 100% stickers go by
 the same three shares.
 
-### 6.5b Grapple loader and log truck (D129, D130, D137, D139, D140, D142, D158)
+### 6.5b Grapple loader and log truck (D129, D130, D137, D139, D140, D142, D160)
 
 `model/loader.js` (shapes), `sim/loader.js` (host), `view/loader.js`. For wood
 too heavy for the chipper (a round of the trunk, a big log). With every new
@@ -1002,7 +1015,7 @@ the first spot along the street where both fit (`'loader'` event; `world.loader`
   it hurts it: a chipper held, or for `LOADER_SOFT_T` after, does not
   crumple; a player or G.O.E. feels no impact from the ride or the fall
   for that long. Whoever held its grip, handle or the G.O.E. lets go.
-- **Stumps (D139, D158).** A rooted stump whose top is no higher than
+- **Stumps (D139, D160).** A rooted stump whose top is no higher than
   `LOADER_STUMP_H` (2 m: any cut made standing on the ground) above the ground at its base is ripped out,
   roots and all: the press grows its roots (`'roots'` event: five roots
   splayed out and down and a tap root, ordinary wood segments with bundles
@@ -1014,13 +1027,13 @@ the first spot along the street where both fit (`'loader'` event; `world.loader`
   word, while felled wood still hangs from it by fibres. Taller standing wood
   is the standing tree: it tips the loader. A neighbour's yard stump comes
   out the same way and is charged as damaging their tree.
-- **Nothing in the claw shoves anything (D158).** Wood or a thing in the
+- **Nothing in the claw shoves anything (D160).** Wood or a thing in the
   claw (or pinned by it) is in collision groups that meet nothing: it is
   moved by animation, as a kinematic body, and anything it met would be
   shoved with unlimited force (a log wedged between it and the loader or
   the ground flings both). Let go, it falls through the claw meeting
   everything but the loader until clear of the jaws, as before.
-- **Roll cage (D158).** A dome of steel bars over the whole loader (one hoop
+- **Roll cage (D160).** A dome of steel bars over the whole loader (one hoop
   across, four corner bars, a ring round its feet; model/loader.js
   `LOADER.CAGE`, `cageAt`). Its collider is the solid hull of the dome. As
   the chipper's (D91), its outline is a spiral about the centre of mass every

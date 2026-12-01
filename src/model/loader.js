@@ -46,7 +46,7 @@ export const LOADER = {
   JAW: [0.38, -0.33, 0],                   // the middle of the jaws: what it holds is held with its middle here
   JAW_W: 0.6,                              // the jaws reach this far either side of the middle (z)
   JAW_R: 0.65,                             // the thickest wood the claw closes on (radius, m): a trunk round
-  // The roll cage (D158, as the chipper's, D91): a dome of steel bars over the whole loader. Its collider is the solid
+  // The roll cage (D160, as the chipper's, D91): a dome of steel bars over the whole loader. Its collider is the solid
   // hull of the dome. Every way round, its outline is a gentle spiral about the centre of mass (o: its loader-local
   // [x, y]; z = 0): RF (forward), RB (back) or RZ (across) from it at its feet (a squared oval round, so it also
   // clears the wheels at the corners), TF off straight up, and farther by e^(K * angle) toward the top. The weight

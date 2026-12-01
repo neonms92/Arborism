@@ -48,7 +48,7 @@ const smooth = (k) => k * k * (3 - 2 * k);
 // Rapier collision groups (memberships in the high 16 bits, filter in the low 16; ground.js uses bits 0 and up).
 // The loader is in group 15; wood in the claw (and on its way out of it) is not, and does not meet it.
 const LOADER_G = (0x8000 << 16) | 0xffff;
-// Wood or a thing in the claw meets nothing at all (D158): it is moved by animation, a kinematic body, and would
+// Wood or a thing in the claw meets nothing at all (D160): it is moved by animation, a kinematic body, and would
 // shove anything it met with unlimited force (wedging a log between it and the loader or the ground flings both).
 // Once let go it falls through the claw (THRU_G: it meets everything but the loader) until it is clear of the jaws.
 const HELD_G = (0x4000 << 16) | 0x0000;
@@ -156,7 +156,7 @@ export class Loader {
     box(L.PLATFORM, M * 0.03);
     box(L.POST, M * 0.01);
     for (const wh of L.WHEELS) add(R.ColliderDesc.ball(L.WHEEL_R), wh, M * 0.04, 0);   // the tyres are tyres()
-    // the roll cage (D158): the solid hull of its dome, which rolls it back onto its wheels
+    // the roll cage (D160): the solid hull of its dome, which rolls it back onto its wheels
     const pts = cagePoints(), hull = new Float32Array(pts.length * 3); pts.forEach((q, i) => hull.set(q, i * 3));
     add(R.ColliderDesc.convexHull(hull), [0, 0, 0], M * 0.01);
     this.body = body;

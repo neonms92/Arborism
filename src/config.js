@@ -26,6 +26,7 @@ export const CFG = {
   BARK_OPACITY: 1,         // 0 = bark hidden, 1 = solid bark (the test viewer starts from TEST_DEFAULTS instead)
   SHOW_FIBRES: true,       // draw every fibre
   STRESS_COLORS: true,     // colour fibres by load (off: plain wood)
+  KERF_DEBUG: false,       // label every saw cut with the load across it (kN), its gap (mm) and the lean of the stem above it
   LEAF_OPACITY: 0.7,
   EYE: 0.65,               // m, eye height above the body centre
   DOWN_EYE: 0.1524,        // m (6 in): eye height above the ground while down (the view is also turned on its side)
@@ -90,6 +91,7 @@ export const CFG = {
   DENSITY: 900,            // kg/m^3
   MOR: 30e6,               // Pa, modulus of rupture (tension failure in bending)
   SHEAR: 8e6,              // Pa
+  KNOT_SHEAR: 0.7,         // a segment with a branch's knot in it splits along the grain at this fraction of SHEAR (D159)
   GRAVITY: 9.81,
   CONTACT_TAU: 0.04,       // s, low-pass on contact-force loads
   CONTACT_MIN: 150,        // N, contact-force event threshold
@@ -105,6 +107,8 @@ export const CFG = {
   // --- tree generation (applied by "Grow a new tree" in the Tab menu) ---
   TREE_SEED: 7,
   TREE_HEIGHT: 22,         // m
+  TREE_LEAN: -1,           // degrees from vertical the trunk leans (-1 = random, 6 to 9 degrees)
+  TREE_LEAN_AZ: -1,        // degrees: compass direction it leans towards, 0 = +x, 90 = +z (-1 = random)
   TREE_DIAMETER: 1.2,      // m at the base
   ROOT_SINK: 0.05,         // m every tree's base sits below the lowest ground round its trunk, so none floats (D136)
   BRANCH_DENSITY: 1,       // 1 = a limb roughly every metre of trunk
@@ -165,9 +169,14 @@ export const CFG = {
   INCLUDED_ANGLE: 0.45,    // rad: a fork tighter than this between stems of near the same size traps bark (included bark)
   INCLUDED_RATIO: 0.7,     // ...where the smaller stem is at least this fraction of the other's radius
   INCLUDED_STRENGTH: 0.45, // ...and that union is only this strong
-  ZONE_AT: 0.9,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157)
+  ZONE_AT: 0.5,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157, D159)
+  ZONE_SAW: 0.5,           // ...or once the saw has severed this fraction of its fibres (1 = never) (D159)
+  ZONE_BACK: 0.5,          // a zone with nothing cut or broken is rigid wood again once its load stays under this fraction of ZONE_AT... (0 = never)
+  ZONE_BACK_TIME: 1,       // s ...for this long
+  ZONE_BACK_ANGLE: 0.05,   // rad ...while bent less than this from the shape it grew in
+  ZONE_TOAST_GAP: 5,       // s: a zone forming again at the same place within this long is marked on the wood but not toasted
   CREEP_X: 1.5,            // squeezed wood in a zone creeps towards this many times its elastic shortening at COMP (scaled by load / COMP)
-  CREEP_TAU: 0,            // s, how fast it creeps there (0 = no creep)
+  CREEP_TAU: 2,            // s, how fast it creeps there (0 = no creep)
   BREAK_STRAIN: 0,         // a live fibre snaps once stretched this fraction of its length (0 = use FIBRE_STRETCH instead)
   SURGE_RATIO: 2,          // a live fibre snaps if its pull grows this many times within SURGE_TIME (0 = off)
   SURGE_TIME: 0.2,         // s
@@ -220,7 +229,7 @@ export const CFG = {
   GOE_RISE_REST: 0.3,      // rad: ...or this near and at rest (flat on a slope, he cannot get nearer)
   LIMP_TIP_W: 1.5,         // rad/s: going DOWN, a player (or G.O.E.) starts toppling this fast, the way they moved (D152)
   GOE_DOWN_FLASH: 2,       // Hz: down (and switched on), G.O.E.'s eyes flash red this often (D152)
-  GOE_RISE_HEAD: 1.75,     // rad: tipped further than this he is on his head: he swings his feet round first, not his head up (D157)
+  GOE_RISE_HEAD: 1.75,     // rad: tipped further than this he is on his head: he swings his feet round first, not his head up (D158)
   GOE_RISE_MAX: 4,         // s: held down longer than this (a log on him), he stands up anyway at the nearest clear spot
   GOE_BUTTON: [0.28, 0.33],      // m: his power button, on top of his right shoulder ([right, up] from his middle)
   GOE_FOLLOW_FAR: 3.5,     // m: his owner further off than this and he walks after them (D134)...
@@ -310,7 +319,7 @@ export const CFG = {
   LOADER_LIGHT: 0.75,      // wood lighter than this x CHIP_CAPACITY slips through the claw halfway up (it is for the chipper)
   LOADER_POLE_LEN: 1.5,    // m of a utility pole the claw tears out, from the jaws' height up
   LOADER_SOFT_T: 2,        // s after the claw puts a thing down (a chipper, a bin, a player, a G.O.E.) in which nothing hurts it
-  LOADER_STUMP_H: 2.0,     // m: a stump no taller than this above the ground the claw rips out, roots and all (D158: any cut made from the ground)
+  LOADER_STUMP_H: 2.0,     // m: a stump no taller than this above the ground the claw rips out, roots and all (D160: any cut made from the ground)
   LOADER_TIP: 0.35,        // rad the loader tips forward, trying to lift wood too long, before it gives up
   LOADER_TIP_HOLD: 0.8,    // s it stays tipped before the claw lets go and it comes back down
   TRUCK_TAKE_T: 1.5,       // s loose wood lies still in the log truck's bed before it is hauled away
