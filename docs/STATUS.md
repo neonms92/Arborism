@@ -90,6 +90,32 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Fibre zones, round 2 (D159, 2026-12-01)
+
+From the owner's playtest of D157. Built: a toast and a ring on the wood when a zone forms (stretched,
+squeezed, saw) or turns rigid again; Tab → `KERF_DEBUG` labels on every saw cut (kN across, gap in mm, lean
+in degrees); Tab → New tree → lean and lean direction. A cut through half a section is a fibre zone, creep is
+on (it shipped off), the kerf is drawn as wide as it was cut, `ZONE_AT` is 0.5, and an uncut zone that has
+gone quiet rejoins the standing tree. Lines part where wood bears on them. Branches start on the parent's
+surface with a knot (weaker in splitting), a collar flare, and a dark seam in included forks.
+
+Not built: design note part C (no bundles in intact wood, bark from geometry, zones centred on damage and
+merged, zones growing ahead of a split, tear-out). Known regression: FM-19 barber chair (`ZONE_AT` 0.5; the
+crack stops one segment into a zone). Rewritten tests: FM-02 (loads only to `ZONE_AT`), FM-04 (judged
+against `ZONE_AT`), FM-12 (no "no split"), FM-41 (a climbed limb must be rigid again, not "never live"),
+FM-24 (cut side and 0.5 m default). Must-pass, 4 workers (D157 round → now):
+
+| Test | D157 | now | Note |
+|---|---|---|---|
+| FM-24 deep cut | 33 / 33 | 49 / 49 | wider box now: lean to 9°, any cut side |
+| FM-41 climbable | 957 / 1135 | 902 / 1052 | new judge: limb rigid again after the climber |
+| FM-02 root stress | 69 / 81 | 65 / 81 | loads only to `ZONE_AT` |
+| FM-04 overload | 8 / 49 | 14 / 49 | judged against `ZONE_AT` |
+| FM-10 notch steers | 54 / 113 | 37 / 113 | worse: hinge lets go before 10° in 74 runs; default point now 0° off (was 19°) |
+| FM-19 barber chair | 14 / 33 | 7 / 33 | worse: the crack stops one segment into a zone |
+
+Smoke: the same failures as D157 (FM-05, FM-12 pinch, FM-13, FM-20, FM-10 step cost) plus FM-19.
+
 ## Fibre zones (D157, 2026-12-01)
 
 From the owner's design note. Open kerfs carry nothing; zones form on compression as well as tension, at

@@ -436,6 +436,11 @@ export class Players {
     }
   }
 
+  /** A moving limb is rigid wood of the standing tree again (D159): its climbers collide as they do on any standing wood. */
+  onRejoin(ev, info) {
+    for (const p of this.list.values()) if (p.cl && info.moved.includes(p.cl.seg)) p.col.setSensor(false);
+  }
+
   // ---- actions that take time: hold the button for `need` seconds; letting go or losing the target cancels ----
   /** Call every tick the action is possible. Returns true on the tick it completes. */
   hold(p, kind, held, need, dt) {

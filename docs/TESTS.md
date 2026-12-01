@@ -217,8 +217,9 @@ out of the fibres (DESIGN 3.3 table).
   first snapped fibre is on (top = tension side); the order fibres snapped in
   (distance from the neutral axis); time and droop angle between going live
   and coming free; whether it came free.
-- **Pass if:** `P_live` within ± 25 % *(proposed)* of the analytic first-yield
-  load; the first fibre to snap is on the tension face; fibres snap in
+- **Pass if:** `P_live` within ± 25 % *(proposed)* of `ZONE_AT` times the
+  analytic first-yield load (D159: wood goes live at that fraction of its
+  strength on purpose); the first fibre to snap is on the tension face; fibres snap in
   order of decreasing tension-side distance (Spearman rank correlation
   > 0.8); the limb comes free before the run ends; INV-3 holds while it falls.
 - **Time:** 20 s.
@@ -348,8 +349,11 @@ load, and clamps the bar.
   range explore.
 - **Measured:** `f.closed` on the cut bundle; compression carried by severed
   fibres (the pinch force the saw would see); `U`; any `split`.
-- **Pass if (must-pass):** the kerf is reported closed; the pinch force
-  exceeds `PINCH_STUCK` before `d` reaches 0.5 × D; no `split`; settles.
+- **Pass if (must-pass):** the pinch force (stiff kerf faces, or a fibre
+  zone's kerf faces bearing) exceeds `PINCH_STUCK` before `d` reaches
+  0.5 × D; the top is still above 0.9 H; settles. (D159: a cut this deep
+  becomes a fibre zone, so "no split" and the stiff kerf's own closed flag
+  were dropped.)
 - **Explore records** the depth at which the stem first goes live, for each
   lean: the "how far into the lean can you cut" curve.
 - **Time:** cut duration + 10 s.
@@ -518,10 +522,12 @@ through that overlap, but never sink further in.
 *Why (owner, 2026-11-30, the fibre zones design note):* sawing about 90 %
 through a trunk left the top floating on an open kerf, held on a few fibres.
 
-- **Scenario:** Stem(H, D, lean). A level progressive cut from the side the
-  stem leans away from, to depth `d`, leaving a strip on the lean side. Then
+- **Scenario:** Stem(H, D, lean). A level progressive cut from `side` round
+  from the way the stem leans (0 = from the lean side, the strip left behind;
+  180 = from behind, the strip a hinge on the lean side), to depth `d`. Then
   up to 12 s.
-- **Parameters:** H 8 – 16 m, D 0.3 – 0.7 m, lean 0 – 2°, d 0.85 – 0.92 D.
+- **Parameters:** H 8 – 16 m, D 0.3 – 0.7 m (default 0.5, the owner's
+  reference case), lean 0 – 9°, side 0 – 360°, d 0.85 – 0.92 D (D159).
 - **Pass if:** the kerf physically shuts (a zone's kerf faces bearing, or a
   stiff kerf rotated shut, `act` 2) or the top commits to falling, within
   10 s of the cut.
@@ -863,12 +869,12 @@ smoothly, not snap upright.
   back, side, front or head); his owner stands 4 m off. His power is switched
   on and the run goes on until he stands (8 s at most).
 - **Parameters:** TILT 20 – 180°, ROLL 0 – 90°, SLOPE −8 – 8° (a slab under
-  him tilted about x; D157: a street's camber left him stuck).
+  him tilted about x; D158: a street's camber left him stuck).
 - **Pass if:** he stands on his legs; within 4 s; under 8° from upright when
   he turns into the standing capsule; it moves him under 0.15 m; he turns no
   faster than 1.5 × GOE_RISE_W; unhurt.
 - **Measured on 2026-11-30:** 21 / 21 must points; up in 1.4 – 2.2 s,
-  at most 2.3 rad/s. 2026-12-01 with SLOPE: 25 / 25 (5 / 25 before D157).
+  at most 2.3 rad/s. 2026-12-01 with SLOPE: 25 / 25 (5 / 25 before D158).
 ### FM-56 A player knocked DOWN goes limp, and a salad gets them back up smoothly
 
 *Why (owner, 2026-11-30, D152):* downed players ragdoll like a switched-off

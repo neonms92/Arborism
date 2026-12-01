@@ -13,7 +13,7 @@
 // CFG.BARK_OPACITY blends between them (the Tab menu).
 
 import * as THREE from 'three';
-import { segAxis, segLen, segParam, segRadius, lanyardLoop, playerName } from '../model/world.js';
+import { segAxis, segLen, segParam, segRadius, lanyardLoop, playerName, junctionStrength } from '../model/world.js';
 import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 import { bundleBasis, layout, CUT } from '../model/fibres.js';
 import { Flex, frameApply } from '../model/flex.js';
@@ -30,6 +30,7 @@ import { SHAPE } from '../model/chipper.js';
 import { woodInto, fibreWidth } from './wood.js';
 import { StandsView } from './stands.js';
 import { LinesView } from './lines.js';
+import { ZonesView } from './zones.js';
 import { LampsView } from './lamps.js';
 import { WeedsView } from './weeds.js';
 import { Avatar, PLAYER_COLORS } from './avatar.js';
@@ -106,6 +107,7 @@ export class View {
     this.buildsView = new BuildsView(this.scene, world);     // the shed, whole or in pieces
     this.weedsView = new WeedsView(this.scene, world);       // long grass at the foot of fences, buildings and trunks
     this.linesView = new LinesView(this.scene, world, this);       // power lines, and the flash when one snaps
+    this.zonesView = new ZonesView(this.scene);                     // rings where fibre zones form, kerf debug labels (D159)
     this.lampsView = new LampsView(this.scene, world, this);       // streetlights, porch lights and windows at night
     this.droneView = new DroneView(this.scene, this);              // camera drones in the air, and buildings faded out of a drone's preset view
     // flying your drone (main.js sets these from src/drone.js): the camera's pose {p, yaw, pitch, fov} or null,
@@ -170,6 +172,7 @@ export class View {
     this.buildsView.onEvent(ev);
     this.standsView.onEvent(ev);
     this.linesView.onEvent(ev);
+    this.zonesView.onEvent(ev);
     this.droneView.onEvent(ev);
     this.lampsView.onEvent(ev);
     this.weedsView.onEvent(ev);
@@ -198,12 +201,39 @@ export class View {
         }
         break;
       }
+      case 'rejoin':
+        if (!info.moved) break;
+        for (const id of info.moved) this.flex.drop(id);
+        this.dropPiece(ev.piece); this.buildPiece(ev.into);
+        break;
       case 'cut': case 'divide': case 'rip': { const s = this.world.segs.get(ev.seg); if (s) this.buildPiece(s.piece); break; }
       case 'rmpiece': case 'haul': this.dropPiece(ev.piece); break;
       case 'chip':
         for (const id of info.touched || []) { if (this.world.pieces.has(id)) this.buildPiece(id); else this.dropPiece(id); }
         break;
     }
+  }
+
+  /** What a segment's base is (wood.js draws it): 0 the stem going on, 1 a branch with a collar, 2 included bark (D159). */
+  makeUnion() {
+    const w = this.world;
+    const f = (s) => {
+      const p = w.segs.get(s.parent);
+      if (!p || p.piece !== s.piece) return 0;
+      if (CFG.INCLUDED_STRENGTH !== 1 && junctionStrength(w, s) === CFG.INCLUDED_STRENGTH) return 2;
+      return w.stemNext(p.id) === s.id ? 0 : 1;
+    };
+    // the way to the other stem of an included fork, square to this one: where the caught bark shows
+    f.toward = (s) => {
+      const p = w.segs.get(s.parent); if (!p) return null;
+      const sa = segAxis(s);
+      let o = w.stemNext(p.id) === s.id ? null : p;
+      if (!o) for (const k of w.kids(p.id)) if (k !== s.id) { o = w.segs.get(k); break; }
+      if (!o) return null;
+      const oa = segAxis(o), c = oa[0] * sa[0] + oa[1] * sa[1] + oa[2] * sa[2], d = [oa[0] - c * sa[0], oa[1] - c * sa[1], oa[2] - c * sa[2]];
+      const l = Math.hypot(d[0], d[1], d[2]); return l > 1e-6 ? d.map((x) => x / l) : null;
+    };
+    return f;
   }
 
   dropPiece(id) {
@@ -225,7 +255,7 @@ export class View {
       this.pieces.set(id, p);
     }
     const segs = this.world.segsOf(id);
-    const { pos, col, lpos, barkSpan, leafSeg } = woodInto(segs, this.world.mark);
+    const { pos, col, lpos, barkSpan, leafSeg } = woodInto(segs, this.world.mark, this.unionOf || (this.unionOf = this.makeUnion()));
     const set = (mesh, arr, colors) => {
       mesh.geometry.dispose();
       const g = new THREE.BufferGeometry();
@@ -278,7 +308,7 @@ export class View {
       };
       for (let i = 0; i < f.n; i++) {
         const lo = f.lo ? f.lo[i] : 0, hi = f.hi ? f.hi[i] : L;
-        if (f.state[i] === CUT) { part(i, lo, f.zmin[i] - 0.008); part(i, f.zmax[i] + 0.008, hi); }   // gap drawn a little wide so a kerf reads
+        if (f.state[i] === CUT) { part(i, lo, f.zmin[i] - CFG.KERF_WIDTH / 2); part(i, f.zmax[i] + CFG.KERF_WIDTH / 2, hi); }   // the kerf as wide as the chain cut it, so a shut kerf reads shut (D159)
         else part(i, lo, hi);
       }
     }
@@ -452,6 +482,7 @@ export class View {
     this.poseWinch(aux);
     this.buildsView.update(src);
     this.linesView.update(dt, src);
+    this.zonesView.update(dt, aux, this.camera);
     this.weedsView.update(this.camera);
     const seen = new Set();
     let mePos = null, meA = null;

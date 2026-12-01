@@ -208,6 +208,14 @@ export class Lines {
       for (let k = 0; k < L.n; k++) if (S.T[k] > tmax) { tmax = S.T[k]; kmax = k; }
       S.tmax = tmax;
       if (tmax > (L.kind === KIND.DROP ? CFG.DROP_BREAK_F : CFG.LINE_BREAK_F)) {
+        // A line pulls about as hard along its whole length, so the link that is a shade tighter than the rest is
+        // often the far end (the sag's weight adds to it there): a line pressed on by a crown snapped by a pole 18 m
+        // from the tree, with nothing to see (D159). Where wood bears on it, the wire is kinked over that wood and
+        // that is where it parts, if it is pulled nearly as hard there.
+        for (let k = 0; k <= L.n; k++) {
+          if (!(S.touch[k] >= 0)) continue;
+          for (const l of [k - 1, k]) if (l >= 0 && l < L.n && S.T[l] >= 0.9 * tmax && (kmax < 0 || !(S.touch[kmax] >= 0 || S.touch[kmax + 1] >= 0))) kmax = l;
+        }
         const x = S.x, p = [0, 1, 2].map((c) => +((x[3 * kmax + c] + x[3 * kmax + 3 + c]) / 2).toFixed(3));
         sim.emit({ t: 'snap', i, k: kmax, tk: sim.tick, p });
         this.blamed(S);
@@ -289,9 +297,14 @@ export class Lines {
 
   /** Wood pushes the line out of itself: each link against each segment of each piece near, as a cylinder. */
   collide(L, S, near, wt, h) {
-    const x = S.x, px = S.px, n = L.n, brk = L.brk;
+    const x = S.x, px = S.px, n = L.n, brk = L.brk, sim = this.sim, ins = S.ins || (S.ins = new Set());
     for (let oi = 0; oi < near.length; oi++) {
       const o = near[oi];
+      // Wood that has only just come loose (a felled trunk, a limb gone live) may have grown right through a line:
+      // a standing tree's crown is not solid to lines. Real wood cannot be round a line, so there is nothing real to
+      // push out: each such pair ignores each other until the wood has moved clear of the line (D159, like D127 for
+      // wood in wood). Shoving the line out of a whole crown in one tick is what snapped a line far from the cut.
+      const fresh = sim.tick - (sim.born.get(o.id) ?? -1e9) <= 2;
       for (let k = 0; k < n; k++) {
         if (brk.length && brk.includes(k)) continue;
         const i0 = 3 * k, i1 = i0 + 3;
@@ -301,7 +314,9 @@ export class Lines {
         if (mx * mx + my * my + mz * mz > (o.r + hl + R_LINE) ** 2) continue;
         for (const g of o.segs) {
           const c = closest(x, i0, i1, g.a, g.b);
-          const r = g.r0 + (g.r1 - g.r0) * c.t + R_LINE;
+          const r = g.r0 + (g.r1 - g.r0) * c.t + R_LINE, key = g.s.id * 4096 + k;
+          if (ins.has(key)) { if (c.d >= r) ins.delete(key); else continue; }
+          if (fresh && c.d < r) { ins.add(key); continue; }
           if (c.d >= r + 0.3) continue;
           // the side the line was on a tick ago, if it was clear of the wood then: it is pushed back out that way
           const c0 = closest(S.before, i0, i1, g.pa, g.pb);

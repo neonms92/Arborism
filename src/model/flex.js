@@ -40,6 +40,19 @@ export class Flex {
     if (e) this.st.set(to, { phi: [0, 0, 0], vel: [0, 0, 0], ext: 0, extV: 0, base: e.tip, tip: e.tip, ax: e.ax, L: e.L, a: e.a });
   }
 
+  /**
+   * Segment segId has just been cut short at fraction `at` (a divide or a split, D159): what is left of it keeps
+   * the bend it had up to there, so its tip frame is where its new end already was. Until the next update the old
+   * length and the whole segment's bend would put its end where the old top was.
+   */
+  trim(segId, at) {
+    const e = this.st.get(segId); if (!e || e.loose) return;
+    for (let k = 0; k < 3; k++) { e.phi[k] *= at; e.vel[k] *= at; }
+    e.L *= at;
+    e.tip = this.at(segId, 1);
+    this.ver++;
+  }
+
   /** Frame of the cross-section a fraction t (0..1) along a segment, or null if that wood is where it was grown. */
   at(segId, t) {
     const e = this.st.get(segId); if (!e) return null;
