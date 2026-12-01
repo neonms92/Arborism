@@ -21,7 +21,8 @@ function rng(seed) {
 
 /** The job tree's shape from the menu: height, diameter, branch density and length, segment length, segment cap, fibre width. */
 export function treeShape(over = {}) {
-  return { h: CFG.TREE_HEIGHT, d: CFG.TREE_DIAMETER, dens: CFG.BRANCH_DENSITY, blen: CFG.BRANCH_LENGTH, sl: CFG.SEG_LEN, cap: CFG.SEG_CAP, pitch: CFG.FIBRE_PITCH, ...over };
+  return { h: CFG.TREE_HEIGHT, d: CFG.TREE_DIAMETER, dens: CFG.BRANCH_DENSITY, blen: CFG.BRANCH_LENGTH, sl: CFG.SEG_LEN, cap: CFG.SEG_CAP, pitch: CFG.FIBRE_PITCH,
+    lean: CFG.TREE_LEAN, leanAz: CFG.TREE_LEAN_AZ, ...over };
 }
 
 export function generateTree(seed, newId, origin = [0, 0, 0], o = treeShape()) {
@@ -51,9 +52,12 @@ export function generateTree(seed, newId, origin = [0, 0, 0], o = treeShape()) {
     return out;
   }
 
-  // Trunk: a lean, so a felling cut has something to work with.
-  const lean = rnd(0.10, 0.15), leanAz = rnd(0, Math.PI * 2);
-  const trunk = chain(-1, origin, [Math.sin(lean) * Math.cos(leanAz), 1, Math.sin(lean) * Math.sin(leanAz)],
+  // Trunk: a lean, so a felling cut has something to work with. The menu can set it (degrees; -1 = random).
+  // Both draws happen either way, so setting the lean changes nothing else about the tree.
+  let lean = rnd(0.10, 0.15), leanAz = rnd(0, Math.PI * 2);
+  if (o.lean >= 0) lean = o.lean * Math.PI / 180;
+  if (o.leanAz >= 0) leanAz = o.leanAz * Math.PI / 180;
+  const trunk = chain(-1, origin, [Math.sin(lean) * Math.cos(leanAz), o.lean >= 0 ? Math.cos(lean) : 1, Math.sin(lean) * Math.sin(leanAz)],
     H, rBase, rBase * 0.22, 0.03, 0.02);
 
   let az = rnd(0, Math.PI * 2), first = true, h = 0;

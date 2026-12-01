@@ -43,6 +43,7 @@ export class Structure {
     this.rootOf = new Map();    // root seg of a live distal piece -> the parent piece (they overlap at the joint)
     this.inside = new Map();    // seg id -> Set of seg ids it was inside when they became separate bodies (D127)
     this.born = [];             // those pairs: {a, b, piece (the distal piece, while its joint holds), d0}
+    this.told = new Map();      // seg id -> tick its zone was last toasted (ZONE_TOAST_GAP)
   }
 
   /** Is this piece the standing tree, or still joined to it by fibres (through any number of live bundles)? */
@@ -56,7 +57,7 @@ export class Structure {
   }
 
   reset() {
-    this.beam.clear(); this.live.clear(); this.noHit.clear(); this.rootOf.clear(); this.parting.length = 0; this.inside.clear(); this.born.length = 0; this.flex.clear();
+    this.beam.clear(); this.live.clear(); this.noHit.clear(); this.rootOf.clear(); this.parting.length = 0; this.inside.clear(); this.born.length = 0; this.flex.clear(); this.told.clear();
   }
 
   onRemove(piece) {
@@ -129,7 +130,28 @@ export class Structure {
     // Early, while little is stored in the bend, so the handoff is gentle.
     // a branch union is stronger (collar) or weaker (included bark) than the wood either side of it
     const k = f.at <= 0 && s.parent >= 0 ? junctionStrength(w, s) : 1;
-    if (zoneLoad(f) > CFG.ZONE_AT * k && (s.parent >= 0 || f.ncut > 0)) this.separate(s, true);
+    if (zoneLoad(f) > CFG.ZONE_AT * k && (s.parent >= 0 || f.ncut > 0)) { this.separate(s, true, f.maxT / CFG.MOR >= -f.minC / CFG.COMP ? 'stretched' : 'squeezed'); return; }
+    // the saw has gone deep: the wood either side of the kerf moves as two bodies held by what is left, so the
+    // kerf opens or sags shut as the wood itself does, and is drawn that way (D159)
+    if (f.ncut > 0 && CFG.ZONE_SAW < 1) {
+      let real = 0;
+      for (let i = 0; i < f.n; i++) if (f.state[i] === CUT && !isGone(f, i)) real++;
+      if (real >= CFG.ZONE_SAW * f.n) this.separate(s, true, 'saw');
+    }
+  }
+
+  /** Where a segment is, in words for a toast: "the trunk 1.2 m up" or "a limb 6.0 m up" (above the tree's base). */
+  whereIs(s, p) {
+    const w = this.sim.world;
+    let g = s, trunk = true, base = s;
+    for (let n = 0; n < 400 && g.parent >= 0; n++) {
+      const q = w.segs.get(g.parent); if (!q) break;
+      if (Math.abs(g.a[0] - q.b[0]) + Math.abs(g.a[1] - q.b[1]) + Math.abs(g.a[2] - q.b[2]) > 1e-3) trunk = false;
+      else for (const k of w.kids(q.id)) { const c = w.segs.get(k); if (c && c !== g && c.r0 > g.r0 && Math.abs(c.a[0] - q.b[0]) + Math.abs(c.a[1] - q.b[1]) + Math.abs(c.a[2] - q.b[2]) < 1e-3) trunk = false; }
+      g = q; base = q;
+    }
+    const h = p.y - this.sim.segToWorld(base, base.a, _pb).y;
+    return `${trunk ? 'the trunk' : 'a limb'} {len:${h.toFixed(2)}} up`;
   }
 
   // ---- splitting along the grain (DECISIONS D50) ----
@@ -204,7 +226,7 @@ export class Structure {
   }
 
   /** The wood beyond this bundle becomes its own body; live = still held by the bundle's fibres. */
-  separate(s, live) {
+  separate(s, live, why = null) {
     const sim = this.sim, w = sim.world, f = s.f;
     let at = f.at;
     if (at < 0.03) at = s.parent >= 0 ? 0 : 0.03;
@@ -223,6 +245,12 @@ export class Structure {
       // what each fibre carried in the static solve a tick ago (N): the first live step starts it there (D157)
       carry: f.e0 || f.e1 || f.e2 ? Float32Array.from(fibreForces(f, segRadius(s, f.at), _T).subarray(0, n)) : null,
     } : null;
+    // what made it a zone, and where: a toast and a marker on the wood (view/zones.js), so a player can see it happen
+    if (j && why) {
+      const P = sim.segToWorld(s, O, _pa), where = this.whereIs(s, P), last = this.told.get(s.id) ?? -1e9;
+      sim.emit({ t: 'zone', why, p: [+P.x.toFixed(3), +P.y.toFixed(3), +P.z.toFixed(3)], r: +R.toFixed(3), n: ax.slice() });
+      if (sim.tick - last > CFG.ZONE_TOAST_GAP / CFG.TICK) { this.told.set(s.id, sim.tick); sim.toast(`Fibres taking over (${why}): ${where}`); }
+    }
     const fr = this.bentPose(s, at, O, at > 0 ? this.flex.at(s.id, at) : this.flex.joint(s.id));
     sim.partFrame = fr ? { q: fr.q.slice(), t: fr.t.slice() } : null;      // where this wood is right now, bend included
     sim.emit({ t: 'split', seg: s.id, at, newSeg, newPiece });
@@ -234,7 +262,6 @@ export class Structure {
     this.rootOf.set(newSeg, parent);
     sim.segCol.get(parentSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
     sim.segCol.get(newSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
-    sim.toast('fibres are giving way');
   }
 
   /**
@@ -569,6 +596,16 @@ export class Structure {
       j.force[i] = j.st[i] === BROKEN ? NaN : f / Ft;
       if (j.st[i] === ELASTIC && mode[i] === CAP) j.p[i] = DEL[i] + dt * RATE[i] - cr[i] - capF[i] / (capF[i] > 0 ? kt : kc);
     }
+    // for the kerf overlay (kerfs()): what the kerf faces bear, what the wood across them carries, the narrowest gap
+    {
+      let kz = 0, kw = 0, kg = Infinity;
+      for (let i = 0; i < n; i++) {
+        if (j.st[i] === ELASTIC) { kw += j.force[i] * Ft; continue; }
+        if (j.st[i] !== CONTACT) continue;
+        kz -= Math.min(0, j.force[i] * Ft); kg = Math.min(kg, DEL[i] + j.gap[i]);
+      }
+      j.kzKerf = kz; j.kzWood = kw; j.kzGap = kg;
+    }
     // Creep (D157): squeezed wood keeps shortening under a load it holds, more the closer that load is to
     // crushing it, towards CREEP_X times its elastic shortening at the crushing load, over CREEP_TAU. Unloaded,
     // it slowly recovers. This is what lets a deep cut sag shut over seconds below the crushing point.
@@ -615,6 +652,40 @@ export class Structure {
       for (let a = 0; a < 6; a++) rf[a] += (-lam[a] / dt - rf[a]) * kf;
       sim.loads.push({ seg: j.parentSeg, p: [Ow.x, Ow.y, Ow.z], f: [rf[0], rf[1], rf[2]], m: [rf[3], rf[4], rf[5]] });
     }
+    this.calmCheck(id, j, dt, Ft, Fc, P, Ow, nv);
+  }
+
+  /**
+   * A zone that nothing has cut or broken, held to the standing tree and carrying well under what made it a
+   * zone (ZONE_BACK of ZONE_AT) for ZONE_BACK_TIME, close to the shape it grew in, is rigid wood again (D159):
+   * a limb a climber stood on and left stops swinging loose.
+   */
+  calmCheck(id, j, dt, Ft, Fc, P, Ow, nv) {
+    const sim = this.sim, w = sim.world;
+    if (P.isDynamic() || !(CFG.ZONE_BACK > 0) || j.angle > CFG.ZONE_BACK_ANGLE) { j.calm = 0; return; }
+    let worst = 0;
+    for (let i = 0; i < j.count; i++) {
+      if (j.st[i] !== ELASTIC) { j.calm = 0; return; }
+      const f = j.force[i];
+      worst = Math.max(worst, f, -f * Ft / Fc);
+    }
+    const r = w.segs.get(j.rootSeg);
+    if (!r || r.f.ncut || worst > CFG.ZONE_BACK * CFG.ZONE_AT) { j.calm = 0; return; }
+    for (const k of this.live.values()) if (k.parent === id) { j.calm = 0; return; }
+    j.calm = (j.calm || 0) + dt;
+    if (j.calm < CFG.ZONE_BACK_TIME) return;
+    const where = this.whereIs(r, Ow), last = this.told.get(r.id) ?? -1e9;
+    if (sim.tick - last > CFG.ZONE_TOAST_GAP / CFG.TICK) { this.told.set(r.id, sim.tick); sim.toast(`Rigid wood again: ${where}`); }
+    sim.emit({ t: 'rejoin', piece: id, into: j.parent, root: j.rootSeg, parent: j.parentSeg,
+      p: [+Ow.x.toFixed(3), +Ow.y.toFixed(3), +Ow.z.toFixed(3)], r: +j.R.toFixed(3), n: nv.slice() });
+  }
+
+  /** The sim's half of a rejoin: the joint and everything that kept its two sides apart goes. */
+  onRejoin(ev, info) {
+    const j = this.live.get(ev.piece);
+    if (j) { this.live.delete(ev.piece); this.unfilter(ev.piece, j); }
+    this.parting = this.parting.filter((x) => x.id !== ev.piece);
+    for (const id of info.moved) { this.flex.drop(id); this.beam.delete(id); }
   }
 
   /**
@@ -677,7 +748,64 @@ export class Structure {
     for (const j of this.live.values()) {
       live.push({ seg: j.rootSeg, stub: j.parentSeg, a: +j.angle.toFixed(2), f: Array.from(j.force, (x) => (Number.isNaN(x) ? -128 : Math.max(-127, Math.min(127, Math.round(x * 100))))) });
     }
-    return { fs, live };
+    return { fs, live, kz: this.kerfs() };
+  }
+
+  /**
+   * The kerf debug overlay (Tab menu, KERF_DEBUG): for every saw cut that still joins wood, where it is and
+   * [x, y, z, kN the kerf faces bear, kN the wood left across it pulls (+) or pushes (-), narrowest gap (mm,
+   * 0 = shut), lean of the stem above it from vertical (degrees), 1 if it is a fibre zone].
+   */
+  kerfs() {
+    const sim = this.sim, w = sim.world, out = [];
+    for (const piece of w.pieces.values()) {
+      if (!piece.fixed) continue;
+      for (const s of w.segsOf(piece.id)) {
+        const f = s.f;
+        if (!f.ncut || f.ncut === f.n || out.length >= 8 * 8) continue;
+        let real = 0; for (let i = 0; i < f.n; i++) if (f.state[i] === CUT && !isGone(f, i)) { real++; break; }
+        if (!real) continue;
+        const R = segRadius(s, f.at), T = fibreForces(f, R, _T), Ly = layout(f.N);
+        let kerf = 0, wood = 0, gap = Infinity;
+        for (let i = 0; i < f.n; i++) {
+          if (f.state[i] === INTACT) { wood += T[i]; continue; }
+          if (isGone(f, i)) continue;
+          kerf -= T[i];
+          const eps = f.e0 + f.e1 * Ly.X[i] * R + f.e2 * Ly.Y[i] * R;
+          gap = Math.min(gap, Math.max(0, eps * (f.Lf || segLen(s)) + gapOf(f, i)));
+        }
+        const p = sim.segToWorld(s, lerp3(s.a, s.b, f.at), _pa);
+        out.push(...this.kerfRow(p, kerf, wood, gap, this.stemLean(s, p), 0));
+      }
+    }
+    for (const [id, j] of this.live) {
+      if (out.length >= 8 * 8 || !(j.kzGap < Infinity)) continue;
+      const ps = w.segs.get(j.parentSeg), r = w.segs.get(j.rootSeg);
+      if (!ps || !r) continue;
+      const p = sim.segToWorld(ps, j.O, _pa);
+      out.push(...this.kerfRow(p, j.kzKerf, j.kzWood, j.kzGap, this.stemLean(r, p, id), 1));
+    }
+    return out;
+  }
+  kerfRow(p, kerf, wood, gap, lean, zone) {
+    return [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +(kerf / 1000).toFixed(1), +(wood / 1000).toFixed(1),
+      +(Math.max(0, gap) * 1000).toFixed(1), +lean.toFixed(2), zone];
+  }
+  /** Lean from vertical (degrees) of the stem from world point p up to the top of the stem segment s carries on into. */
+  stemLean(s, p, piece = s.piece) {
+    const w = this.sim.world;
+    let top = s;
+    for (let n = 0; n < 200; n++) {
+      let next = null, cr = 0;
+      for (const k of w.kids(top.id)) {
+        const c = w.segs.get(k);
+        if (c && c.piece === piece && Math.abs(c.a[0] - top.b[0]) + Math.abs(c.a[1] - top.b[1]) + Math.abs(c.a[2] - top.b[2]) < 1e-3 && c.r0 > cr) { cr = c.r0; next = c; }
+      }
+      if (!next) break;
+      top = next;
+    }
+    const t = this.sim.segToWorld(top, top.b, _pb), dx = t.x - p.x, dy = t.y - p.y, dz = t.z - p.z;
+    return Math.atan2(Math.hypot(dx, dz), dy) * 180 / Math.PI;
   }
 }
 

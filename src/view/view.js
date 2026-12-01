@@ -30,6 +30,7 @@ import { SHAPE } from '../model/chipper.js';
 import { woodInto, fibreWidth } from './wood.js';
 import { StandsView } from './stands.js';
 import { LinesView } from './lines.js';
+import { ZonesView } from './zones.js';
 import { LampsView } from './lamps.js';
 import { WeedsView } from './weeds.js';
 import { Avatar, PLAYER_COLORS } from './avatar.js';
@@ -106,6 +107,7 @@ export class View {
     this.buildsView = new BuildsView(this.scene, world);     // the shed, whole or in pieces
     this.weedsView = new WeedsView(this.scene, world);       // long grass at the foot of fences, buildings and trunks
     this.linesView = new LinesView(this.scene, world, this);       // power lines, and the flash when one snaps
+    this.zonesView = new ZonesView(this.scene);                     // rings where fibre zones form, kerf debug labels (D159)
     this.lampsView = new LampsView(this.scene, world, this);       // streetlights, porch lights and windows at night
     this.droneView = new DroneView(this.scene, this);              // camera drones in the air, and buildings faded out of a drone's preset view
     // flying your drone (main.js sets these from src/drone.js): the camera's pose {p, yaw, pitch, fov} or null,
@@ -170,6 +172,7 @@ export class View {
     this.buildsView.onEvent(ev);
     this.standsView.onEvent(ev);
     this.linesView.onEvent(ev);
+    this.zonesView.onEvent(ev);
     this.droneView.onEvent(ev);
     this.lampsView.onEvent(ev);
     this.weedsView.onEvent(ev);
@@ -198,6 +201,11 @@ export class View {
         }
         break;
       }
+      case 'rejoin':
+        if (!info.moved) break;
+        for (const id of info.moved) this.flex.drop(id);
+        this.dropPiece(ev.piece); this.buildPiece(ev.into);
+        break;
       case 'cut': case 'divide': case 'rip': { const s = this.world.segs.get(ev.seg); if (s) this.buildPiece(s.piece); break; }
       case 'rmpiece': case 'haul': this.dropPiece(ev.piece); break;
       case 'chip':
@@ -278,7 +286,7 @@ export class View {
       };
       for (let i = 0; i < f.n; i++) {
         const lo = f.lo ? f.lo[i] : 0, hi = f.hi ? f.hi[i] : L;
-        if (f.state[i] === CUT) { part(i, lo, f.zmin[i] - 0.008); part(i, f.zmax[i] + 0.008, hi); }   // gap drawn a little wide so a kerf reads
+        if (f.state[i] === CUT) { part(i, lo, f.zmin[i] - CFG.KERF_WIDTH / 2); part(i, f.zmax[i] + CFG.KERF_WIDTH / 2, hi); }   // the kerf as wide as the chain cut it, so a shut kerf reads shut (D159)
         else part(i, lo, hi);
       }
     }
@@ -452,6 +460,7 @@ export class View {
     this.poseWinch(aux);
     this.buildsView.update(src);
     this.linesView.update(dt, src);
+    this.zonesView.update(dt, aux, this.camera);
     this.weedsView.update(this.camera);
     const seen = new Set();
     let mePos = null, meA = null;

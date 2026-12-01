@@ -26,6 +26,7 @@ export const CFG = {
   BARK_OPACITY: 1,         // 0 = bark hidden, 1 = solid bark (the test viewer starts from TEST_DEFAULTS instead)
   SHOW_FIBRES: true,       // draw every fibre
   STRESS_COLORS: true,     // colour fibres by load (off: plain wood)
+  KERF_DEBUG: false,       // label every saw cut with the load across it (kN), its gap (mm) and the lean of the stem above it
   LEAF_OPACITY: 0.7,
   EYE: 0.65,               // m, eye height above the body centre
   DOWN_EYE: 0.1524,        // m (6 in): eye height above the ground while down (the view is also turned on its side)
@@ -105,6 +106,8 @@ export const CFG = {
   // --- tree generation (applied by "Grow a new tree" in the Tab menu) ---
   TREE_SEED: 7,
   TREE_HEIGHT: 22,         // m
+  TREE_LEAN: -1,           // degrees from vertical the trunk leans (-1 = random, 6 to 9 degrees)
+  TREE_LEAN_AZ: -1,        // degrees: compass direction it leans towards, 0 = +x, 90 = +z (-1 = random)
   TREE_DIAMETER: 1.2,      // m at the base
   ROOT_SINK: 0.05,         // m every tree's base sits below the lowest ground round its trunk, so none floats (D136)
   BRANCH_DENSITY: 1,       // 1 = a limb roughly every metre of trunk
@@ -165,9 +168,14 @@ export const CFG = {
   INCLUDED_ANGLE: 0.45,    // rad: a fork tighter than this between stems of near the same size traps bark (included bark)
   INCLUDED_RATIO: 0.7,     // ...where the smaller stem is at least this fraction of the other's radius
   INCLUDED_STRENGTH: 0.45, // ...and that union is only this strong
-  ZONE_AT: 0.9,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157)
+  ZONE_AT: 0.5,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157, D159)
+  ZONE_SAW: 0.5,           // ...or once the saw has severed this fraction of its fibres (1 = never) (D159)
+  ZONE_BACK: 0.5,          // a zone with nothing cut or broken is rigid wood again once its load stays under this fraction of ZONE_AT... (0 = never)
+  ZONE_BACK_TIME: 1,       // s ...for this long
+  ZONE_BACK_ANGLE: 0.05,   // rad ...while bent less than this from the shape it grew in
+  ZONE_TOAST_GAP: 5,       // s: a zone forming again at the same place within this long is marked on the wood but not toasted
   CREEP_X: 1.5,            // squeezed wood in a zone creeps towards this many times its elastic shortening at COMP (scaled by load / COMP)
-  CREEP_TAU: 0,            // s, how fast it creeps there (0 = no creep)
+  CREEP_TAU: 2,            // s, how fast it creeps there (0 = no creep)
   BREAK_STRAIN: 0,         // a live fibre snaps once stretched this fraction of its length (0 = use FIBRE_STRETCH instead)
   SURGE_RATIO: 2,          // a live fibre snaps if its pull grows this many times within SURGE_TIME (0 = off)
   SURGE_TIME: 0.2,         // s

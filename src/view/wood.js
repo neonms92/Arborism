@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { segAxis, segLen, segParam, segRadius } from '../model/world.js';
 import { bundleBasis, layout, CUT } from '../model/fibres.js';
+import { CFG } from '../config.js';
 
 const SIDES = 7, TAU = Math.PI * 2;
 const PAINT = { H: 0.5, W: 0.42, LINE: 0.07, RGB: [1.0, 0.38, 0.0] };   // the X: m tall, m wide (round the bark), stroke width
@@ -63,7 +64,7 @@ export function woodInto(segs, mark = null) {
       let own = 0, best = -Infinity;
       for (let i = 0; i < f.n; i++) { const d = Ly.X[i] * cm + Ly.Y[i] * sm; if (d > best) { best = d; own = i; } }
       const lo = f.lo ? f.lo[own] : 0, hi = f.hi ? f.hi[own] : L;
-      const spans = f.state[own] === CUT ? [[lo, f.zmin[own] - 0.008], [f.zmax[own] + 0.008, hi]] : [[lo, hi]];
+      const kh = CFG.KERF_WIDTH / 2, spans = f.state[own] === CUT ? [[lo, f.zmin[own] - kh], [f.zmax[own] + kh, hi]] : [[lo, hi]];   // the kerf as wide as the chain cut it (D159)
       faceSpans.push(spans);
       for (const [z0, z1] of spans) {
         if (z1 - z0 < 0.004) continue;
