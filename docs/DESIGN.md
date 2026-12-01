@@ -270,10 +270,15 @@ line lists each player's ping and loss. All of it is in `net/stats.js`:
 
 ### 3.1 Representation — wood is fibres
 
+- A tree is **grown** year by year (D161, `model/treegen.js`): stems with a
+  radius history per node (one ring a year), limbs shed below the crown leave
+  knots, and the leader may fork into a codominant V. The stems are then cut
+  into segments.
 - A **segment** is a tapered length of stem: `{id, parent, piece, a, b, r0,
-  r1, leaf, f}` — endpoints `a→b` in piece-local metres, base and tip radius,
-  foliage mass, and its **fibre bundle** `f`. Children attach at the parent's
-  tip. Segments are 0.4–1 m long.
+  r1, leaf, f, g, kn}` — endpoints `a→b` in piece-local metres, base and tip
+  radius, foliage mass, its **fibre bundle** `f`, rings at each end `g`, and
+  buried knots `kn`. Children attach at the parent's tip. Segments are 0.4–1 m
+  long.
 - A **bundle** is a square grid of fibres across the stem, clipped to the
   circle: about one fibre per 3 cm, always an odd number across, from 3×3
   (9 fibres) on twigs to 17×17 (225) on the trunk. The demo tree is ≈ 2000
@@ -546,13 +551,21 @@ Stiff bundles are coloured from their stress plane (three numbers per
 segment in aux); live bundles fibre by fibre. `COLOR_GAMMA` lifts small
 loads into view.
 
-**Bark** — a skin of panels just outside the bundle's outline: a polygon
-circumscribed about the fibre boxes at their drawn width, so no fibre shows
-through, however few the panels or steep the taper (DECISIONS D64). Each panel is
-owned by the outermost fibre behind it and is drawn only where that fibre
-still exists. A kerf is therefore a slot in the bark, a notch is a missing
-wedge with pale wood inside, and a stump's bark ends where its fibres end.
-There are no end caps: the fibre ends are the cut face.
+**Bark** (D161) — one skin per piece. Each stem (a chain of segments carrying
+on from each other) is one tube at 1.075 R, which clears the outermost fibre
+box for any grid; at every bend the two segments share a ring in the plane
+halfway between them, so the tube has no gap or overlap. A branch's tube
+starts at its parent's axis (its knot); round the union both tubes are moved
+out onto the smooth union of the two stems (a fillet of 0.8 branch radii,
+gone by 2.6), so the collar flares into the parent. An included fork stays a
+crease with a dark seam. Ridges along the grain come from per-vertex grain
+coordinates in the bark shader. Each quad of the skin is owned by the
+outermost fibre behind it and is drawn only where that fibre still exists,
+cut to the fibre's span. A kerf is therefore a slot in the bark, a notch is a
+missing wedge with pale wood inside, and a stump's bark ends where its fibres
+end. Uncut tips are closed with a short cone; there are no caps on cut ends:
+the fibre ends are the cut face. The skin's shape is cached per piece and
+reused while only its cuts change.
 
 `BARK_OPACITY` (0 = fibres only, 1 = solid bark; 1 in the game, 0 in the test viewer) blends the two; it and the
 other view switches are in the Tab menu (section 7).

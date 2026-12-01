@@ -2810,3 +2810,41 @@ high bubble over the driver, whose head pokes out at the back); its bars as
 drawn (a hoop across, four corner bars, a foot ring); it adds 1% of the
 loader's mass. FM-57: righted from 200 of 200 random drops (rolled
 70 – 180°, pitched ±80°).
+
+**D161 — Wood Model step 1: trees grown by year, one skin** (2026-12-01).
+The owner's "Arborism Wood Model Spec" replaces the tree layer; the approved plan ("Arborism — Wood Model
+Plan") does it in four steps: grown tree and skin, rod network, damage patches (with the hinge-steering fix and
+a no-jump check), Deck pass. This is step 1. Physics still runs on segments; they are now cut from grown stems.
+
+- *Growth* (`model/treegen.js growStems`). A tree is grown from a sapling for `TREE_AGE` (30) years. Each year
+  the leader adds a shoot (fast while young, reaching `TREE_HEIGHT` in the last year) and buds on it become
+  limbs, which approach their length year by year and carry twigs. Limbs whose base falls below the crown
+  (`CROWN_RATIO` 0.66 of the height at the time) die and are shed; twigs die after `TWIG_LIFE` (14) years.
+  The leader forks into two codominant stems with chance `TREE_FORK` (0.5), at 45–65 % of the height: the
+  tight V that traps bark. Radius per node per year from the pipe model (foliage carried ^ 1/2.5) times a
+  taper with distance to the tip, never shrinking: each year is a ring. Every node keeps its radius history.
+  A leader's own shoot counts as 4 units of foliage and a limb's as 1.5 (apical dominance), and side shoots
+  leave at least 0.55 rad from their stem: without both, most small crown forks came out as included bark.
+- *Segments* are cut from the stems at about `SEG_LEN`, with a break at every living child's junction, so
+  children still start at a parent segment's end (on its surface, D159). New per-segment fields: `g` (rings
+  at each end) and `kn` (knots of shed branches buried in it: where, direction, radius, born, died). They
+  are data for step 3 (cut faces); nothing reads them yet. Trees have about half the segments they had
+  (job tree 300–500, test tree 60–150), most of the old count being twigs.
+- *Skin* (`view/wood.js`). One tube per stem, rings joined at every bend by a ring in the plane halfway
+  between the two segments (no gap, no overlap). A branch's tube starts at its parent's axis (its knot);
+  where they meet, both tubes are moved out onto the smooth union of the two stems (a fillet 0.8 of the
+  branch radius, fading out by 2.6 radii): a collar flaring into the parent. Where both land on the union,
+  each keeps the part nearer its own stem and sinks the rest a hair below. An included fork stays a crease
+  (fillet 0.06) with the dark seam. Bark ridges along the grain come from per-vertex grain coordinates in
+  the bark shader. The skin's radius is 1.075 R, which clears the outermost fibre box for any N and is the
+  same either side of a joint. The skin's shape is cached per piece; a cut only redoes which quads are
+  drawn, cutting kerf slots out of the quads at the cut fibre's span (about 25 ms on the job tree; a new
+  shape after a split or divide about 100 ms).
+- Yard trees use a cheaper skin (fewer sides, two fillet rings).
+
+Overturned: D64's circumscribed-polygon bark (the round skin at 1.075 R replaces it); the CLAUDE.md rule
+"bark is drawn from `seg.f`" (bark shape now comes from the stems; only which parts show comes from the
+fibres). FM-42 finds the trunk with `trunkOf` (segment count along it is no longer height / `SEG_LEN`).
+
+My calls (unreviewed): `TREE_AGE` 30, `CROWN_RATIO` 0.66, `TREE_FORK` 0.5, `TWIG_LIFE` 14, bud and twig
+rates (1.3 and 2.2 per m), the fillet sizes, ridge spacing 5 cm.

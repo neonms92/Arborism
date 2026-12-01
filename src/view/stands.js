@@ -6,14 +6,14 @@
 import * as THREE from 'three';
 import { makeBundle } from '../model/fibres.js';
 import { standSegs } from '../model/stands.js';
-import { woodInto } from './wood.js';
+import { woodInto, barkMaterial } from './wood.js';
 
 export class StandsView {
   constructor(scene, world, leafMat) {
     this.world = world;
     this.cache = new Map();       // stand index -> {pos, col, lpos} (cleared with a new set of stands)
     // its own bark, always opaque: a dormant tree has no fibres to show when the menu fades the bark out
-    this.bark = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
+    this.bark = new THREE.Mesh(new THREE.BufferGeometry(), barkMaterial());
     this.leaves = new THREE.Mesh(new THREE.BufferGeometry(), leafMat);
     this.bark.castShadow = this.leaves.castShadow = true; this.bark.receiveShadow = true;
     scene.add(this.bark, this.leaves);
@@ -25,7 +25,7 @@ export class StandsView {
   }
 
   rebuild() {
-    const st = this.world.stands, pos = [], col = [], lpos = [];
+    const st = this.world.stands, pos = [], col = [], nrm = [], grn = [], lpos = [];
     if (st) st.list.forEach((s, i) => {
       if (s.piece) return;
       let g = this.cache.get(i);
@@ -33,21 +33,25 @@ export class StandsView {
         let n = 0;
         const segs = standSegs(st, s, () => ++n);
         for (const sg of segs) sg.f = makeBundle(sg.N);
-        const w = woodInto(segs);
-        this.cache.set(i, g = { pos: w.pos, col: w.col, lpos: w.lpos });
+        const w = woodInto(segs, null, 1);
+        this.cache.set(i, g = { pos: w.pos, col: w.col, nrm: w.nrm, grn: w.grn, lpos: w.lpos });
       }
       for (const v of g.pos) pos.push(v);
       for (const v of g.col) col.push(v);
+      for (const v of g.nrm) nrm.push(v);
+      for (const v of g.grn) grn.push(v);
       for (const v of g.lpos) lpos.push(v);
     });
-    const set = (mesh, arr, colors) => {
+    const set = (mesh, arr, colors, normals, grain) => {
       mesh.geometry.dispose();
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
       if (colors) geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      geo.computeVertexNormals(); geo.computeBoundingSphere();
+      if (normals) geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)); else geo.computeVertexNormals();
+      if (grain) geo.setAttribute('grain', new THREE.Float32BufferAttribute(grain, 2));
+      geo.computeBoundingSphere();
       mesh.geometry = geo;
     };
-    set(this.bark, pos, col); set(this.leaves, lpos, null);
+    set(this.bark, pos, col, nrm, grn); set(this.leaves, lpos, null);
   }
 }

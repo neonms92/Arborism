@@ -13,7 +13,7 @@
 // CFG.BARK_OPACITY blends between them (the Tab menu).
 
 import * as THREE from 'three';
-import { segAxis, segLen, segParam, segRadius, lanyardLoop, playerName, junctionStrength } from '../model/world.js';
+import { segAxis, segLen, segParam, segRadius, lanyardLoop, playerName } from '../model/world.js';
 import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 import { bundleBasis, layout, CUT } from '../model/fibres.js';
 import { Flex, frameApply } from '../model/flex.js';
@@ -27,7 +27,7 @@ import { BinView } from './bin.js';
 import { LoaderView } from './loader.js';
 import { BuildsView } from './builds.js';
 import { SHAPE } from '../model/chipper.js';
-import { woodInto, fibreWidth } from './wood.js';
+import { woodInto, fibreWidth, barkMaterial } from './wood.js';
 import { StandsView } from './stands.js';
 import { LinesView } from './lines.js';
 import { ZonesView } from './zones.js';
@@ -114,7 +114,7 @@ export class View {
     // the buildings to fade, and how far the view must reach (a preset view looks from far off)
     this.droneCam = null; this.droneGhost = null; this.drawNeed = 0;
 
-    this.barkMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, side: THREE.DoubleSide });
+    this.barkMat = barkMaterial({ transparent: true });
     this.leafMat = new THREE.MeshLambertMaterial({ color: 0x3f7d3a, flatShading: true, transparent: true });
     this.standsView = new StandsView(this.scene, world, this.leafMat);   // the other trees in the yards, until they come to life
     this.fibreMat = new THREE.MeshLambertMaterial({ color: 0xffffff });   // lit like the bark: dark at night, seen by headlamp (D84)
@@ -214,28 +214,6 @@ export class View {
     }
   }
 
-  /** What a segment's base is (wood.js draws it): 0 the stem going on, 1 a branch with a collar, 2 included bark (D159). */
-  makeUnion() {
-    const w = this.world;
-    const f = (s) => {
-      const p = w.segs.get(s.parent);
-      if (!p || p.piece !== s.piece) return 0;
-      if (CFG.INCLUDED_STRENGTH !== 1 && junctionStrength(w, s) === CFG.INCLUDED_STRENGTH) return 2;
-      return w.stemNext(p.id) === s.id ? 0 : 1;
-    };
-    // the way to the other stem of an included fork, square to this one: where the caught bark shows
-    f.toward = (s) => {
-      const p = w.segs.get(s.parent); if (!p) return null;
-      const sa = segAxis(s);
-      let o = w.stemNext(p.id) === s.id ? null : p;
-      if (!o) for (const k of w.kids(p.id)) if (k !== s.id) { o = w.segs.get(k); break; }
-      if (!o) return null;
-      const oa = segAxis(o), c = oa[0] * sa[0] + oa[1] * sa[1] + oa[2] * sa[2], d = [oa[0] - c * sa[0], oa[1] - c * sa[1], oa[2] - c * sa[2]];
-      const l = Math.hypot(d[0], d[1], d[2]); return l > 1e-6 ? d.map((x) => x / l) : null;
-    };
-    return f;
-  }
-
   dropPiece(id) {
     const p = this.pieces.get(id); if (!p) return;
     this.scene.remove(p.group);
@@ -255,16 +233,18 @@ export class View {
       this.pieces.set(id, p);
     }
     const segs = this.world.segsOf(id);
-    const { pos, col, lpos, barkSpan, leafSeg } = woodInto(segs, this.world.mark, this.unionOf || (this.unionOf = this.makeUnion()));
-    const set = (mesh, arr, colors) => {
+    const { pos, col, nrm, grn, lpos, barkSpan, leafSeg } = woodInto(segs, this.world.mark, 0, p.woodCache || (p.woodCache = {}));
+    const set = (mesh, arr, colors, normals, grain) => {
       mesh.geometry.dispose();
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
       if (colors) g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      g.computeVertexNormals(); g.computeBoundingSphere();
+      if (normals) g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)); else g.computeVertexNormals();
+      if (grain) g.setAttribute('grain', new THREE.Float32BufferAttribute(grain, 2));
+      g.computeBoundingSphere();
       mesh.geometry = g;
     };
-    set(p.bark, pos, col); set(p.leaves, lpos, null);
+    set(p.bark, pos, col, nrm, grn); set(p.leaves, lpos, null);
     p.barkBase = Float32Array.from(pos); p.leafBase = Float32Array.from(lpos); p.barkSpan = barkSpan; p.leafSeg = leafSeg; p.ver = -1; p.bent = false;
     this.buildFibres(p, segs);
     p.bark.visible = CFG.BARK_OPACITY > 0.01; p.leaves.visible = CFG.LEAF_OPACITY > 0.01;

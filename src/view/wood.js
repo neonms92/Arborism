@@ -1,149 +1,385 @@
-// Bark and foliage geometry, built from the fibre bundles (DESIGN.md 3.5): for the pieces of wood the world model
-// holds (view.js) and for the other trees in the yards before they have any (stands.js, from bundles made just to
-// draw them). Also the orange X sprayed on the job tree, which is paint on its bark: it rides the bark as it bends,
-// and goes where the bark goes (a kerf through it is a gap in it; a slab sawn off takes that part of it away).
+// Bark and foliage geometry (DESIGN.md 3.5, D161): for the pieces of wood the world model holds (view.js) and for
+// the other trees in the yards before they have any (stands.js, from bundles made just to draw them). Also the
+// orange X sprayed on the job tree, which is paint on its bark: it rides the bark as it bends, and goes where the
+// bark goes (a kerf through it is a gap in it; a slab sawn off takes that part of it away).
+//
+// One skin per piece. Each stem (a chain of segments that carry on from each other, world.stemNext) is one tube:
+// rings round its axis, joined at every bend by a ring in the plane halfway between the two segments, so there is
+// no gap or overlap where a stem turns. A branch's tube starts at its parent's axis (its knot), inside the parent,
+// and where the two meet both tubes are pushed out onto one smooth surface (the smooth union of the two stems): a
+// collar that flares into the parent. In a tight fork of near-equal stems (included bark) the union stays a crease,
+// with a dark seam of bark caught in it. Every vertex carries grain coordinates (round the stem, along it) that the
+// bark material turns into ridges running along the grain.
+//
+// The skin hides fibres: it is fitted just outside the outermost fibre box, all round. Each quad of it is owned
+// by the outermost fibre behind it and is drawn only where that fibre still exists, so a kerf is a slot in the
+// bark, a notch a missing wedge with fibres inside, and a stump's bark ends where its fibres end.
 
 import * as THREE from 'three';
-import { segAxis, segLen, segParam, segRadius } from '../model/world.js';
+import { segAxis, segLen, segParam } from '../model/world.js';
 import { bundleBasis, layout, CUT } from '../model/fibres.js';
 import { CFG } from '../config.js';
 
-const SIDES = 7, TAU = Math.PI * 2;
+const TAU = Math.PI * 2;
 const PAINT = { H: 0.5, W: 0.42, LINE: 0.07, RGB: [1.0, 0.38, 0.0] };   // the X: m tall, m wide (round the bark), stroke width
 const ico = new THREE.IcosahedronGeometry(1, 0).attributes.position;
+const BARK_RGB = [0.42, 0.31, 0.22], POLE_RGB = [0.33, 0.27, 0.22], SEAM_RGB = [0.07, 0.05, 0.04];
+const RIDGE = 0.05;        // m between bark ridges round a stem
 // Width of every fibre box in a segment: one width all along, from the radius at its middle (a box cannot taper).
-// The bark is fitted around this (woodInto), so the two must agree.
-const BARK_RGB = [0.42, 0.31, 0.22], POLE_RGB = [0.33, 0.27, 0.22];
+// The bark is fitted around this, so the two must agree.
 export const fibreWidth = (s) => (s.r0 + s.r1) / s.f.N * 0.82;
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+/** Rotate v by the smallest rotation that takes unit d1 onto unit d2. */
+function turn(v, d1, d2) {
+  const k = cross(d1, d2), s = Math.hypot(k[0], k[1], k[2]), c = dot(d1, d2);
+  if (s < 1e-9) return v.slice();
+  const kk = [k[0] / s, k[1] / s, k[2] / s], kv = cross(kk, v), kd = dot(kk, v);
+  return [v[0] * c + kv[0] * s + kk[0] * kd * (1 - c), v[1] * c + kv[1] * s + kk[1] * kd * (1 - c), v[2] * c + kv[2] * s + kk[2] * kd * (1 - c)];
+}
+/** Polynomial smooth minimum: a fillet of size k where a and b meet. */
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+/** Signed distance from x to a tapering capsule a..b, radius ra..rb. */
+function capsule(x, a, b, ra, rb) {
+  const ab = sub(b, a), l2 = dot(ab, ab) || 1e-9, t = clamp01(dot(sub(x, a), ab) / l2);
+  return Math.hypot(x[0] - a[0] - ab[0] * t, x[1] - a[1] - ab[1] * t, x[2] - a[2] - ab[2] * t) - (ra + (rb - ra) * t);
+}
+
+/**
+ * The bark's radius along segment s (z m from its base): just outside its outermost fibre box. The outermost box
+ * reaches at most R (1 + 0.16 / N) from the axis (its centre at about R (1 - 1 / N), half its diagonal 1.16 R / N),
+ * so 1.075 R clears it for any N >= 3, and it is the same on both sides of a joint whatever N each side has.
+ */
+function skinOf(s) {
+  const L = segLen(s);
+  return (z) => (s.r0 + (s.r1 - s.r0) * clamp01(z / L)) * 1.075;
+}
+
+/** The bark material: vertex colours, lit smooth, with ridges along the grain (the `grain` attribute). */
+export function barkMaterial(opts = {}) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...opts });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute vec2 grain;\nvarying vec2 vGrain;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGrain = grain;');
+    sh.fragmentShader = 'varying vec2 vGrain;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    float w = vGrain.x + 0.3 * sin(vGrain.y * 1.7 + vGrain.x * 0.9) + 0.12 * sin(vGrain.y * 6.1 + vGrain.x * 2.3);
+    float ridge = abs(fract(w) - 0.5) * 2.0;
+    float n = fract(sin(dot(floor(vec2(vGrain.x * 1.0, vGrain.y * 4.0)), vec2(12.9898, 78.233))) * 43758.5453);
+    diffuseColor.rgb *= 0.7 + 0.3 * smoothstep(0.1, 0.65, ridge) + 0.08 * (n - 0.5);
+  }`);
+  };
+  m.customProgramCacheKey = () => 'bark-grain';
+  return m;
+}
+
+/** A growable Float32Array (pushing to plain arrays is the slow part of building a skin). */
+class Buf {
+  constructor(n = 1024) { this.a = new Float32Array(n); this.n = 0; }
+  room(k) { if (this.n + k > this.a.length) { const b = new Float32Array(Math.max(this.a.length * 2, this.n + k)); b.set(this.a.subarray(0, this.n)); this.a = b; } }
+  p2(x, y) { this.room(2); this.a[this.n++] = x; this.a[this.n++] = y; }
+  p3(x, y, z) { this.room(3); this.a[this.n++] = x; this.a[this.n++] = y; this.a[this.n++] = z; }
+  out() { return this.a.subarray(0, this.n); }
+}
+
+/**
+ * The shape of the skin of segments segs (piece-local): rings, the quads between them and the unions, everything
+ * that does not depend on which fibres the saw has cut. A cut changes only which quads are drawn (woodInto), so a
+ * piece keeps its shape from cut to cut (view.js caches it).
+ */
+function shapeOf(segs, lod) {
+  const byId = new Map(segs.map((s) => [s.id, s])), kids = new Map();
+  for (const s of segs) if (byId.has(s.parent)) { let k = kids.get(s.parent); if (!k) kids.set(s.parent, k = []); k.push(s); }
+  const G = new Map();
+  for (const s of segs) {
+    const ax = segAxis(s), { u, v } = bundleBasis(ax), L = segLen(s);
+    G.set(s.id, { ax, u, v, L, R: skinOf(s), Ly: layout(s.f.N) });
+  }
+  const minCos = Math.cos(CFG.STEM_BEND);
+  const nextOf = new Map(), prevOf = new Map();
+  for (const s of segs) {
+    let best = null, bc = -Infinity; const ax = G.get(s.id).ax;
+    for (const k of kids.get(s.id) || []) { const c = dot(G.get(k.id).ax, ax); if (c >= minCos && c > bc) { bc = c; best = k; } }
+    if (best) { nextOf.set(s.id, best); prevOf.set(best.id, s); }
+  }
+  // what each branch base is: 1 a collar, 2 included bark (a tight fork of near-equal stems), as structure.js has it
+  const kindOf = (s) => {
+    const p = byId.get(s.parent); if (!p || nextOf.get(p.id) === s) return 0;
+    const ang = Math.acos(Math.max(-1, Math.min(1, dot(G.get(p.id).ax, G.get(s.id).ax))));
+    if (CFG.INCLUDED_STRENGTH !== 1 && ang < CFG.INCLUDED_ANGLE && s.r0 / Math.max(1e-6, p.r1) > CFG.INCLUDED_RATIO) return 2;
+    // the leader of a fork is drawn as the stem going on; its twin across the V is the one with the seam
+    const c = nextOf.get(p.id);
+    if (c && CFG.INCLUDED_STRENGTH !== 1 && Math.acos(Math.min(1, dot(G.get(c.id).ax, G.get(s.id).ax))) < CFG.INCLUDED_ANGLE * 2 && Math.min(c.r0, s.r0) / Math.max(c.r0, s.r0) > CFG.INCLUDED_RATIO) return 2;
+    return 1;
+  };
+
+  // ---- rings ----
+  // A ring: sides + 1 points (the last is the first again, with its grain coordinate one turn on), their outward
+  // directions, normals, grain, and its place along its segment (z, for bending and for which fibres are there).
+  const rings = [];
+  const ring = (n) => { const r = { p: new Float64Array((n + 1) * 3), e: new Float64Array((n + 1) * 3), nr: null, gx: new Float32Array(n + 1), gy: 0, n }; rings.push(r); return r; };
+  const perp = (c, e1, e2, R, n, ridges, gy) => {
+    const r = ring(n); r.gy = gy;
+    for (let k = 0; k <= n; k++) {
+      const a = k / n * TAU, ca = Math.cos(a), sa = Math.sin(a);
+      const e = [e1[0] * ca + e2[0] * sa, e1[1] * ca + e2[1] * sa, e1[2] * ca + e2[2] * sa];
+      r.p.set([c[0] + e[0] * R, c[1] + e[1] * R, c[2] + e[2] * R], k * 3); r.e.set(e, k * 3); r.gx[k] = k / n * ridges;
+    }
+    return r;
+  };
+  // the ring where a stem bends from d1 to d2 at J: in the plane halfway between, on both tubes at once
+  const miter = (J, d1, d2, e1, e2, R, n, ridges, gy) => {
+    const r = ring(n), h = nrm([d1[0] + d2[0], d1[1] + d2[1], d1[2] + d2[2]]), dn = Math.max(0.2, dot(d1, h));
+    r.gy = gy;
+    for (let k = 0; k <= n; k++) {
+      const a = k / n * TAU, ca = Math.cos(a), sa = Math.sin(a);
+      const e = [e1[0] * ca + e2[0] * sa, e1[1] * ca + e2[1] * sa, e1[2] * ca + e2[2] * sa], o = R * dot(e, h) / dn;
+      r.p.set([J[0] + e[0] * R - d1[0] * o, J[1] + e[1] * R - d1[1] * o, J[2] + e[2] * R - d1[2] * o], k * 3); r.e.set(e, k * 3); r.gx[k] = k / n * ridges;
+    }
+    return r;
+  };
+
+  // ---- each stem: a tube along its chain of segments ----
+  const quads = [];          // [seg, ring0, ring1, z0, z1, rgb, ownerPerSide]
+  const junctions = [];      // [parent seg, branch seg] for the fillets
+  const ownerAt = (g, e) => {        // the outermost fibre in direction e (a unit vector square to the axis)
+    const c = dot(e, g.u), sn = dot(e, g.v); let own = 0, best = -Infinity;
+    for (let i = 0; i < g.Ly.n; i++) { const d = g.Ly.X[i] * c + g.Ly.Y[i] * sn; if (d > best) { best = d; own = i; } }
+    return own;
+  };
+  const sidesFor = (R) => lod ? Math.max(4, Math.min(9, Math.round(TAU * R / 0.12))) : Math.max(5, Math.min(18, Math.round(TAU * R / 0.1)));
+
+  for (const s0 of segs) {
+    if (prevOf.has(s0.id)) continue;               // not the first segment of its stem
+    const g0 = G.get(s0.id), n = sidesFor(g0.R(0)), ridges = Math.max(3, Math.round(TAU * g0.R(0) / RIDGE));
+    const shade = 0.85 + ((s0.id * 37) % 10) / 60, bc = s0.pl ? POLE_RGB : BARK_RGB, rgb = [bc[0] * shade, bc[1] * shade, bc[2] * shade];
+    let e1 = g0.u, e2 = cross(g0.ax, e1), arc = 0;
+    const kind = kindOf(s0), par = byId.get(s0.parent);
+    let first;
+    if (kind) {
+      // a branch: its tube starts inside its parent, at the parent's axis where the branch leaves it (its knot)
+      const J = par.b, d = Math.max(0, dot(sub(s0.a, J), g0.ax));
+      const knot = perp(J, e1, e2, g0.R(0) * 0.7, n, ridges, -d);
+      knot.z = 0; knot.inside = true;
+      first = perp(s0.a, e1, e2, g0.R(0), n, ridges, 0); first.z = 0;
+      quads.push([s0, knot, first, 0, 0, rgb, null, true]);
+      junctions.push([par, s0, kind]);
+    } else first = perp(s0.a, e1, e2, g0.R(0), n, ridges, 0), first.z = 0;
+    let s = s0, prev = first;
+    for (;;) {
+      const g = G.get(s.id), L = g.L, nx = nextOf.get(s.id);
+      // where rings go along s: its ends, and close together near any union (kerfs are cut out of the quads later)
+      const zs = new Set([L]);
+      // (a twig's union is too small to need a fillet of its own rings)
+      const near = (zc, r, dir) => { if (r < 0.08) return; for (const q of lod ? [0.6, 1.5] : [0.35, 0.8, 1.4, 2.2]) { const z = zc + dir * q * r; if (z > 0.01 && z < L - 0.01) zs.add(z); } };
+      if (kind && s === s0) near(0, g.R(0), 1);
+      const bk = (kids.get(s.id) || []).filter((k) => k !== nx);
+      const bkPrev = prevOf.has(s.id) ? (kids.get(prevOf.get(s.id).id) || []).filter((k) => k !== s) : [];
+      if (bk.length) near(L, Math.max(...bk.map((k) => G.get(k.id).R(0))), -1);
+      if (bkPrev.length) near(0, Math.max(...bkPrev.map((k) => G.get(k.id).R(0))), 1);
+      const step = lod || g.R(L / 2) < 0.08 ? Infinity : Math.max(0.6, 3 * g.R(L / 2));      // long straight runs need few rings
+      for (let z = step; z < L - step / 2; z += step) zs.add(z);
+      const list = [...zs].sort((a, b) => a - b);
+      const owners = new Int32Array(n);
+      for (let k = 0; k < n; k++) {
+        const a = (k + 0.5) / n * TAU;
+        owners[k] = ownerAt(g, nrm([e1[0] * Math.cos(a) + e2[0] * Math.sin(a), e1[1] * Math.cos(a) + e2[1] * Math.sin(a), e1[2] * Math.cos(a) + e2[2] * Math.sin(a)]));
+      }
+      let z0 = 0;
+      for (const z of list) {
+        let r;
+        if (z >= L - 1e-9 && nx) {
+          const gn = G.get(nx.id);
+          r = miter(s.b, g.ax, gn.ax, e1, e2, Math.max(g.R(L), gn.R(0)), n, ridges, arc + L);
+        } else r = perp([s.a[0] + g.ax[0] * z, s.a[1] + g.ax[1] * z, s.a[2] + g.ax[2] * z], e1, e2, g.R(z), n, ridges, arc + z);
+        r.z = z;
+        quads.push([s, prev, r, z0, z, rgb, owners, false]);
+        prev = r; z0 = z;
+      }
+      // a tip that nothing carries on from, and that the saw has not made a face of: closed with a short cone
+      if (!nx) {
+        const tip = [s.b[0] + g.ax[0] * g.R(L) * 0.6, s.b[1] + g.ax[1] * g.R(L) * 0.6, s.b[2] + g.ax[2] * g.R(L) * 0.6];
+        const r = ring(n); r.gy = arc + L + g.R(L) * 0.6; r.z = L;
+        for (let k = 0; k <= n; k++) { r.p.set(tip, k * 3); r.e.set(g.ax, k * 3); r.gx[k] = prev.gx[k]; }
+        quads.push([s, prev, r, L, L, rgb, owners, false, true]);
+      }
+      if (!nx) break;
+      const gn = G.get(nx.id);
+      e1 = nrm(turn(e1, g.ax, gn.ax)); e2 = cross(gn.ax, e1);
+      arc += L; s = nx;          // the joint ring is the end of s and the start of nx: bent with either segment's end
+    }
+  }
+
+  // ---- unions: where a branch meets its parent, both tubes go out onto one smooth surface ----
+  {
+    const at = new Map();                       // parent id -> its junction
+    for (const [p, b, kind] of junctions) { let j = at.get(p.id); if (!j) at.set(p.id, j = { p, c: nextOf.get(p.id), bs: [] }); j.bs.push([b, kind]); }
+    const bySeg = new Map();
+    for (const q of quads) { let l = bySeg.get(q[0].id); if (!l) bySeg.set(q[0].id, l = []); l.push(q); }
+    const ringsOf = (sg) => { const out = []; for (const q of bySeg.get(sg.id) || []) out.push(q[1], q[2]); return out; };
+    for (const j of at.values()) {
+      const P = j.p, gp = G.get(P.id), J = P.b, C = j.c, gc = C && G.get(C.id);
+      const stemD = (x) => Math.min(capsule(x, P.a, P.b, gp.R(0), gp.R(gp.L)), C ? capsule(x, C.a, C.b, gc.R(0), gc.R(gc.L)) : Infinity);
+      const reach = Math.max(...j.bs.map(([b]) => G.get(b.id).R(0))) * 2.6;
+      if (reach < 0.2) continue;           // small branches: no fillet worth the work
+      // a fillet of size k round the branch, fading to nothing `reach` from the union so that it ends smoothly
+      const fade = (x) => { const d = Math.hypot(x[0] - J[0], x[1] - J[1], x[2] - J[2]) / reach; if (d >= 1) return 0; if (d <= 0.4) return 1; const t = (d - 0.4) / 0.6; return 1 - t * t * (3 - 2 * t); };
+      const blend = (a, b, k) => (k > 1e-5 ? smin(a, b, k) : Math.min(a, b));
+      const br = j.bs.map(([b, kind]) => { const g = G.get(b.id), rb = g.R(0); return { b, g, rb, k: kind === 2 ? 0.06 * rb : 0.8 * rb, d: (x) => capsule(x, J, b.b, rb, g.R(g.L)) }; });
+      const all = (x) => { const w = fade(x); let f = stemD(x); for (const q of br) f = blend(f, q.d(x), q.k * w); return f; };
+      // push ring r's points out along their own directions onto F's surface. Where the parent's and a branch's
+      // skins both land on it, each keeps the part nearer its own stem and leaves the other a hair under it
+      // (`under`), so they meet in one clean line across the fillet instead of overlapping
+      const march = (r, F, under) => {
+        const n = r.n; r.nr = r.nr || new Float64Array((n + 1) * 3);
+        for (let k = 0; k <= n; k++) {
+          const p = [r.p[k * 3], r.p[k * 3 + 1], r.p[k * 3 + 2]], e = [r.e[k * 3], r.e[k * 3 + 1], r.e[k * 3 + 2]];
+          if (Math.hypot(p[0] - J[0], p[1] - J[1], p[2] - J[2]) > reach * 1.2) continue;
+          if (F(p) >= 0) continue;
+          const maxT = reach * 0.6; let t0 = 0, t1 = 0, ok = false;
+          for (let q = 1; q <= 6; q++) { t1 = maxT * q / 6; const x = [p[0] + e[0] * t1, p[1] + e[1] * t1, p[2] + e[2] * t1]; if (F(x) >= 0) { ok = true; break; } t0 = t1; }
+          if (!ok) continue;
+          for (let q = 0; q < 7; q++) { const tm = (t0 + t1) / 2, x = [p[0] + e[0] * tm, p[1] + e[1] * tm, p[2] + e[2] * tm]; if (F(x) >= 0) t1 = tm; else t0 = tm; }
+          const x = [p[0] + e[0] * t1, p[1] + e[1] * t1, p[2] + e[2] * t1];
+          // the normal: the surface's gradient there
+          const h = 0.004, gx = F([x[0] + h, x[1], x[2]]) - F([x[0] - h, x[1], x[2]]), gy = F([x[0], x[1] + h, x[2]]) - F([x[0], x[1] - h, x[2]]), gz = F([x[0], x[1], x[2] + h]) - F([x[0], x[1], x[2] - h]);
+          const nn = nrm([gx, gy, gz]);
+          if (under(x)) { x[0] -= nn[0] * 0.006; x[1] -= nn[1] * 0.006; x[2] -= nn[2] * 0.006; }
+          r.p.set(x, k * 3);
+          r.nr.set(nn, k * 3);
+        }
+      };
+      // the parent's stem a little way either side of the union, then each branch's base
+      const stem = new Set([P]);
+      for (let q = P, i = 0; i < 3 && (q = prevOf.get(q.id)); i++) stem.add(q);
+      for (let q = C, i = 0; q && i < 3; q = nextOf.get(q.id), i++) stem.add(q);
+      const seen = new Set();
+      for (const sg of stem) for (const r of ringsOf(sg)) if (!r.inside && !seen.has(r)) { seen.add(r); march(r, all, (x) => br.some((b) => b.d(x) < stemD(x))); }
+      for (const q of br) {
+        const F = (x) => blend(stemD(x), q.d(x), q.k * fade(x));
+        for (const sg of [q.b, nextOf.get(q.b.id)]) if (sg) for (const r of ringsOf(sg)) if (!r.inside && !seen.has(r)) { seen.add(r); march(r, F, (x) => stemD(x) < q.d(x)); }
+      }
+    }
+  }
+
+  return { G, quads, junctions, nextOf, ownerAt };
+}
+
+/** Which axial spans of fibre i of segment s (length L) are still there: whole, less a kerf, or trimmed by a split. */
+function spansOf(s, i, L) {
+  const f = s.f, kh = CFG.KERF_WIDTH / 2, lo = f.lo ? f.lo[i] : 0, hi = f.hi ? f.hi[i] : L;
+  return f.state[i] === CUT ? [[lo, f.zmin[i] - kh], [f.zmax[i] + kh, hi]] : [[lo, hi]];
+}
+const there = (s, i, z, L) => spansOf(s, i, L).some(([a, b]) => z >= a - 1e-6 && z <= b + 1e-6 && b - a > 0.002);
+
+/**
+ * Bark (with its colours, normals and grain) and foliage for segments segs (piece-local). mark: the X ({c, n},
+ * model/world.js), drawn on whichever of these segments its centre is on. lod 1 is the cheap skin for dormant
+ * yard trees. cache: an object kept with the piece, so its shape is reused while only its cuts change. Returns
+ * {pos, col, nrm, grn, lpos, barkSpan, leafSeg}: bark: [seg id, first vertex, t0, t1] per quad (six vertices: p00
+ * p10 p11 p00 p11 p01, the first two bent with the segment at t0, the rest at t1); leaves: [seg id, first vertex,
+ * count] (for bending, view.js).
+ */
+export function woodInto(segs, mark = null, lod = 0, cache = null) {
+  let sh;
+  if (cache) {
+    let key = `${lod}|${CFG.STEM_BEND}|${CFG.INCLUDED_ANGLE}|${CFG.INCLUDED_RATIO}|${CFG.INCLUDED_STRENGTH}`;
+    for (const g of segs) key += `|${g.id},${g.parent},${g.a},${g.b},${g.r0},${g.r1},${g.f.N}`;
+    if (cache.key !== key) { cache.key = key; cache.shape = shapeOf(segs, lod); }
+    sh = cache.shape;
+  } else sh = shapeOf(segs, lod);
+  const { G, quads, junctions, nextOf, ownerAt } = sh;
+  const P = new Buf(1 << 16), C = new Buf(1 << 16), Nn = new Buf(1 << 16), Gr = new Buf(1 << 15), lpos = [];
+  const barkSpan = [], leafSeg = [];
+  // a point f of the way from ring r0's point k to ring r1's
+  const put = (r0, r1, k, f, rgb) => {
+    const i = k * 3, g = 1 - f;
+    P.p3(r0.p[i] * g + r1.p[i] * f, r0.p[i + 1] * g + r1.p[i + 1] * f, r0.p[i + 2] * g + r1.p[i + 2] * f);
+    const n0 = r0.nr && (r0.nr[i] || r0.nr[i + 1] || r0.nr[i + 2]) ? r0.nr : r0.e, n1 = r1.nr && (r1.nr[i] || r1.nr[i + 1] || r1.nr[i + 2]) ? r1.nr : r1.e;
+    Nn.p3(n0[i] * g + n1[i] * f, n0[i + 1] * g + n1[i + 1] * f, n0[i + 2] * g + n1[i + 2] * f);
+    Gr.p2(r0.gx[k] * g + r1.gx[k] * f, r0.gy * g + r1.gy * f);
+    C.p3(rgb[0], rgb[1], rgb[2]);
+  };
+  for (const [s, r0, r1, z0, z1, rgb, owners, , cap] of quads) {
+    const L = G.get(s.id).L, n = r0.n, dz = z1 - z0;
+    for (let k = 0; k < n; k++) {
+      // the parts of this quad where the fibre behind it is still there (a kerf cuts a slot out of it)
+      let parts;
+      if (!owners) parts = [[0, 1]];
+      else if (dz < 1e-6) parts = there(s, owners[k], cap ? L - 1e-4 : z0, L) ? [[0, 1]] : [];
+      else {
+        parts = [];
+        for (const [a, b] of spansOf(s, owners[k], L)) { const c = Math.max(a, z0), d = Math.min(b, z1); if (d - c > 0.002 || (d - c > 0 && d - c > dz * 0.999)) parts.push([(c - z0) / dz, (d - z0) / dz]); }
+      }
+      for (const [f0, f1] of parts) {
+        barkSpan.push(s.id, P.n / 3, (z0 + dz * f0) / L, (z0 + dz * f1) / L);
+        put(r0, r1, k, f0, rgb); put(r0, r1, k + 1, f0, rgb); put(r0, r1, k + 1, f1, rgb);
+        put(r0, r1, k, f0, rgb); put(r0, r1, k + 1, f1, rgb); put(r0, r1, k, f1, rgb);
+      }
+    }
+  }
+  const pos = { push: (...v) => { for (const x of v) { P.room(1); P.a[P.n++] = x; } }, get length() { return P.n; } };
+  const col = { push: (...v) => { for (const x of v) { C.room(1); C.a[C.n++] = x; } } };
+  const nor = { push: (...v) => { for (const x of v) { Nn.room(1); Nn.a[Nn.n++] = x; } } };
+  const grn = { push: (...v) => { for (const x of v) { Gr.room(1); Gr.a[Gr.n++] = x; } } };
+
+  // ---- the seam of an included fork: dark bark caught in the crease, facing the other stem ----
+  for (const [p, s, kind] of junctions) {
+    if (kind !== 2) continue;
+    const g = G.get(s.id), o = nextOf.get(p.id); if (!o || o === s) continue;
+    const oa = G.get(o.id).ax, sa = g.ax, c = dot(oa, sa), d = nrm([oa[0] - c * sa[0], oa[1] - c * sa[1], oa[2] - c * sa[2]]);
+    const ac = Math.atan2(dot(d, g.v), dot(d, g.u)), r0 = g.R(0), z1 = Math.min(g.L, 2.5 * r0), w = 0.3;
+    const pt = (ang, z, rr) => { const cx = Math.cos(ang) * rr, sy = Math.sin(ang) * rr; return [s.a[0] + sa[0] * z + g.u[0] * cx + g.v[0] * sy, s.a[1] + sa[1] * z + g.u[1] * cx + g.v[1] * sy, s.a[2] + sa[2] * z + g.u[2] * cx + g.v[2] * sy]; };
+    const z0 = -0.5 * r0, rr = r0 * 1.04;
+    const q = [pt(ac - w, z0, rr), pt(ac + w, z0, rr), pt(ac + w, z1, rr * 0.99), pt(ac - w, z1, rr * 0.99)];
+    barkSpan.push(s.id, pos.length / 3, 0, Math.min(1, z1 / g.L));
+    for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...q[i]); nor.push(d[0], d[1], d[2]); grn.push(0, 0); col.push(...SEAM_RGB); }
+  }
+
+  // ---- the X, on the bark where the bark still is ----
+  if (mark) {
+    const s = segs.find((g) => onSeg(g, mark.c));
+    if (s) paintX(s, G.get(s.id), mark, ownerAt, there, { pos, col, nor, grn, barkSpan });
+  }
+
+  for (const s of segs) if (s.leaf > 0) {
+    const r = 0.3 + s.leaf * 0.18;
+    leafSeg.push(s.id, lpos.length / 3, ico.count);
+    for (let i = 0; i < ico.count; i++) lpos.push(s.b[0] + ico.getX(i) * r, s.b[1] + ico.getY(i) * r * 0.8, s.b[2] + ico.getZ(i) * r);
+  }
+  return { pos: P.out(), col: C.out(), nrm: Nn.out(), grn: Gr.out(), lpos, barkSpan, leafSeg };
+}
 
 /** Is piece-local point c on segment s's axis (within a third of its radius)? */
 function onSeg(s, c) {
   const t = segParam(s, c); if (t < 0 || t > 1) return false;
-  const ax = segAxis(s), L = segLen(s), r = segRadius(s, t);
+  const ax = segAxis(s), L = segLen(s), r = s.r0 + (s.r1 - s.r0) * t;
   const d = [c[0] - s.a[0] - ax[0] * t * L, c[1] - s.a[1] - ax[1] * t * L, c[2] - s.a[2] - ax[2] * t * L];
   return Math.hypot(d[0], d[1], d[2]) < r / 3;
 }
 
-/**
- * Bark (with its colours) and foliage for segments segs (piece-local). mark: the X ({c, n}, model/world.js), drawn
- * on whichever of these segments its centre is on. Returns {pos, col, lpos, barkSpan, leafSeg}:
- * bark: [seg id, first vertex, t0, t1] per quad; leaves: [seg id, first vertex, count] (for bending, view.js).
- */
-export function woodInto(segs, mark = null, union = null) {
-  let painted = false;
-  const pos = [], col = [], lpos = [];
-  const barkSpan = [], leafSeg = [];          // bark: [seg id, first vertex, t0, t1] per panel; leaves: [seg id, first vertex, count]
-  for (const s of segs) {
-    const start = pos.length / 3;
-    const ax = segAxis(s), { u, v } = bundleBasis(ax), L = segLen(s), f = s.f, Ly = layout(f.N);
-    // Bark panels. Each is owned by the outermost fibre behind it and covers only what is left of that fibre.
-    const sides = Math.max(SIDES, Math.min(20, f.N + 3));
-    // The bark is a polygon circumscribed about the fibre boxes as drawn: panel k lies on the line that just
-    // touches them in its own direction (its middle angle), and its corners are where neighbouring panels'
-    // lines meet. So no box corner can stick out between two corners of the bark, whatever the number of sides.
-    // A face's line is mFace * R + (box half width) * kFace out: the fibre centres scale with the radius R,
-    // but each box keeps one width all along (fibreWidth), so on a strongly tapering (thin) segment the boxes
-    // stand out further at the thin end. Both are linear in z, so straight panels from end to end contain them.
-    const w2 = fibreWidth(s) / 2, mFace = [], kFace = [], faceSpans = [];
-    for (let k = 0; k < sides; k++) {
-      const am = (k + 0.5) / sides * Math.PI * 2, c = Math.cos(am), sn = Math.sin(am);
-      let m = 0; for (let i = 0; i < f.n; i++) { const d = Ly.X[i] * c + Ly.Y[i] * sn; if (d > m) m = d; }
-      mFace.push(m); kFace.push(Math.abs(c) + Math.abs(sn));
-    }
-    const dl = Math.PI / sides, cd = Math.cos(dl), sd = Math.sin(dl);
-    const at = (k, z) => {
-      const R = s.r0 + (s.r1 - s.r0) * Math.min(1, Math.max(0, z / L)), k1 = (k + sides - 1) % sides, k2 = k % sides;
-      const h1 = (mFace[k1] * R + w2 * kFace[k1]) * 1.03, h2 = (mFace[k2] * R + w2 * kFace[k2]) * 1.03;
-      // corner k: where the lines of faces k-1 and k (normals at ang -/+ dl) meet
-      const ang = k / sides * Math.PI * 2, a = (h1 + h2) / (2 * cd), b = (h2 - h1) / (2 * sd), ca = Math.cos(ang), sa = Math.sin(ang);
-      const cx = a * ca - b * sa, sy = a * sa + b * ca;
-      return [s.a[0] + ax[0] * z + u[0] * cx + v[0] * sy, s.a[1] + ax[1] * z + u[1] * cx + v[1] * sy, s.a[2] + ax[2] * z + u[2] * cx + v[2] * sy];
-    };
-    for (let k = 0; k < sides; k++) {
-      const a0 = k / sides * Math.PI * 2, a1 = (k + 1) / sides * Math.PI * 2, am = (a0 + a1) / 2, cm = Math.cos(am), sm = Math.sin(am);
-      let own = 0, best = -Infinity;
-      for (let i = 0; i < f.n; i++) { const d = Ly.X[i] * cm + Ly.Y[i] * sm; if (d > best) { best = d; own = i; } }
-      const lo = f.lo ? f.lo[own] : 0, hi = f.hi ? f.hi[own] : L;
-      const kh = CFG.KERF_WIDTH / 2, spans = f.state[own] === CUT ? [[lo, f.zmin[own] - kh], [f.zmax[own] + kh, hi]] : [[lo, hi]];   // the kerf as wide as the chain cut it (D159)
-      faceSpans.push(spans);
-      for (const [z0, z1] of spans) {
-        if (z1 - z0 < 0.004) continue;
-        const p00 = at(k, z0), p10 = at(k + 1, z0), p01 = at(k, z1), p11 = at(k + 1, z1);
-        barkSpan.push(s.id, pos.length / 3, z0 / L, z1 / L);
-        pos.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01);
-      }
-    }
-    const shade = 0.85 + ((s.id * 37) % 10) / 60;
-    const bc = s.pl ? POLE_RGB : BARK_RGB;           // a utility pole: weathered, creosoted wood
-    for (let i = start; i < pos.length / 3; i++) col.push(bc[0] * shade, bc[1] * shade, bc[2] * shade);
-    // A branch union (D159): a collar, the swelling where the stem's wood wraps the branch's base, or in a tight
-    // fork of near-equal stems the dark seam of bark caught between them (included bark: the weak kind).
-    const uk = union ? union(s) : 0;
-    if (uk && s.f.state[0] !== undefined && !(s.f.lo && s.f.lo.some((x) => x > 1e-4))) {
-      const ring = (ang, z, rr) => {
-        const cx = Math.cos(ang) * rr, sy = Math.sin(ang) * rr;
-        return [s.a[0] + ax[0] * z + u[0] * cx + v[0] * sy, s.a[1] + ax[1] * z + u[1] * cx + v[1] * sy, s.a[2] + ax[2] * z + u[2] * cx + v[2] * sy];
-      };
-      const quad = (p00, p10, p11, p01, t0, t1, rgb) => {
-        barkSpan.push(s.id, pos.length / 3, t0, t1);
-        pos.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01);
-        for (let q = 0; q < 6; q++) col.push(rgb[0], rgb[1], rgb[2]);
-      };
-      const r0 = s.r0, t1 = Math.min(1, 1.3 * r0 / L);
-      if (uk === 1) {
-        const z0 = -0.6 * r0, z1 = 1.3 * r0, ra = 1.5 * r0 * 1.03, rb = r0 * 1.06, n = 10, rgb = [bc[0] * shade * 0.85, bc[1] * shade * 0.85, bc[2] * shade * 0.85];
-        for (let k = 0; k < n; k++) {
-          const a0 = k / n * TAU, a1 = (k + 1) / n * TAU;
-          quad(ring(a0, z0, ra), ring(a1, z0, ra), ring(a1, z1, rb), ring(a0, z1, rb), 0, t1, rgb);
-        }
-      } else if (uk === 2 && union.toward) {
-        // the seam faces the other stem of the fork, from the union up about two of its radii
-        const d = union.toward(s); if (d) {
-          const ac = Math.atan2(d[0] * v[0] + d[1] * v[1] + d[2] * v[2], d[0] * u[0] + d[1] * u[1] + d[2] * u[2]);
-          const z1 = Math.min(L, 2.5 * r0), rr = r0 * 1.1, w = 0.35, dark = [0.07, 0.05, 0.04];
-          quad(ring(ac - w, 0, rr), ring(ac + w, 0, rr), ring(ac + w, z1, rr * 0.98), ring(ac - w, z1, rr * 0.98), 0, Math.min(1, z1 / L), dark);
-        }
-      }
-    }
-    if (mark && !painted && onSeg(s, mark.c)) {
-      painted = true;
-      // out from the axis at angle ang (in the bundle's u, v) and z along it: the bark face there, a hair outside it
-      const out = (ang, z) => {
-        const R = s.r0 + (s.r1 - s.r0) * Math.min(1, Math.max(0, z / L)), a = ((ang % TAU) + TAU) % TAU, k = Math.min(sides - 1, Math.floor(a / TAU * sides));
-        const h = (mFace[k] * R + w2 * kFace[k]) * 1.03 / Math.cos(a - (k + 0.5) / sides * TAU) + 0.006;
-        const cx = Math.cos(a) * h, sy = Math.sin(a) * h;
-        return [s.a[0] + ax[0] * z + u[0] * cx + v[0] * sy, s.a[1] + ax[1] * z + u[1] * cx + v[1] * sy, s.a[2] + ax[2] * z + u[2] * cx + v[2] * sy];
-      };
-      // ...only where the bark still is (the fibre that owns that face is there over the whole quad)
-      const bare = (ang, z0, z1) => {
-        const a = ((ang % TAU) + TAU) % TAU, k = Math.min(sides - 1, Math.floor(a / TAU * sides));
-        // (a span that reaches an end of this segment carries on into the next one, as far as this is concerned)
-        return !faceSpans[k].some(([lo, hi]) => (lo <= 1e-6 || z0 >= lo) && (hi >= L - 1e-6 || z1 <= hi));
-      };
-      const zc = segParam(s, mark.c) * L, n = mark.n;
-      const a0 = Math.atan2(n[0] * v[0] + n[1] * v[1] + n[2] * v[2], n[0] * u[0] + n[1] * u[1] + n[2] * u[2]);
-      const R0 = s.r0 + (s.r1 - s.r0) * Math.min(1, Math.max(0, zc / L));
-      const HZ = PAINT.H / 2, HA = Math.min(PAINT.W / 2, R0 * 1.1), WW = PAINT.LINE / 2, NQ = 8;
-      const sl = Math.hypot(HZ, HA), pz = HA / sl, pa = HZ / sl;      // across the stroke, in (z, arc)
-      for (const sg of [1, -1]) {
-        const pt = (j, e) => { const t = -1 + 2 * j / NQ, z = zc + t * HZ + e * -sg * pz * WW, arc = sg * t * HA + e * pa * WW; return [z, a0 + arc / R0]; };
-        for (let j = 0; j < NQ; j++) {
-          const [z00, g00] = pt(j, -1), [z10, g10] = pt(j, 1), [z01, g01] = pt(j + 1, -1), [z11, g11] = pt(j + 1, 1);
-          const zl = Math.min(z00, z10, z01, z11), zh = Math.max(z00, z10, z01, z11);
-          if (bare((g00 + g11) / 2, zl, zh)) continue;
-          const first = pos.length / 3;
-          barkSpan.push(s.id, first, Math.min(1, Math.max(0, (z00 + z10) / 2 / L)), Math.min(1, Math.max(0, (z01 + z11) / 2 / L)));
-          pos.push(...out(g00, z00), ...out(g10, z10), ...out(g11, z11), ...out(g00, z00), ...out(g11, z11), ...out(g01, z01));
-          const sh = 0.9 + 0.1 * Math.sin(j * 2.7 + sg);                // uneven, as sprayed
-          for (let q = 0; q < 6; q++) col.push(PAINT.RGB[0] * sh, PAINT.RGB[1] * sh, PAINT.RGB[2] * sh);
-        }
-      }
-    }
-    if (s.leaf > 0) {
-      const r = 0.3 + s.leaf * 0.18;
-      leafSeg.push(s.id, lpos.length / 3, ico.count);
-      for (let i = 0; i < ico.count; i++) lpos.push(s.b[0] + ico.getX(i) * r, s.b[1] + ico.getY(i) * r * 0.8, s.b[2] + ico.getZ(i) * r);
+function paintX(s, g, mark, ownerAt, there, out) {
+  const { u, v, L, ax } = g;
+  const dirAt = (a) => [u[0] * Math.cos(a) + v[0] * Math.sin(a), u[1] * Math.cos(a) + v[1] * Math.sin(a), u[2] * Math.cos(a) + v[2] * Math.sin(a)];
+  const at = (ang, z) => { const e = dirAt(ang), h = g.R(z) + 0.006; return [s.a[0] + ax[0] * z + e[0] * h, s.a[1] + ax[1] * z + e[1] * h, s.a[2] + ax[2] * z + e[2] * h]; };
+  const zc = segParam(s, mark.c) * L, n = mark.n;
+  const a0 = Math.atan2(dot(n, v), dot(n, u)), R0 = g.R(zc);
+  const HZ = PAINT.H / 2, HA = Math.min(PAINT.W / 2, R0 * 1.1), WW = PAINT.LINE / 2, NQ = 8;
+  const sl = Math.hypot(HZ, HA), pz = HA / sl, pa = HZ / sl;      // across the stroke, in (z, arc)
+  for (const sg of [1, -1]) {
+    const pt = (j, e) => { const t = -1 + 2 * j / NQ, z = zc + t * HZ + e * -sg * pz * WW, arc = sg * t * HA + e * pa * WW; return [z, a0 + arc / R0]; };
+    for (let j = 0; j < NQ; j++) {
+      const [z00, g00] = pt(j, -1), [z10, g10] = pt(j, 1), [z01, g01] = pt(j + 1, -1), [z11, g11] = pt(j + 1, 1);
+      const zm = (z00 + z11) / 2, own = ownerAt(g, dirAt((g00 + g11) / 2));
+      if (zm >= 0 && zm <= L && !there(s, own, zm, L)) continue;
+      const first = out.pos.length / 3;
+      out.barkSpan.push(s.id, first, Math.min(1, Math.max(0, (z00 + z10) / 2 / L)), Math.min(1, Math.max(0, (z01 + z11) / 2 / L)));
+      const P = [at(g00, z00), at(g10, z10), at(g11, z11), at(g01, z01)], e = dirAt((g00 + g11) / 2);
+      const sh = 0.9 + 0.1 * Math.sin(j * 2.7 + sg);                // uneven, as sprayed
+      for (const i of [0, 1, 2, 0, 2, 3]) { out.pos.push(...P[i]); out.nor.push(...e); out.grn.push(0, 0); out.col.push(PAINT.RGB[0] * sh, PAINT.RGB[1] * sh, PAINT.RGB[2] * sh); }
     }
   }
-  return { pos, col, lpos, barkSpan, leafSeg };
 }

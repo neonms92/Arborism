@@ -10,6 +10,7 @@ import { CFG, INJ, TEST_DEFAULTS } from '../config.js';
 import { segLen, segAxis, segMass, lerp3 } from '../model/world.js';
 import { layout, gridFor, kerfStrain } from '../model/fibres.js';
 import { generateTree } from '../model/treegen.js';
+import { trunkOf } from '../model/stands.js';
 import { frameApply } from '../model/flex.js';
 import { DEG, Member, dot, sub, norm } from './harness.js';
 import { cantilever, yieldMoment, edgeStress, bimodularCircle } from './analytic.js';
@@ -1119,7 +1120,7 @@ export const TESTS = [
         if (!(Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]) > 0.05)) lengths = false;
         if (!(s.N % 2 === 1 && s.N >= 3 && s.N <= CFG.GRID_MAX && s.N === gridFor(s.r0))) grids = false;
       }
-      const nTrunk = Math.max(1, Math.round(CFG.TREE_HEIGHT / Math.max(0.1, CFG.SEG_LEN))), trunk = new Set(segs.slice(0, nTrunk).map((s) => s.id));
+      const trunk = new Set(trunkOf(segs).map((s) => s.id));
       const size = (id) => { let c = 1; for (const k of kids.get(id) || []) c += size(k); return c; };
       for (const s of segs) if (trunk.has(s.parent) && !trunk.has(s.id)) maxSub = Math.max(maxSub, size(s.id));
       return { segs: segs.length, order, roots, radii, lengths, grids, capOk: segs.length <= CFG.SEG_CAP + maxSub, deterministic: JSON.stringify(segs) === JSON.stringify(again) };
