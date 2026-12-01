@@ -2970,3 +2970,21 @@ thin stems (D 0.4 m) never reach the shear to split at all. Limb tear and trunk 
 My calls (unreviewed): `KERF_CLEAR` 1 mm, FM-12's 600 kg crown, the ring and knot colours, knot shape (a cone from
 the pith, its half-length 1/sin of its angle to the stem, at most 4 radii).
 
+## D165 Fixed draw distance; the loader's roll cage as bars for drones (2026-12-01)
+
+Owner: "Remove the view distance auto-scaling. The loader roll cage collision isn't tight and drones are crashing
+into the empty space. The roll cage bars don't meet at the top either."
+
+**Draw distance.** The far plane is `DRAW_DIST`, fixed. The frame-rate ride-down of D73 is gone with its tunables
+(`DRAW_DIST_MIN`, `DRAW_FPS`, `DRAW_ADAPT`) and the HUD note. A drone's preset view can still push it further
+(`drawNeed`), and the fog still runs to it.
+
+**Cage.** The bars are now one shared shape, `model/loader.js cageBars()`: the hoop across, four corner bars that
+all start at the top point (they used to stop 0.02 rad short, leaving a hole), and the ring round their feet. The
+view draws those with a round cap at the top. The collider stays the solid hull (it is what rights the loader,
+D160, and it still stops wood, players and vehicles). A drone ignores the hull and is tested against the bars as
+capsules (`sim/loader.js frameHit`), as the chipper's cage is (D155). FM-58: through a gap, not through a bar.
+
+My calls (unreviewed): no fore-and-aft hoop (it would cross the arms' path and the driver's head); the cap is
+1.8 x the bar radius; players and wood still meet the whole dome, not the bars.
+

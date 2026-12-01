@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { groundY } from '../model/terrain.js';
-import { LOADER, TRUCK, LOADER_BODY_ID, GOE_ID0, GOE_NAME, GOE_COLOR, armTip, cageAt } from '../model/loader.js';
+import { LOADER, TRUCK, LOADER_BODY_ID, GOE_ID0, GOE_NAME, GOE_COLOR, armTip, cageAt, cageBars } from '../model/loader.js';
 import { Avatar } from './avatar.js';
 
 const _v = new THREE.Vector3();
@@ -74,17 +74,16 @@ export class LoaderView {
     for (const z of [-0.5, 0.5]) box({ c: [L.PLATFORM.c[0] - 0.28, -0.1, z], h: [0.02, 0.25, 0.02] }, M.grey);
     // the arms' towers at the back, either side of the driver
     for (const s of [-1, 1]) box({ c: [L.PIVOT[0], (L.PIVOT[1] + L.CHASSIS.h[1]) / 2 - 0.05, s * L.ARM_Z], h: [0.14, (L.PIVOT[1] - L.CHASSIS.h[1]) / 2 + 0.15, 0.05] }, M.green);
-    // the roll cage (D160; its collider is the dome's hull): a hoop across it, four bars from the top down to its
-    // feet at the corners (clear of the driver), and a ring round its feet
+    // the roll cage (D160, D165; its collider is the dome's hull): a hoop across and four corner bars that all meet at
+    // the top under a round cap, and a ring round their feet (model/loader.js cageBars)
     {
-      const C = LOADER.CAGE, tf = C.TF * Math.PI / 180, tube = (pts, closed = false) => {
-        const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)), closed), pts.length * 3, 0.035, 6, closed), M.grey);
+      const r = LOADER.CAGE_BAR;
+      for (const pts of cageBars()) {
+        const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)), !!pts.closed, 'centripetal'), pts.length * 3, r, 6, !!pts.closed), M.grey);
         m.castShadow = true; parts.push(m);
-      };
-      const bar = (phi, a0 = 0) => { const pts = []; for (let i = 0; i <= 20; i++) pts.push(cageAt(a0 + (tf - a0) * i / 20, phi)); return pts; };
-      tube([...bar(-Math.PI / 2).reverse(), ...bar(Math.PI / 2).slice(1)]);
-      for (const phi of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) tube(bar(phi, 0.02));
-      const ring = []; for (let k = 0; k < 48; k++) ring.push(cageAt(tf, k * Math.PI / 24)); tube(ring, true);
+      }
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 1.8, 10, 6), M.grey);
+      cap.position.set(...cageAt(0, 0)); parts.push(cap);
     }
     // wheels: each in its own group, rolled by how far it went along the loader's heading (the sides differ in a turn)
     this.wheels = [];
