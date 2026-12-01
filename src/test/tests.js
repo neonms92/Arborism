@@ -1121,7 +1121,7 @@ export const TESTS = [
     view: () => ({ target: [0, 1, 0], dist: 9, yaw: -0.6, pitch: 0.35 }),
   },
   {
-    id: 'FM-58', title: 'G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off', time: 16,
+    id: 'FM-59', title: 'G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off', time: 16,
     params: { SIDE: P(list(-1, 1), list(-1, 1), 1) },
     async run(env, p) {
       // the truck at (6, 0, 0) facing +x (its frame is the world's, moved); a player at its printer's pedestal on

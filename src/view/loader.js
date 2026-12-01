@@ -142,7 +142,7 @@ export class LoaderView {
     for (let x = T.FLOOR.c[0] - T.FLOOR.h[0] + 0.3; x < T.FLOOR.c[0] + T.FLOOR.h[0]; x += 1.1) for (const s of [false, true]) box({ c: [x, T.SIDE.c[1], T.SIDE.c[2] + 0.06], h: [0.05, T.SIDE.h[1] + 0.05, 0.03] }, M.dark, s);
     for (const w of T.WHEELS) { const m = new THREE.Mesh(new THREE.CylinderGeometry(T.WHEEL_R, T.WHEEL_R, 0.4, 16).rotateX(Math.PI / 2), M.dark); m.position.set(...w); parts.push(m); }
     for (const m of parts) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
-    this.printer = new PrinterView(g, M);   // the G.O.E. printer between the bed and the cab (D165)
+    this.printer = new PrinterView(g, M);   // the G.O.E. printer between the bed and the cab (D167)
     this.logs = new THREE.Group(); g.add(this.logs);
     return g;
   }

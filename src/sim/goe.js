@@ -1,5 +1,5 @@
 // G.O.E., the groundbot (D117). Host only.
-// Since D165 they are printed on the log truck, between its bed and cab (model/loader.js PRINT_*; before, four stood
+// Since D167 they are printed on the log truck, between its bed and cab (model/loader.js PRINT_*; before, four stood
 // on a rack there, D134). {interact} on the printer starts a print: GOE_PRINT_T later a real G.O.E. (a player, id
 // GOE_ID0 - slot) is made on its plate, switched off, and its plunger pushes him off the side of the truck toward
 // whoever pressed, who is his owner from then on. At most GOE_MAX are out at once. He stays off until

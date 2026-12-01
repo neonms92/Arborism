@@ -779,7 +779,7 @@ export class Players {
     // {rig} takes the tail; {interact} keeps doing whatever it does here (the take-tail hint rides alongside)
     const bot = !p.grab && !p.chips && !p.bot ? this.aimBot(p) : null;
     const ld = !p.grab && !p.chips ? sim.loader.aim(p) : null;
-    // the G.O.E. printer on the log truck (D165): {interact} on it prints one, pushed off the truck toward you, switched off
+    // the G.O.E. printer on the log truck (D167): {interact} on it prints one, pushed off the truck toward you, switched off
     const printer = !p.grab && !p.chips && !p.bot && !bot && sim.goe.aimPrinter(p);
     if (printer) {
       const st = sim.goe.printerState();

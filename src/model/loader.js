@@ -16,7 +16,7 @@
 //                n: loads}. Parked fresh ('loader' event) with every new tree (not in the engine tests).
 
 export const LOADER_BODY_ID = 59800;       // the loader's body in transform snapshots
-// The G.O.E.s printed on the truck (D165; racked, D134): the one in slot i is player id GOE_ID0 - i (people are
+// The G.O.E.s printed on the truck (D167; racked, D134): the one in slot i is player id GOE_ID0 - i (people are
 // 1, 2, 3...). A slot is free while that player does not exist, so the printer needs no state in the model.
 // CFG.GOE_MAX of them at once, never more than GOE_SLOTS.
 export const GOE_ID0 = 99;
@@ -99,7 +99,7 @@ export const TRUCK = {
   BED: { lo: [-4.05, 1.2, -1.15], hi: [0.55, 4.5, 1.15] },
   HW: 1.3,                                 // half its width, for parking it
   HL: 4.5,                                 // half its length
-  // The G.O.E. printer, between the headboard and the cab (D165; it replaced the rack of D134): a deck on the frame,
+  // The G.O.E. printer, between the headboard and the cab (D167; it replaced the rack of D134): a deck on the frame,
   // a build plate on it, a robot arm on a pedestal at the cab end (the pedestal carries the red print button, one on
   // each side), and a plunger either side of the plate. Pressed, the arm prints a G.O.E. standing on the plate (his
   // body centre at PRINT_AT, facing the side he goes out), and the plunger behind him pushes him off the side of the

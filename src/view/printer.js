@@ -1,4 +1,4 @@
-// The G.O.E. printer on the log truck (D165; sim/goe.js, shapes in model/loader.js PRINT_*). Drawn only: the host
+// The G.O.E. printer on the log truck (D167; sim/goe.js, shapes in model/loader.js PRINT_*). Drawn only: the host
 // says how far a print has got (aux.gp: [s since the button, GOE_PRINT_T, side, slot]) and this plays it.
 //   - the arm swings over from where it waits to the plate;
 //   - it prints him layer on layer from his feet up, its head going round him (he is clipped at the layer);

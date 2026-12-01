@@ -861,9 +861,9 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   length for 3 s, then waits 1 s before the next.
 
 
-### FM-58 G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off
+### FM-59 G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off
 
-*Why (owner, 2026-12-01, D165):* the truck prints G.O.E.s instead of racking them.
+*Why (owner, 2026-12-01, D167):* the truck prints G.O.E.s instead of racking them.
 
 - **Scenario:** the truck at (6, 0, 0) facing +x; a player at the printer's pedestal on its SIDE, looking at it,
   presses {interact}, and presses again a second later; run until a G.O.E. exists, then 4 s more.

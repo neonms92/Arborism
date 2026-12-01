@@ -2971,7 +2971,7 @@ My calls (unreviewed): `KERF_CLEAR` 1 mm, FM-12's 600 kg crown, the ring and kno
 the pith, its half-length 1/sin of its angle to the stem, at most 4 radii).
 
 
-## D165 — The G.O.E. printer replaces the rack on the log truck (2026-12-01)
+## D167 — The G.O.E. printer replaces the rack on the log truck (2026-12-01)
 
 **Owner's ask:** replace the G.O.E. storage on the truck with a 3D printer arm; activated, a simple animation prints
 a G.O.E., made switched off, and a plunger ejects him onto the ground; about 6 s from button to ejection. A sticker
@@ -2986,7 +2986,7 @@ printed avatar is cut off at the layer by a clipping plane: `renderer.localClipp
 plunger behind him creeps to his heels and kicks. At GOE_PRINT_T the host makes the real G.O.E. (player id
 GOE_ID0 - slot) on the plate, switched off, and sends him off at GOE_EJECT_V toward the side the presser stood on,
 tipping back (pushed at the shins), harmless for 3 s. The presser owns him and gets the **Fresh print** sticker
-('print', once per player per job). Test FM-58.
+('print', once per player per job). Test FM-59.
 
 **My calls (unreviewed):**
 - At most `GOE_MAX` 4 out at once (the ids are a fixed block, `GOE_SLOTS` 16 at most); past it the prompt says so.

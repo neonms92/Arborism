@@ -97,7 +97,7 @@ export class Sim {
     this.lines = new Lines(this);     // the power lines; made by the 'lines' event (grow)
     this.drones = new Drones(this);   // the camera drones' cases, and what the drones touch (D146)
     this.loader = new Loader(this);   // the grapple loader and the log truck; made by the 'loader' event (grow)
-    this.goe = new Goes(this);        // the groundbots: printed on the log truck when someone presses its button (D165)
+    this.goe = new Goes(this);        // the groundbots: printed on the log truck when someone presses its button (D167)
     this.onLoads = null;              // optional fn(dt), called each tick where point loads go in (test harness)
 
     if (opts.tree !== false) this.grow();
