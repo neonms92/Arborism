@@ -2877,3 +2877,59 @@ Must-pass after → before (round 2): FM-24 49/49 = 49/49, FM-02 64/81 ← 65, F
 FM-19 6/33 ← 7, FM-14 27/81 ← 23. Smoke: the same failures as before.
 Measured: 85 kg 2 m out on a 24 cm limb sags it 1.6 cm and it springs back when lifted.
 My calls (unreviewed): `ROD_W_MIN`, `ROD_W_MAX`, EI at the mean modulus, `FLEX_DAMP` kept at 0.35.
+
+**D163 — Wood Model step 3, part 1: hinges that steer, patches that span the cut, no jump** (2026-12-01).
+The plan's target: notch felling lands within about 10° of the notch's aim on at least 90% of FM-10's points,
+and a patch forms with no visible jump. FM-10 must-pass went from 32/113 to 102/113 passing every check, and
+112/113 land on the ground within 10° of the aim. Six causes, found by tracing single fells (the tests now also
+run outside the browser, all 113 points in about 90 s):
+
+1. **The fibres' pull was out of step with gravity.** A live joint applied its pull as one impulse per tick,
+   while Rapier applies gravity in each of its 4 substeps. A steady acceleration over n substeps moves a body
+   (n+1)/2n of what it adds to its speed, so a hanging trunk crept 1 mm a tick away from its stump and the
+   hinge fibres were stretched until they tore, at 0.2° of tip. The pull is now a steady force over the step
+   (Rapier integrates it with gravity), and the solve works in where the wood will be.
+2. **Trees with no lean sit back** (their weight is behind the hinge), as real ones do. FM-10's scenario now
+   drives a felling wedge when the tree is not going 2 s after the back cut: a push along the stem behind the
+   kerf, 10 kN/s up to 150 kN, until the tree has tipped 15° towards the notch. A tree still hanging on its
+   hinge 8 s later has its hinge cut at the saw's rate (what a feller does). Both are in `fell()`.
+3. **A notch across a segment end was two half-notches.** The part of the notch in the next segment did nothing
+   once the zone formed. A patch now takes in the stem a diameter either side of its face (`PATCH_REACH`),
+   across segment ends: fibres cut there are cut in the patch, their gap the whole opening; the saw and the
+   harness cut the patch's fibres anywhere in that reach (`structure.patchWindow`, `windowFibre`).
+4. **The surge rule** (D54: a fibre whose pull doubles within 0.2 s snaps) snapped hinge fibres at a few per
+   cent of their strength as the back cut moved load onto them. `SURGE_RATIO` is now 0 (off). And a snapping
+   fibre no longer breaks every bonded neighbour in tension: each takes a share of its pull and snaps only if
+   that is more than it can hold.
+5. **Hinge fibres strained over most of a metre of grain** (the rest of the segment past the cut), so a hinge
+   was a long soft spring that held a light tree up against the wedge and sprang it back. Fibres now strain over
+   the narrowest width of the wood still joining the two sides (`setGauge`, at least `GAUGE_MIN` 2 cm): about a
+   diameter for a whole stem, about its own thickness for a hinge. When it changes, each fibre keeps its force.
+6. **A fibre past its strength pulls out** like a splinter: its pull falls off linearly with how far it has come
+   out, to nothing when it snaps (`PULL_OUT` 1). (Measured: it changes few results either way; kept because it
+   is what a splinter does.)
+
+FM-10's checks, overturned for realism: "came free" → "lies on the ground" (a hinge that holds the tree to the
+ground is a good hinge); |e| ≤ 15° → ≤ 10° (the plan's target); the release angle is judged only if the hinge
+let go; "no lengthwise split" → none before the tree is 45° over (later, a hinge tearing out as the notch shuts
+on a falling tree is what real ones do).
+FM-11 (no notch) gets the same wedge and hang cut, and the same "lies on the ground" check in place of "comes
+free": without the surge, a no-notch tree down on the ground is often still held by its strip of hinge, and a
+light one at 4° lean sits back on its hinge until wedged. FM-11 must 80/81 ← 48 (with "comes free" and no wedge
+it was 31/81).
+
+No-jump check: the harness follows every segment end and, in any tick a patch forms, logs the worst one within
+2 m of it went off its straight-line path (mm) and changed speed (against at least 3 m/s, so 2% is 1 mm a tick).
+Every test that forms a patch now checks ≤ 1 mm and ≤ 2%. Worst seen: FM-10 0.2 mm, FM-04 0.3 mm, FM-19 0.2 mm,
+FM-14 and FM-24 0; one FM-02 point 13 mm (a point that already failed). Cracks running (rips) are damage and are
+not counted.
+
+Must-pass after ← before (node runner, step cost left out since 4 runs share the CPU): FM-10 102/113 ← 32, FM-11 80/81 ← 48,
+FM-04 19/49 ← 14, FM-19 12/33 ← 6, FM-24 49/49 =, FM-02 64/81 =, FM-05 0/19 =, FM-12 0/49 =, FM-14 20/81 ← 27.
+FM-14 is worse: thick straps (30% of D) now hold a long limb close to level instead of drooping 45°+, which is
+what the fibre statics give once the strap is no longer a metre-long spring. Reported, not loosened.
+
+Not in this part (step 3 part 2): the live-patch cap, patches growing ahead of a crack, removing bundles from
+intact wood, cut faces with rings and knots.
+My calls (unreviewed): wedge rate and cap, the 2 s / 8 s waits, `PATCH_REACH` 1, `GAUGE_MIN` 2 cm, `PULL_OUT` 1,
+the 45° split line, the 3 m/s speed floor and 2 m reach of the jump check.

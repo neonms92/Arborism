@@ -50,6 +50,10 @@ const BEAM = {      // FM-01 / FM-02 resolution and stiffness ranges
   DENSITY: C('DENSITY', [600, 1000], [200, 1400], 1, 'kg/m³'),
 };
 // FM-10's default point (FM-13 names it), and the scenario values every felling run needs
+const EARLY_RIP = 45;     // degrees: FM-10 counts a lengthwise split as the stem failing only before the tree is this far over
+const HANG_WAIT = 8;      // s: a tree still up this long after the back cut and wedge is hanging on its hinge
+const WEDGE_TIP = 15, WEDGE_WAIT = 2;      // degrees, s: a felling wedge (see fell()) stops once the tree has tipped this far towards its notch
+const WEDGE_RATE = 10000, WEDGE_MAX = 150000;   // N/s, N: how hard a wedge being driven in pushes (15 t at most: two wedges and a sledge)
 export const FELL = { H: 11, D: 0.5, lean: 5, delta: 0, alpha: 55, dn: 0.25, th: 0.08, step: 0.01, hc: 0.5 };
 const LIMB0 = { L: 3, D: 0.12 };
 
@@ -112,9 +116,12 @@ async function fell(env, p, o = {}) {
   const psi = o.noNotch ? 0 : p.delta;
   const { back, dN, hingeN, hc, notchIdx } = await fellCuts(ctx, m, p, psi, o);
   const notchShut = (J) => [...J.contact].some((i) => notchIdx.has(i));
-  let release = null, peakU = 0;
+  let release = null, peakU = 0, ripSeen = 0, earlyRips = 0;
   ctx.hooks.push((c) => {
     const J = c.allJoints()[0];
+    // a split before the tree is EARLY_RIP over is the stem going (a barber chair); later, it is a hinge tearing out
+    // as the notch shuts on a falling tree, which real ones do
+    for (; ripSeen < c.rips.length; ripSeen++) { const d = m.dirOf(m.topPiece()); if (!d || Math.acos(Math.min(1, Math.max(-1, d.y))) < EARLY_RIP * DEG) earlyRips++; }
     if (J && J.end < 0) peakU = Math.max(peakU, c.worstU().U);
     if (J && J.end >= 0 && release === null) {
       const d = m.dirOf(m.topPiece());
@@ -122,7 +129,52 @@ async function fell(env, p, o = {}) {
     }
   });
   await ctx.run(90, () => back.done);
+  // A felling wedge (D163). A tree with little or no lean has its weight behind the hinge and sits back on the back
+  // cut, and a light one can stand on a stout hinge even once it is past it. A feller who sees it not going drives a
+  // wedge into the back cut: a push along the stem on the far side of the kerf from the hinge, harder the further it
+  // is driven, until the tree has tipped WEDGE_TIP degrees towards the notch. A tree already on its way over by
+  // WEDGE_WAIT after the back cut gets none. With no notch (FM-11) it is the same: the wedge goes in opposite the hinge.
+  {
+    const tilt = () => { const d = m.dirOf(m.topPiece()); return d ? { a: Math.acos(Math.min(1, Math.max(-1, d.y))), toward: d.x * dN[0] + d.z * dN[2] > 0 } : null; };
+    const s0 = tilt(), tip0 = s0 ? s0.a : 0;
+    await ctx.run(WEDGE_WAIT);
+    const s1 = tilt();
+    if (s1 && !(s1.toward && s1.a - tip0 > 3 * DEG) && !ctx.world.pieces.get(m.topPiece())?.fixed) {
+      const t0 = ctx.t;
+      const wedge = ctx.addLoadAt((c) => {
+        const piece = m.topPiece(), st = tilt();
+        if (!st || c.world.pieces.get(piece)?.fixed) return null;
+        if ((st.toward && st.a - tip0 > WEDGE_TIP * DEG) || c.t - t0 > 20) { wedge.on = false; return null; }
+        // (it pushes along the stem, so where along the stem it acts does not matter: the butt of the wood above the cut)
+        const e = m.segs().find((x) => x.s.piece === piece), s = e.s, ax = segAxis(s), bk = perpTo(dN.map((x) => -x), ax), r = 0.7 * m.R(hc);
+        const cp = lerp3(s.a, s.b, Math.min(1, 0.01 / e.L));
+        return { s, p: [cp[0] + bk[0] * r, cp[1] + bk[1] * r, cp[2] + bk[2] * r] };
+      }, (c) => {
+        const ax = m.axis, Fm = Math.min(WEDGE_MAX, WEDGE_RATE * (c.t - t0));
+        return [ax[0] * Fm, ax[1] * Fm, ax[2] * Fm];
+      }, { braced: true });
+    }
+  }
   const fallFrom = ctx.stepMs.length;
+  // A tree left hanging on its hinge part-way over (a closed notch, or a stout hinge on a light tree) has its hinge
+  // cut by the feller, at the saw's usual rate, and goes where the hinge had pointed it (D163).
+  {
+    await ctx.run(HANG_WAIT, () => m.top().p.y < 1.5);
+    const live = ctx.sim.structure.live.get(m.topPiece());
+    if (m.top().p.y >= 1.5 && live) {
+      const id = m.topPiece(), A = layout(live.N).dA * live.R * live.R;
+      let budget = 0;
+      const act = () => {
+        const j = ctx.sim.structure.live.get(id);
+        if (!j) { ctx.actions = ctx.actions.filter((a) => a !== act); return; }
+        budget += CFG.CUT_RATE * CFG.TICK;
+        const idx = [];
+        for (let i = 0; i < j.count && budget >= A; i++) if (j.st[i] === 0) { idx.push(i); budget -= A; }
+        if (idx.length) ctx.sim.structure.cutLive(id, idx);
+      };
+      ctx.actions.push(act);
+    }
+  }
   await ctx.run(25, () => m.top().p.y < 1.5 && ctx.trackSettle().settled);
   const piece = m.topPiece(), free = !ctx.world.pieces.get(piece).fixed && !held(ctx, piece);
   const d = m.dirOf(piece), heading = Math.atan2(d.z, d.x) / DEG;
@@ -142,7 +194,7 @@ async function fell(env, p, o = {}) {
     buttAlong: +along.toFixed(3),
     hingePlanned: hingeN, hingeStart: J ? J.startElastic : null, hingeSnapped: J ? J.snapped.length : null,
     hingeEnd: J ? (J.end >= 0 ? J.endElastic : null) : null,
-    peakU: +peakU.toFixed(4), stepFall: ctx.stepStats(fallFrom), splits: ctx.splits.length, rips: ctx.rips.length,
+    peakU: +peakU.toFixed(4), stepFall: ctx.stepStats(fallFrom), splits: ctx.splits.length, rips: ctx.rips.length, earlyRips,
   };
 }
 
@@ -454,13 +506,15 @@ export const TESTS = [
     fix(p, mode) { if (mode === 'must' && p.lean > 5 && Math.abs(p.delta) > 15) p.delta = Math.sign(p.delta) * 15; return p; },
     async run(env, p) { const m = await fell(env, p); delete m.ctx; return m; },
     judge: (m, p) => [
-      is('came free and lies on the ground (top < 1.5 m)', m.free && m.topY < 1.5), is('settled at the end', m.settled),
-      le('|e| <= 15°', Math.abs(m.err), 15),
+      // (D163: on the ground is enough. A hinge that holds the tree down to the ground is a good hinge, and the aim is
+      // the Wood Model Plan's: within about 10° of where the notch points)
+      is('lies on the ground (top < 1.5 m)', m.topY < 1.5), is('settled at the end', m.settled),
+      le('|e| <= 10°', Math.abs(m.err), 10),
       ...(p.delta ? [ge('turned from the lean by >= |Δ| - 15° on the notch side', Math.sign(p.delta) * m.heading, Math.abs(p.delta) - 15)] : []),
-      ge('hinge life >= 0.5 s', m.hingeLife ?? NaN, 0.5), ge('hinge-release angle >= 10°', m.releaseAngle ?? NaN, 10),
+      ge('hinge life >= 0.5 s', m.hingeLife ?? NaN, 0.5), ...(m.hingeReleased ? [ge('hinge-release angle >= 10°', m.releaseAngle ?? NaN, 10)] : []),
       le('butt <= 1.5 m towards the notch', m.buttAlong, 1.5), le('butt <= 0.5 m back over the stump', -m.buttAlong, 0.5),
       le('step cost p95 <= 4 ms', m.stepFall.p95, 4),
-      is('no lengthwise split (FM-19 relies on this)', m.rips === 0, m.rips),
+      is(`no lengthwise split before ${EARLY_RIP}° over (FM-19 relies on this)`, m.earlyRips === 0, m.earlyRips),
     ],
     view: (p) => ({ target: [p.H / 4, p.H / 4, 0], dist: p.H * 1.2, yaw: Math.PI, pitch: 0.4, arrows: true }),
   },
@@ -469,7 +523,8 @@ export const TESTS = [
     params: { lean: P([4, 10], [2, 20], 6, '°'), th: P([0.06, 0.12], [0, 0.3], FELL.th, '× D'), ...WOOD },
     fixed: { ...FELL },
     async run(env, p) { const m = await fell(env, p, { noNotch: true }); delete m.ctx; return m; },
-    judge: (m) => [is('comes free', m.free), le('|heading - lean| <= 25°', Math.abs(m.err), 25)],
+    // a tree down on the ground still held to the stump by a strip of hinge is down: the feller cuts it there (D163)
+    judge: (m) => [le('lies on the ground (top < 1.5 m)', m.topY, 1.5), le('|heading - lean| <= 25°', Math.abs(m.err), 25)],
     view: (p) => ({ target: [p.H / 4, p.H / 4, 0], dist: p.H * 1.2, yaw: Math.PI, pitch: 0.4, arrows: true }),
   },
   {

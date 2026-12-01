@@ -9,7 +9,8 @@
 //    past ZONE_AT of its limit, in tension or in compression, the wood beyond
 //    that bundle becomes its own rigid body, held to its parent by nothing but
 //    the bundle's fibres acting as individual elastic-plastic springs that creep
-//    under sustained compression (plus contact where saw kerfs close). The new
+//    under sustained compression (plus contact where saw kerfs close).
+//    A patch takes in the stem a diameter either side of its face, across segment ends (D163). The new
 //    body starts where the bending put it and every fibre starts carrying what
 //    the static solve gave it, so the handoff does not jump. Hinging, tearing,
 //    peeling, twisting off and coming free are not states: they are whatever the
@@ -220,6 +221,7 @@ export class Structure {
       p: new Float32Array(n), cr: new Float32Array(n), force: new Float32Array(n), angle: 0, age: 2, settle: true,
       Lg: Math.max(0.15, segLen(r)), str: junctionStrength(w, r, parentSeg),
     };
+    setGauge(j);
     this.live.set(piece, j);
     let set = this.noHit.get(parentSeg); if (!set) this.noHit.set(parentSeg, set = new Set());
     set.add(piece);
@@ -242,11 +244,14 @@ export class Structure {
       st: Uint8Array.from(f.state, (x) => (x === CUT ? CONTACT : ELASTIC)),
       gap: Float32Array.from({ length: n }, (_, i) => (f.state[i] === CUT ? gapOf(f, i) : 0)),
       p: new Float32Array(n), cr: new Float32Array(n), force: new Float32Array(n), angle: 0, age: 0,
-      Lg: Math.max(0.15, segLen(s) * (1 - at)),      // length of the fibres across this bundle: what they stretch over
+      Lg: Math.max(0.15, segLen(s) * (1 - at)),      // length of grain the fibres strain over (setGauge sets it, D163)
       str: at > 0 || s.parent < 0 ? 1 : junctionStrength(w, s),      // a branch union's own strength
       // what each fibre carried in the static solve a tick ago (N): the first live step starts it there (D157)
       carry: f.e0 || f.e1 || f.e2 ? this.carryNow(s, n) : null,
     } : null;
+    // A patch is centred on the damage, not on a segment (D163): a notch or back cut that runs on past either end
+    // of this segment cut the same fibres there, so they are severed here too, their gap the whole of the opening.
+    if (j) { this.patchWindow(j, s, at); setGauge(j); }
     // what made it a zone, and where: a toast and a marker on the wood (view/zones.js), so a player can see it happen
     if (j && why) {
       const P = sim.segToWorld(s, O, _pa), where = this.whereIs(s, P), last = this.told.get(s.id) ?? -1e9;
@@ -268,6 +273,59 @@ export class Structure {
     this.rootOf.set(newSeg, parent);
     sim.segCol.get(parentSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
     sim.segCol.get(newSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
+  }
+
+  /**
+   * The stem on either side of a new patch's face (at `at` on s), as far as PATCH_REACH diameters: for each segment,
+   * where its base is along the stem from the face and which of the patch's fibres each of its fibres is. Fibres
+   * already cut there are cut in the patch, with their opening joined to whatever this segment's own cut left; and
+   * the saw (and the test harness) cut the patch's fibres wherever it bites within reach (windowFibre).
+   */
+  patchWindow(j, s, at) {
+    const w = this.sim.world, L = segLen(s), reach = Math.max(0.15, CFG.PATCH_REACH * 2 * j.R);
+    const f = s.f, n = j.count, lo = new Float32Array(n).fill(Infinity), hi = new Float32Array(n).fill(-Infinity);
+    for (let i = 0; i < n; i++) if (f.state[i] === CUT && !isGone(f, i)) { lo[i] = f.zmin[i] - at * L; hi[i] = f.zmax[i] - at * L; }
+    const win = [], LJ = layout(j.N);
+    const visit = (g, off) => {
+      const gf = g.f, Lg = layout(gf.N), { u, v } = bundleBasis(segAxis(g)), map = new Int16Array(gf.n);
+      for (let k = 0; k < gf.n; k++) {
+        // the same line of wood: its offset across the stem in the patch's own (u, v)
+        const ox = u[0] * Lg.X[k] + v[0] * Lg.Y[k], oy = u[1] * Lg.X[k] + v[1] * Lg.Y[k], oz = u[2] * Lg.X[k] + v[2] * Lg.Y[k];
+        const x = ox * j.u[0] + oy * j.u[1] + oz * j.u[2], y = ox * j.v[0] + oy * j.v[1] + oz * j.v[2];
+        let best = 0, bd = Infinity;
+        for (let i = 0; i < n; i++) { const d = (LJ.X[i] - x) ** 2 + (LJ.Y[i] - y) ** 2; if (d < bd) { bd = d; best = i; } }
+        map[k] = best;
+        if (gf.state[k] !== CUT || isGone(gf, k)) continue;
+        const a = off + gf.zmin[k], b = off + gf.zmax[k];
+        if (b < -reach || a > reach) continue;
+        if (a < lo[best]) lo[best] = a;
+        if (b > hi[best]) hi[best] = b;
+      }
+      win.push({ seg: g.id, off, map });
+    };
+    // up the stem from the face, then down it
+    let off = (1 - at) * L;
+    for (let g = w.segs.get(w.stemNext(s.id)); g && off < reach; g = w.segs.get(w.stemNext(g.id))) { visit(g, off); off += segLen(g); }
+    off = -at * L;
+    for (let g = s; off > -reach;) {
+      const p = g.parent >= 0 ? w.segs.get(g.parent) : null;
+      if (!p || w.stemNext(p.id) !== g.id) break;
+      off -= segLen(p); visit(p, off); g = p;
+    }
+    for (let i = 0; i < n; i++) {
+      if (!(hi[i] >= lo[i])) continue;
+      j.st[i] = CONTACT; j.gap[i] = hi[i] - lo[i] + CFG.KERF_WIDTH;
+    }
+    j.win = win; j.reach = reach;
+  }
+
+  /** The patch (and its fibre) that fibre k of segment seg, at z along it, belongs to: [piece, joint, i] or null. */
+  windowFibre(seg, k, z) {
+    for (const [id, j] of this.live) {
+      if (!j.win) continue;
+      for (const e of j.win) if (e.seg === seg && Math.abs(e.off + z) < j.reach && k < e.map.length) return [id, j, e.map[k]];
+    }
+    return null;
   }
 
   /**
@@ -324,6 +382,7 @@ export class Structure {
   // judged by the colliders themselves: while they are merely touching (a butt lying on its stump) they
   // must collide, or the wood falls through.
   endJoint(id, j) {
+    unforce(this.sim, id, j);
     this.live.delete(id);
     this.parting.push({ id, j });
   }
@@ -409,12 +468,14 @@ export class Structure {
   cutLive(id, idx) {
     const j = this.live.get(id); if (!j) return;
     for (const i of idx) if (j.st[i] === ELASTIC) { j.st[i] = CONTACT; j.gap[i] = CFG.KERF_WIDTH; }
+    setGauge(j);
   }
 
   // ---- one bundle in the live regime: every fibre is a spring between two bodies ----
   liveStep(id, j, dt) {
     const sim = this.sim, B = sim.bodies.get(id), P = sim.bodies.get(j.parent);
     if (!B || !P) { this.endJoint(id, j); return; }
+    unforce(sim, id, j);
     j.age++;
     const L = layout(j.N), n = L.n, R = j.R, X = L.X, Y = L.Y;
     const A = L.dA * R * R, h = L.cs * R;
@@ -497,20 +558,30 @@ export class Structure {
     // pulling, it splits and the crack turns along the grain (the neighbour lives on: green wood tears
     // fibrously); if it can, the stress goes into the neighbour and the crack runs across it, as long as that
     // neighbour is itself in tension.
+    // (Its pull is shared between the neighbours it was bonded to: one snaps only if that share on top of what it
+    // already carries is more than it can hold. Snapping any neighbour in tension, however lightly loaded, let one
+    // fibre's failure run right across a hinge that was carrying a few per cent of its strength, D163.)
     const cap = CFG.SHEAR * h * CFG.BOND_LEN;
     for (let q = 0; q < nSnap; q++) {
       const i = snapped[q], Fi = Math.max(0, (j.force[i] || 0) * Ft);
+      let nb4 = 0;
+      for (let e = 0; e < 4; e++) {
+        const k = e === 0 ? nb.px[i] : e === 1 ? nb.py[i] : e === 2 ? nb.mx[i] : nb.my[i];
+        const bi = e === 0 ? 2 * i : e === 1 ? 2 * i + 1 : e === 2 ? 2 * k : 2 * k + 1;
+        if (k >= 0 && bond[bi] && j.st[k] === ELASTIC) nb4++;
+      }
       for (let e = 0; e < 4; e++) {
         const k = e === 0 ? nb.px[i] : e === 1 ? nb.py[i] : e === 2 ? nb.mx[i] : nb.my[i];
         if (k < 0) continue;
         const bi = e === 0 ? 2 * i : e === 1 ? 2 * i + 1 : e === 2 ? 2 * k : 2 * k + 1;
         if (!bond[bi]) continue;
         if (j.st[k] !== ELASTIC || Fi > cap) { bond[bi] = 0; continue; }
-        if ((j.force[k] || 0) > 0) { j.st[k] = BROKEN; snapped[nSnap++] = k; }
+        if ((j.force[k] || 0) > 0 && (j.force[k] || 0) * Ft + Fi / Math.max(1, nb4) > Ft) { j.st[k] = BROKEN; snapped[nSnap++] = k; }
       }
     }
     j.settle = false; j.carry = null;
-    const cr = j.cr || (j.cr = new Float32Array(n));
+    const cr = j.cr || (j.cr = new Float32Array(n)), pl = j.pl || (j.pl = new Float32Array(n));
+    (j.lastDel || (j.lastDel = new Float32Array(n))).set(DEL.subarray(0, n));
     for (let i = 0; i < n; i++) {
       const del = DEL[i];
       if (j.st[i] === ELASTIC) {
@@ -519,7 +590,10 @@ export class Structure {
         // each ply, crushed on the inside), not as one solid block h thick (D52)
         alive++; kOwn += kt * h * ply / 12; cFold += kt * h * h / 12 * CFG.FOLD_DAMP; mOwn += Ft * ply * Fc / (2 * (Ft + Fc));
         // a fibre found beyond its elastic range has already stretched or crushed that far: it takes a set
-        if (del - j.p[i] - cr[i] > ey) j.p[i] = del - cr[i] - ey; else if (del - j.p[i] - cr[i] < -ec) j.p[i] = del - cr[i] + ec;
+        // (a fibre that has stretched past its strength is pulling out of the wood around it, as a splinter does:
+        // what holds it is the grain it is still bonded along, less the further it has come out, D163)
+        const eyi = ey * soft(pl[i], stretch);
+        if (del - j.p[i] - cr[i] > eyi) { pl[i] += del - cr[i] - eyi - j.p[i]; j.p[i] = del - cr[i] - eyi; } else if (del - j.p[i] - cr[i] < -ec) j.p[i] = del - cr[i] + ec;
         E[i] = del - j.p[i] - cr[i];
       } else {
         // severed faces: touching once the gap has closed. The wood either side of them is wood like any
@@ -536,6 +610,13 @@ export class Structure {
 
     const W = _W; for (let a = 0; a < 36; a++) W[a] = 0;
     addInvMass(W, B, Ow); addInvMass(W, P, Ow);
+    // The fibres' pull is applied as a steady force over the step (below), so Rapier integrates it in each of its
+    // substeps together with gravity. Over n substeps a steady acceleration moves a body (n+1)/2n of what it does
+    // to its speed, and the force law below needs where the wood will BE: so the solve works in that displacement
+    // (rate = distance moved / dt). Applied as one impulse while gravity acted per substep, a hanging body crept
+    // away from its fibres by G dt^2 (n-1)/2n every tick (1 mm at 60 Hz) and tore a hinge apart in tension (D163).
+    const nsub = Math.max(1, sim.rapier.integrationParameters?.numSolverIterations || 1), csub = (nsub + 1) / (2 * nsub);
+    for (let a = 0; a < 36; a++) W[a] *= csub;
     const vB = B.linvel(), wB = B.angvel(), cB = B.worldCom(), vP = P.linvel(), wP = P.angvel(), cP = P.worldCom();
     const uu = [
       vB.x + (wB.y * (Ow.z - cB.z) - wB.z * (Ow.y - cB.y)) - vP.x - (wP.y * (Ow.z - cP.z) - wP.z * (Ow.y - cP.y)),
@@ -543,7 +624,7 @@ export class Structure {
       vB.z + (wB.x * (Ow.y - cB.y) - wB.y * (Ow.x - cB.x)) - vP.z - (wP.x * (Ow.y - cP.y) - wP.y * (Ow.x - cP.x)),
       wB.x - wP.x, wB.y - wP.y, wB.z - wP.z,
     ];
-    if (!P.isDynamic()) uu[1] -= G * dt;                 // gravity is about to act on the distal body only
+    if (!P.isDynamic()) uu[1] -= csub * G * dt;          // gravity is about to act on the distal body only
     const coef = dt + CFG.FIBRE_DAMP, K = _K, D = _D, Am = _A, ue = [0, 0, 0, 0, 0, 0];
     let lam = null, ownCap = false, mcx = 0, mcy = 0, mcz = 0;
     const flips = _flips; flips.fill(0, 0, n);
@@ -591,7 +672,7 @@ export class Structure {
         RATE[i] = rate;
         const f = KF[i] * (E[i] + coef * rate);
         let want = LIN, cf = 0;
-        if (el) { if (f > Ft) { want = CAP; cf = Ft; } else if (f < -Fc) { want = CAP; cf = -Fc; } }
+        if (el) { const Fti = Ft * soft(pl[i], stretch); if (f > Fti) { want = CAP; cf = Fti; } else if (f < -Fc) { want = CAP; cf = -Fc; } }
         else if (f >= 0) want = OFF; else if (f < -Fc) { want = CAP; cf = -Fc; }
         if (want !== mode[i] || (want === CAP && cf !== capF[i])) {
           // An active set can cycle (a fibre flips between its two caps, or two fibres trade places) and
@@ -617,7 +698,11 @@ export class Structure {
       if (j.st[i] === BROKEN && mode[i] === OFF) { j.force[i] = NaN; continue; }
       const f = mode[i] === LIN ? KF[i] * (E[i] + coef * RATE[i]) : mode[i] === CAP ? capF[i] : 0;
       j.force[i] = j.st[i] === BROKEN ? NaN : f / Ft;
-      if (j.st[i] === ELASTIC && mode[i] === CAP) j.p[i] = DEL[i] + dt * RATE[i] - cr[i] - capF[i] / (capF[i] > 0 ? kt : kc);
+      if (j.st[i] === ELASTIC && mode[i] === CAP) {
+        const np = DEL[i] + dt * RATE[i] - cr[i] - capF[i] / (capF[i] > 0 ? kt : kc);
+        if (capF[i] > 0 && np > j.p[i]) pl[i] += np - j.p[i];
+        j.p[i] = np;
+      }
     }
     // for the kerf overlay (kerfs()): what the kerf faces bear, what the wood across them carries, the narrowest gap
     {
@@ -663,12 +748,9 @@ export class Structure {
         fs[0] = sx * uw.x + sy * uw.y + sz * uw.z; fs[1] = sx * vw.x + sy * vw.y + sz * vw.z;
       }
     }
-    B.applyImpulseAtPoint({ x: lam[0], y: lam[1], z: lam[2] }, Ow, true);
-    B.applyTorqueImpulse({ x: lam[3], y: lam[4], z: lam[5] }, true);
-    if (P.isDynamic()) {
-      P.applyImpulseAtPoint({ x: -lam[0], y: -lam[1], z: -lam[2] }, Ow, true);
-      P.applyTorqueImpulse({ x: -lam[3], y: -lam[4], z: -lam[5] }, true);
-    } else if (sim.world.segs.has(j.parentSeg)) {
+    j.fB = wrench(B, lam, Ow, 1 / dt);
+    if (P.isDynamic()) j.fP = wrench(P, lam, Ow, -1 / dt);
+    else if (sim.world.segs.has(j.parentSeg)) {
       // what the fibres pull on the standing tree with goes into its own load sharing
       // (smoothed: a stiff solve chatters from tick to tick, and the tree's fibres should feel the load, not the chatter)
       const rf = j.rf || (j.rf = [0, 0, 0, 0, 0, 0]), kf = Math.min(1, dt / CFG.CONTACT_TAU);
@@ -706,7 +788,7 @@ export class Structure {
   /** The sim's half of a rejoin: the joint and everything that kept its two sides apart goes. */
   onRejoin(ev, info) {
     const j = this.live.get(ev.piece);
-    if (j) { this.live.delete(ev.piece); this.unfilter(ev.piece, j); }
+    if (j) { unforce(this.sim, ev.piece, j); this.live.delete(ev.piece); this.unfilter(ev.piece, j); }
     this.parting = this.parting.filter((x) => x.id !== ev.piece);
     for (const id of info.moved) { this.flex.drop(id); this.beam.delete(id); }
   }
@@ -858,6 +940,52 @@ function addStiffness(K, n, kt, kl, rx, ry, rz) {
 }
 
 // W += inverse mass of a body as seen at world point O:  [[1/m - S I^-1 S, S I^-1], [-I^-1 S, I^-1]],  S = [com - O]x
+/** Put the force and torque that impulse `lam` (at O) is over one step on a body (k = +-1/dt); returns them. */
+function wrench(body, lam, O, k) {
+  const c = body.worldCom(), cx = O.x - c.x, cy = O.y - c.y, cz = O.z - c.z;
+  const fx = lam[0] * k, fy = lam[1] * k, fz = lam[2] * k;
+  const w = [fx, fy, fz, lam[3] * k + cy * fz - cz * fy, lam[4] * k + cz * fx - cx * fz, lam[5] * k + cx * fy - cy * fx];
+  body.addForce({ x: w[0], y: w[1], z: w[2] }, true); body.addTorque({ x: w[3], y: w[4], z: w[5] }, true);
+  return w;
+}
+/** Take a joint's force off its bodies again (each step sets it afresh; a joint that ends leaves none behind). */
+function unforce(sim, id, j) {
+  for (const [key, pid] of [['fB', id], ['fP', j.parent]]) {
+    const w = j[key]; if (!w) continue;
+    j[key] = null;
+    const b = sim.bodies.get(pid); if (!b || !b.isDynamic()) continue;
+    b.addForce({ x: -w[0], y: -w[1], z: -w[2] }, false); b.addTorque({ x: -w[3], y: -w[4], z: -w[5] }, false);
+  }
+}
+/**
+ * How long a stretch of grain a patch's fibres strain over (D163). Where wood is bent, the strain gathers over about
+ * the depth of the wood that is bending: a whole stem over about its diameter, a sawn hinge over about its own
+ * thickness. So it is the narrowest width across of the fibres still joining the two sides. (It was the rest of the
+ * segment beyond the cut, often most of a metre: a hinge then bent like a long spring, held a short tree up against a
+ * wedge and sprang it back.) When it changes, each fibre keeps the force it had, so nothing moves.
+ */
+/** What is left of a fibre's pull once it has pulled `x` out of the wood around it, of `len` it can (D163). */
+function soft(x, len) { return CFG.PULL_OUT > 0 ? Math.max(0.02, 1 - CFG.PULL_OUT * Math.max(0, x) / len) : 1; }
+function setGauge(j) {
+  const L = layout(j.N), n = j.count;
+  let best = Infinity;
+  for (let a = 0; a < 12; a++) {
+    const c = Math.cos(a * Math.PI / 12), sn = Math.sin(a * Math.PI / 12);
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < n; i++) if (j.st[i] === ELASTIC) { const q = L.X[i] * c + L.Y[i] * sn; if (q < lo) lo = q; if (q > hi) hi = q; }
+    if (hi >= lo) best = Math.min(best, hi - lo + L.cs);
+  }
+  const Lg = Math.max(CFG.GAUGE_MIN, Math.min(2 * j.R, (isFinite(best) ? best : 2) * j.R));
+  if (j.Lg && Math.abs(Lg - j.Lg) > 1e-6 && j.p) {
+    // same force: the elastic part of each fibre's stretch scales with the length it is spread over
+    const k = Lg / j.Lg;
+    for (let i = 0; i < n; i++) if (j.st[i] === ELASTIC) {
+      const e = j.lastDel !== undefined && j.lastDel[i] !== undefined ? j.lastDel[i] - j.p[i] - (j.cr ? j.cr[i] : 0) : 0;
+      if (e) j.p[i] += e * (1 - k);
+    }
+  }
+  j.Lg = Lg;
+}
 function addInvMass(W, body, O) {
   if (!body.isDynamic()) return;
   const im = body.invMass(), c = body.worldCom();

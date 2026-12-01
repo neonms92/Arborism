@@ -466,11 +466,29 @@ rest is carrying state over:
   closed kerf through its gap. The fibres' own bending starts with the bend
   the zone has as its rest fold.
 - **Same stiffness.** Both regimes use `MOR / TENS_STRAIN` and
-  `COMP / COMP_STRAIN`; the live fibres stretch over the part of the segment
-  beyond the cut, the stump bends over the rest.
+  `COMP / COMP_STRAIN`. A live fibre's length (its gauge) is the narrowest
+  width of the wood still joined at the zone, between `GAUGE_MIN` and the
+  stem's diameter (D163): a thin hinge strip is stiff across its length and
+  stretches only over its own width, as real wood does. When the gauge
+  changes (a cut narrows the hinge) each fibre keeps the force it had.
 - **Kerf faces are wood.** A closed kerf face gives elastically up to the
   crushing strain and crushes to fit past it (it never springs back by more
   than a fibre could).
+
+- **Patch window (D163).** A zone takes in the stem `PATCH_REACH` × D
+  either side of its face, across segment ends: a saw cut or a second
+  kerf in that window acts on the zone's own fibres (matched by their place
+  in the cross-section), not on a separate bundle in a rod that is already
+  moving.
+- **Through every substep.** The zone's pull is applied as a force for the
+  whole tick (and removed the next), not as one impulse, so Rapier's
+  substeps see the same pull the 6×6 solve assumed.
+- **Pull-out.** A fibre that has yielded in tension softens as its set
+  grows: stiffness and cap scale by `1 − PULL_OUT · set / gauge`. A hinge
+  fibre that has stretched a long way is mostly pulled out and lets go.
+- **Cracks share load.** A snapping fibre hands its pull to its bonded
+  neighbours; a neighbour snaps only if its own load plus that share passes
+  its limit. The old one-tick surge (`SURGE_RATIO`) is off.
 
 **Creep.** A squeezed fibre in a zone keeps shortening under the load it
 holds, towards `CREEP_X` times its elastic shortening at `COMP`, scaled by

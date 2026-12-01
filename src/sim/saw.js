@@ -204,6 +204,14 @@ function probe(sim, c0, c1) {
         if (f.act[i]) pinch += Math.max(0, -CFG.KERF_CONTACT * CFG.COMP / CFG.COMP_STRAIN * kerfStrain(f, i, f.e0 + f.e1 * X * s.r0 + f.e2 * Y * s.r0)) * Ly.dA * s.r0 * s.r0;
         continue;
       }
+      // a patch takes in the stem either side of its face (D163): the saw cuts its fibres there
+      const wf = lv ? null : sim.structure.windowFibre(s.id, i, z);
+      if (wf) {
+        const J = wf[1], k = wf[2];
+        if (J.st[k] === 0) block.push({ seg: s.id, i: k, z, A: fa, live: wf[0] });
+        else if (J.force[k] < 0) pinch -= J.force[k] * CFG.MOR * (J.str || 1) * layout(J.N).dA * J.R * J.R;
+        continue;
+      }
       // the last fibres of a live bundle are cut where the two bodies meet
       if (liveSameAxis && (lv[2] ? z < zone : z > L - zone)) {
         const J = lv[1];

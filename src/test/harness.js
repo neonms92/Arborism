@@ -40,6 +40,9 @@ export function mean(arr) { let s = 0; for (const x of arr) s += x; return arr.l
  * segment lying on the line base + h * axis, whichever piece it now belongs to
  * (local coordinates survive a split). Cuts are placed by height h along it.
  */
+const JUMP_NEAR = 2;          // m: the no-jump check looks at segment ends this close to the patch
+const JUMP_VFLOOR = 3;      // m/s: the no-jump check counts a change of speed against at least this (2 % of it = 1 mm in a tick)
+
 export class Member {
   constructor(ctx, base, axis, length, r0, r1) {
     this.ctx = ctx; this.base = base; this.axis = norm(axis); this.length = length; this.r0 = r0; this.r1 = r1;
@@ -144,6 +147,10 @@ export class Ctx {
     this.rips = [];             // lengthwise splits: {tick, seg, newSeg, lo, hi} (lo..hi: heights the split runs over)
     this.notes = [];
     this.maxTicks = Infinity;
+    // the no-jump check (D163): where every segment end was the last two ticks, and the worst jump seen in a tick
+    // a patch formed or grew: dx (m) off the path it was on, dv its change of speed (as a fraction of that speed,
+    // counting no speed below JUMP_VFLOOR)
+    this.nodeHist = new Map(); this.jumpTick = -1; this.jump = { dx: 0, dv: 0, n: 0, at: null };
     world.on((ev, info) => this.onEvent(ev, info));
     sim.onLoads = () => this.applyLoads();
   }
@@ -159,6 +166,9 @@ export class Ctx {
     for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
     h ^= this.sim.tick; this.evHash = Math.imul(h, 16777619) >>> 0;
     if (ev.t === 'divide') this.lastDivide = true;
+    // a patch forming (a crack running is damage, not a seam: it is not counted). Only the wood near the patch: a
+    // falling stem hitting the ground elsewhere that tick is not the patch's doing
+    if (ev.t === 'zone') { this.jumpTick = this.sim.tick; this.jumpWhy = ev.why; this.jumpP = ev.p.slice(); }
     if (ev.t === 'rip' && info.newSeg) {
       const s = this.world.segs.get(ev.seg), pa = this.sim.segToWorld(s, s.a), pb = this.sim.segToWorld(s, s.b);
       this.rips.push({ tick: this.sim.tick, seg: ev.seg, newSeg: info.newSeg, lo: Math.min(pa.y, pb.y), hi: Math.max(pa.y, pb.y) });
@@ -226,6 +236,14 @@ export class Ctx {
         return idx.length;
       }
     }
+    // ...and so are fibres within reach of a patch's face on the stem either side of it (D163)
+    const mine = [], mz = [];
+    for (let k = 0; k < idx.length; k++) {
+      const wf = st.windowFibre(s.id, idx[k], z[k]);
+      if (wf) st.cutLive(wf[0], [wf[2]]); else { mine.push(idx[k]); mz.push(z[k]); }
+    }
+    if (!mine.length) return idx.length;
+    idx = mine; z = mz;
     this.lastDivide = false;
     sever(this.sim, { b: { seg: s.id }, i: idx, z });
     this.sim.outbox.length = 0;
@@ -273,8 +291,9 @@ export class Ctx {
    * the wood is loose it becomes a point mass |F| / g on a ball joint at that point (still following F as it
    * ramps), so it keeps pulling as the limb tears instead of fading like a capped force. It lets go when the
    * wood comes free.
+   * opts.braced: the force pushes off the standing wood (a felling wedge), so the 2 g cap on loose wood does not apply.
    */
-  addLoadAt(where, F, opts = {}) { const l = { where, F, on: true, hang: !!opts.hang, w: null, wPiece: -1 }; this.loads.push(l); return l; }
+  addLoadAt(where, F, opts = {}) { const l = { where, F, on: true, hang: !!opts.hang, braced: !!opts.braced, w: null, wPiece: -1 }; this.loads.push(l); return l; }
   hangWeight(l, s, p, mag) {
     const sim = this.sim, b = sim.bodies.get(s.piece), m = Math.max(0.01, mag / CFG.GRAVITY), I = { x: 1e-4 * m, y: 1e-4 * m, z: 1e-4 * m };
     if (l.w && l.wPiece === s.piece && sim.bodies.get(l.wPiece) === l.wBody) { l.w.setAdditionalMassProperties(m, { x: 0, y: 0, z: 0 }, I, { x: 0, y: 0, z: 0, w: 1 }, true); return; }
@@ -314,7 +333,7 @@ export class Ctx {
         // and it cannot by itself accelerate the point it acts on harder than 2 g (one tick of a big load would
         // launch it): cap at 2 g times the wood's effective mass at that point, rotation included
         const mag = Math.hypot(f[0], f[1], f[2]);
-        if (mag > 0) {
+        if (mag > 0 && !l.braced) {
           const n = [f[0] / mag, f[1] / mag, f[2] / mag], rn = [ry * n[2] - rz * n[1], rz * n[0] - rx * n[2], rx * n[1] - ry * n[0]];
           const e = b.effectiveWorldInvInertia().elements, I = [e[0], e[1], e[2], e[1], e[3], e[4], e[2], e[4], e[5]];
           let q = 0; for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) q += rn[a] * I[a * 3 + c] * rn[c];
@@ -351,9 +370,37 @@ export class Ctx {
       throw new Breach('INV-2', this.sim.tick, (e && e.stack) || String(e));
     }
     this.sim.outbox.length = 0;
+    this.watchJump();
     this.observe();
     this.invariants();
     for (const h of this.hooks) h(this);
+  }
+
+  watchJump() {
+    const sim = this.sim, w = this.world;
+    if (w.segs.size > 400) return;          // (a whole grown tree: too many ends to follow every tick)
+    const check = this.jumpTick === sim.tick, dt = CFG.TICK, J = this.jump, seen = new Set();
+    for (const s of w.segs.values()) {
+      for (const end of [0, 1]) {
+        const key = s.id * 2 + end, loc = end ? s.b : s.a, P = sim.segToWorld(s, loc), h0 = this.nodeHist.get(key);
+        seen.add(key);
+        // (a segment cut short or split lengthwise has a new end: that is not the wood moving)
+        const h = h0 && h0.lx === loc[0] && h0.ly === loc[1] && h0.lz === loc[2] && h0.piece === s.piece ? h0 : null;
+        if (h0 && !h) this.nodeHist.delete(key);
+        if (h && check && h.n >= 2 && Math.hypot(P.x - this.jumpP[0], P.y - this.jumpP[1], P.z - this.jumpP[2]) < JUMP_NEAR) {
+          const px = 2 * h.x1 - h.x2, py = 2 * h.y1 - h.y2, pz = 2 * h.z1 - h.z2;
+          const dx = Math.hypot(P.x - px, P.y - py, P.z - pz);
+          const v0 = Math.hypot(h.x1 - h.x2, h.y1 - h.y2, h.z1 - h.z2) / dt;
+          const dv = dx / dt / Math.max(v0, JUMP_VFLOOR);
+          J.n++;
+          if (dx > J.dx) { J.dx = dx; J.at = { tick: sim.tick, seg: s.id, why: this.jumpWhy }; }
+          if (dv > J.dv) J.dv = dv;
+        }
+        if (h) { h.x2 = h.x1; h.y2 = h.y1; h.z2 = h.z1; h.x1 = P.x; h.y1 = P.y; h.z1 = P.z; h.n++; }
+        else this.nodeHist.set(key, { x1: P.x, y1: P.y, z1: P.z, x2: P.x, y2: P.y, z2: P.z, n: 1, lx: loc[0], ly: loc[1], lz: loc[2], piece: s.piece });
+      }
+    }
+    if (this.nodeHist.size > seen.size) for (const k of this.nodeHist.keys()) if (!seen.has(k)) this.nodeHist.delete(k);
   }
 
   observe() {
