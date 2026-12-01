@@ -200,7 +200,7 @@ function shapeOf(segs, lod) {
         prev = r; z0 = z;
       }
       // a tip that nothing carries on from, and that the saw has not made a face of: closed with a short cone
-      if (!nx) {
+      if (!nx && !s.f.lo) {
         const tip = [s.b[0] + g.ax[0] * g.R(L) * 0.6, s.b[1] + g.ax[1] * g.R(L) * 0.6, s.b[2] + g.ax[2] * g.R(L) * 0.6];
         const r = ring(n); r.gy = arc + L + g.R(L) * 0.6; r.z = L;
         for (let k = 0; k <= n; k++) { r.p.set(tip, k * 3); r.e.set(g.ax, k * 3); r.gx[k] = prev.gx[k]; }
@@ -382,4 +382,114 @@ function paintX(s, g, mark, ownerAt, there, out) {
       for (const i of [0, 1, 2, 0, 2, 3]) { out.pos.push(...P[i]); out.nor.push(...e); out.grn.push(0, 0); out.col.push(PAINT.RGB[0] * sh, PAINT.RGB[1] * sh, PAINT.RGB[2] * sh); }
     }
   }
+}
+
+// ---- cut faces: end grain where the saw (or a break) has ended fibres (D164) ----
+// Each face is the cells of the fibres that end there, in the plane across the stem, drawn with the stem's growth
+// rings (seg.g rings at each end, from the pith out) and any buried knot (seg.kn) the plane passes through, with the
+// knot's own rings. The rings are drawn in the shader from each point's place on the face, so they are as fine as
+// real rings whatever the fibre pitch.
+
+/** The knots of segment s that cross the plane z along it (radius R there): up to two, [cx, cy, ux, uy, a, b, rings]. */
+function knotsAt(s, z, R, ax, u, v) {
+  const out = [];
+  for (const k of s.kn || []) {
+    const d = [k[1], k[2], k[3]], up = d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2];
+    if (up < 0.05) continue;
+    const t = (z - k[0]) / up; if (t <= 0) continue;
+    const px = d[0] - ax[0] * up, py = d[1] - ax[1] * up, pz = d[2] - ax[2] * up, sp = Math.hypot(px, py, pz);
+    if (sp < 1e-3) continue;
+    const rho = sp * t; if (rho > R * 0.98) continue;             // the branch has left the stem below this plane
+    const ux = (px * u[0] + py * u[1] + pz * u[2]) / sp, uy = (px * v[0] + py * v[1] + pz * v[2]) / sp;
+    const r = k[4] * Math.min(1, Math.max(0.25, rho / R));      // a knot is a cone: thin near the pith
+    out.push([ux * rho, uy * rho, ux, uy, Math.min(4 * r, r / Math.max(0.25, up)), r, Math.max(1, (k[6] >= 0 ? k[6] : k[5] + 5) - k[5])]);
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+/**
+ * The cut faces of segments segs (piece-local). Returns {pos, nrm, fc, k1, k2, k3, k4, span}: per vertex its face
+ * coordinates (x, y from the pith in m, rings per m, 1) and two knots (centre and direction; half-lengths and
+ * rings); span: [seg id, first vertex, count, t] per face, for bending.
+ */
+export function cutFaces(segs, rooted = false) {
+  const ids = new Set(segs.map((s) => s.id)), goesOn = new Set();
+  for (const g of segs) if (g.parent >= 0) { const q = segs.find((x) => x.id === g.parent); if (q && Math.abs(g.a[0] - q.b[0]) + Math.abs(g.a[1] - q.b[1]) + Math.abs(g.a[2] - q.b[2]) < 1e-3) goesOn.add(q.id); }
+  const P = new Buf(), Nn = new Buf(), FC = new Buf(), K1 = new Buf(), K2 = new Buf(), K3 = new Buf(), K4 = new Buf(), span = [];
+  let nv = 0;
+  for (const s of segs) {
+    const f = s.f; if (!f.ncut && !f.lo) continue;
+    const L = segLen(s), Ly = layout(f.N), ax = segAxis(s), { u, v } = bundleBasis(ax), g = s.g || [12, 12];
+    const faces = new Map();
+    const add = (z, dir, i) => { const key = Math.round(z * 400) * 2 + (dir > 0 ? 1 : 0); let e = faces.get(key); if (!e) faces.set(key, e = { z, dir, cells: [] }); e.cells.push(i); };
+    for (let i = 0; i < f.n; i++) {
+      for (const [a, b] of spansOf(s, i, L)) {
+        if (b - a <= 0.002) continue;
+        // an end inside the segment, or the segment's own end where the wood was parted there (f.lo: it has been
+        // trimmed) and nothing carries on: the butt of a felled piece, the top of a stump
+        if (a > 0.001 || (f.lo && (s.parent < 0 ? !rooted : !ids.has(s.parent)))) add(a, -1, i);
+        if (b < L - 0.001 || (f.lo && !goesOn.has(s.id))) add(b, 1, i);
+      }
+    }
+    for (const e of faces.values()) {
+      const R = s.r0 + (s.r1 - s.r0) * Math.min(1, Math.max(0, e.z / L)), h = Ly.cs * R / 2, zz = e.z + e.dir * 0.0005;
+      const rings = (g[0] + (g[1] - g[0]) * Math.min(1, Math.max(0, e.z / L))) / Math.max(0.01, R);
+      const kn = knotsAt(s, e.z, R, ax, u, v), ka = kn[0] || [0, 0, 1, 0, 0, 0, 0], kb = kn[1] || [0, 0, 1, 0, 0, 0, 0];
+      const c = [s.a[0] + ax[0] * zz, s.a[1] + ax[1] * zz, s.a[2] + ax[2] * zz], first = nv;
+      const Rs = R * 1.075;
+      const vert = (x, y) => {
+        // corners at the rim go out to the bark's own radius, so the face meets the bark instead of stepping
+        const rc = Math.hypot(x, y); if (rc > R - 1.5 * h && rc > 1e-6) { x *= Rs / rc; y *= Rs / rc; }
+        P.p3(c[0] + u[0] * x + v[0] * y, c[1] + u[1] * x + v[1] * y, c[2] + u[2] * x + v[2] * y);
+        Nn.p3(ax[0] * e.dir, ax[1] * e.dir, ax[2] * e.dir);
+        FC.p2(x, y); FC.p2(rings, 1);
+        K1.p2(ka[0], ka[1]); K1.p2(ka[2], ka[3]); K2.p2(ka[4], ka[5]); K2.p2(ka[6], kn.length > 0 ? 1 : 0);
+        K3.p2(kb[0], kb[1]); K3.p2(kb[2], kb[3]); K4.p2(kb[4], kb[5]); K4.p2(kb[6], kn.length > 1 ? 1 : 0);
+        nv++;
+      };
+      for (const i of e.cells) {
+        const x = Ly.X[i] * R, y = Ly.Y[i] * R, x0 = x - h, x1 = x + h, y0 = y - h, y1 = y + h;
+        // (u, v, axis) is right-handed: counter-clockwise in u-v faces along the axis
+        if (e.dir > 0) { vert(x0, y0); vert(x1, y0); vert(x1, y1); vert(x0, y0); vert(x1, y1); vert(x0, y1); }
+        else { vert(x0, y0); vert(x1, y1); vert(x1, y0); vert(x0, y0); vert(x0, y1); vert(x1, y1); }
+      }
+      span.push(s.id, first, nv - first, Math.min(1, Math.max(0, e.z / L)));
+    }
+  }
+  return { pos: P.out(), nrm: Nn.out(), fc: FC.out(), k1: K1.out(), k2: K2.out(), k3: K3.out(), k4: K4.out(), span };
+}
+
+/** The end-grain material: growth rings round the pith, knots with their own rings (D164). */
+export function faceMaterial() {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute vec4 fc, k1, k2, k3, k4;\nvarying vec4 vFc, vK1, vK2, vK3, vK4;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFc = fc; vK1 = k1; vK2 = k2; vK3 = k3; vK4 = k4;');
+    sh.fragmentShader = 'varying vec4 vFc, vK1, vK2, vK3, vK4;\n' +
+      `vec3 endGrain(vec2 p, float rings) {
+  float r = length(p), q = fract(r * rings + 0.04 * sin(atan(p.y, p.x) * 5.0));
+  float late = smoothstep(0.62, 0.8, q) * (1.0 - smoothstep(0.9, 1.0, q));
+  vec3 c = mix(vec3(0.88, 0.74, 0.5), vec3(0.66, 0.48, 0.27), late);
+  return mix(vec3(0.45, 0.3, 0.16), c, smoothstep(0.003, 0.007, r));
+}
+vec3 knot(vec3 c, vec2 p, vec4 a, vec4 b) {
+  if (b.w < 0.5) return c;
+  vec2 d = p - a.xy; float al = dot(d, a.zw), ac = dot(d, vec2(-a.w, a.z));
+  float e = length(vec2(al / max(1e-4, b.x), ac / max(1e-4, b.y)));
+  if (e > 1.0) return c;
+  float q = fract(e * b.z), late = smoothstep(0.55, 0.8, q) * (1.0 - smoothstep(0.9, 1.0, q));
+  vec3 k = mix(vec3(0.55, 0.36, 0.18), vec3(0.36, 0.22, 0.11), late);
+  return mix(k, vec3(0.2, 0.13, 0.07), smoothstep(0.82, 0.98, e));
+}
+` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    vec3 c = endGrain(vFc.xy, vFc.z);
+    c = knot(c, vFc.xy, vK1, vK2);
+    c = knot(c, vFc.xy, vK3, vK4);
+    diffuseColor.rgb *= c;
+  }`);
+  };
+  m.customProgramCacheKey = () => 'end-grain';
+  return m;
 }

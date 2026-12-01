@@ -587,9 +587,17 @@ coordinates in the bark shader. Each quad of the skin is owned by the
 outermost fibre behind it and is drawn only where that fibre still exists,
 cut to the fibre's span. A kerf is therefore a slot in the bark, a notch is a
 missing wedge with pale wood inside, and a stump's bark ends where its fibres
-end. Uncut tips are closed with a short cone; there are no caps on cut ends:
-the fibre ends are the cut face. The skin's shape is cached per piece and
-reused while only its cuts change.
+end. Uncut tips are closed with a short cone. The skin's shape is cached per
+piece and reused while only its cuts change.
+
+**Cut faces** (D164) — wherever fibres end (a kerf, a notch, the top of a
+stump, the butt of a felled log) the end grain is drawn across the stem over
+the cells of the fibres that end there, out to the bark at the rim. The
+shader draws the stem's growth rings (`seg.g` at each end, from the pith out,
+early and late wood) and any buried knot the plane passes through (`seg.kn`):
+an ellipse where the plane meets the branch's cone, with the knot's own rings
+and a dark rim. The faces bend with the wood like the bark. A segment that is
+divided passes its rings and knots on with the wood they are in.
 
 `BARK_OPACITY` (0 = fibres only, 1 = solid bark; 1 in the game, 0 in the test viewer) blends the two; it and the
 other view switches are in the Tab menu (section 7).
@@ -657,6 +665,13 @@ In a stiff bundle whose kerf has closed (3.2 step 3), the compression carried
 by the severed fibres the bar is lying between clamps it: above
 `PINCH_STUCK` the bar will not cut. It can still be lifted off. (A bar that
 stays trapped in the tree is task P2-2.)
+
+The bar fills the kerf it lies in (D164): while it is there, those fibres'
+faces close on the bar after only `KERF_CLEAR` (1 mm), not the full 8 mm
+kerf, in a stiff bundle and in a fibre zone alike. Kerf closing by a
+millimetre is what grips a real bar; closing 8 mm needs the wood to crush.
+The bar is marked in the kerf each tick the saw lies in it (and, in the test
+harness, across the whole of a cut while it is being made).
 
 ### 4.5 Ropes and lanyards
 

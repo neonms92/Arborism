@@ -278,6 +278,7 @@ export const ROWS = [
   ['BAR_FIT', 'Bar length per wood diameter (bar grows to fit thick wood)', 0.5, 2, 0.05, 1, true],
   ['SAW_FEED', 'Feed speed in open air or an open kerf (m/s)', 0.02, 1, 0.01, 1, true],
   ['PINCH_STUCK', 'Kerf force that pinches the bar (N)', 200, 20000, 100, 1, true],
+  ['KERF_CLEAR', 'Room left in a kerf with the bar in it: closing more pinches the bar (mm)', 0, 8, 0.1, 0.001, true],
   ['PINCH_TOAST_GAP', 'Shortest time between two "saw is pinched" toasts for one player (s)', 0, 120, 1, 1, true],
   ['Climber and rope'],
   ['JUMP_SLOPE', 'Steepest ground you can still jump off while sliding (degrees)', 0, 90, 1, Math.PI / 180, true],

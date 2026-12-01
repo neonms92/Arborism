@@ -202,9 +202,10 @@ export class Ctx {
     return par;
   }
   /** Stem(H, D, taper, lean, leanAz): a branchless rooted trunk (TESTS.md 1.4). Angles in radians. */
-  stem(H, D, lean = 0, leanAz = 0, taper = 0.4) {
+  stem(H, D, lean = 0, leanAz = 0, taper = 0.4, crown = 0) {
     const axis = [Math.sin(lean) * Math.cos(leanAz), Math.cos(lean), Math.sin(lean) * Math.sin(leanAz)], list = [];
     Ctx.chain(list, -1, [0, 0, 0], axis, H, D / 2, D / 2 * taper);
+    if (crown > 0) list[list.length - 1].leaf = crown;          // kg of crown carried at the top
     this.plant(list);
     return new Member(this, [0, 0, 0], axis, H, D / 2, D / 2 * taper);
   }
@@ -266,6 +267,11 @@ export class Ctx {
       const take = new Set();
       while (next < list.length && budget >= list[next].A) { budget -= list[next].A; hd.area += list[next].A; take.add(list[next].i); next++; }
       if (take.size) { member.cut((o, r, i) => (take.has(i) ? region(o, r, i) : null)); hd.count += take.size; }
+      // the bar lies right across the kerf it has cut so far, until the cut is finished (D164)
+      if (next < list.length && next > 0) {
+        const e = member.segAt(hRef), z = hRef - e.h0;
+        for (let q = 0; q < next; q++) if (list[q].i < e.s.f.n) this.sim.structure.barInKerf(e.s, list[q].i, z);
+      }
       if (next >= list.length) { hd.done = true; hd.end = this.tick; this.actions = this.actions.filter((a) => a !== act); }
     };
     this.actions.push(act);

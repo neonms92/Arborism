@@ -90,6 +90,17 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Wood Model step 3, part 2: the bar in the kerf, cut faces (D164, 2026-12-01)
+
+A bar lying in a kerf now gets pinched when the kerf closes by a millimetre (`KERF_CLEAR`), not the full 8 mm, and
+FM-12's tree has a crown: FM-12 must 28/49 (was 0); shallow cuts (about 0.2 D) still don't pinch. Cut ends show
+end grain: growth rings from the pith out and buried knots with their own rings, on stumps, logs, kerfs and
+notches. No regressions in the felling and overload must tests (FM-02, 04, 05, 10, 11, 14, 15, 16, 17, 18, 23, 24
+as after part 1). Moved to step 4: the live-patch cap and bundles out of intact wood (cost items). Not fixed:
+barber chair slab (FM-19 12/33), limb tear, trunk strip.
+To check in game: saw into the lean side of a leaning tree and feel the bar stick; cut through a trunk and look
+at the stump for rings and the odd knot.
+
 ## Wood Model step 3, part 1: hinges that steer (D163, 2026-12-01)
 
 Notch felling now lands within 10° of the notch's aim on 112 of FM-10's 113 must points (102 pass every

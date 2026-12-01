@@ -154,6 +154,7 @@ export const CFG = {
   FIBRE_PITCH: 0.03,       // m, target fibre width; a segment gets round(diameter / pitch) fibres across
   GRID_MAX: 17,            // most fibres across a diameter
   KERF_WIDTH: 0.008,       // m
+  KERF_CLEAR: 0.001,       // m, room left in a kerf while the bar is in it (both sides together): a kerf closing by more pinches the bar (D164)
   COMP: 12e6,              // Pa, compressive yield: above this the wood crushes and kerfs close
   KERF_CONTACT: 0.5,       // relative stiffness of a closed kerf in compression (static analysis)
   TENS_STRAIN: 0.006,      // how much a fibre has stretched, as a fraction of its length, when it reaches MOR
