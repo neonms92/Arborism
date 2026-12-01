@@ -420,6 +420,7 @@ export class World {
     const s = this.segs.get(ev.seg); if (!s) return;
     const oldPiece = s.piece;
     let root;
+    info.parent = s.parent;                             // (what the sawn segment hung from: lost when it is cut at its base)
     if (ev.at > 0) root = this._divide(s, ev.at, ev.newSeg, true);
     else {
       root = s; root.parent = -1;

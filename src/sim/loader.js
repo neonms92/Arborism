@@ -333,6 +333,7 @@ export class Loader {
       if (st && !st.why) {                           // a short stump: out it comes, roots and all
         const np = this.uproot(s.piece, st);
         sim.awards.touch(np, p.id);
+        sim.awards.claw('stump', p.id);
         this.take(np, sim.bodies.get(np), sim.weightOf(np), 'carry', true);
         this.note = 'Stump out, roots and all';
         this.setPhase(GRAB); return;
@@ -344,7 +345,7 @@ export class Loader {
     const len = piece.fixed ? Infinity : this.lengthOf(s.piece);
     if (!piece.fixed && kg < CFG.LOADER_LIGHT * CFG.CHIP_CAPACITY) this.take(s.piece, body, kg, 'light');
     else if (len > CFG.LOADER_MAX_LEN) this.pin(s.piece, body, kg, piece.fixed);
-    else this.take(s.piece, body, kg, 'carry');
+    else { this.take(s.piece, body, kg, 'carry'); sim.awards.claw('grablog', p.id); }
     this.setPhase(GRAB);
   }
   setPhase(ph) { this.phase = ph; this.phaseT = 0; }
@@ -477,6 +478,7 @@ export class Loader {
       p.mode = MODE.CLAW;
       fixQ = qP.clone();
       sim.toast(`${sim.players.name(by.id)} picked you up in the loader's claw`, p.id);
+      if (!p.bot) sim.awards.claw('grabman', by.id);
     }
     for (const b of t.bodies) b.setBodyType(sim.R.RigidBodyType.KinematicPositionBased, true);
     t.bodies = t.bodies.slice(0, 1);                 // (a bin's lid hangs on its hinge: only the bin is carried)
