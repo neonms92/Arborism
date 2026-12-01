@@ -114,6 +114,10 @@ export const CFG = {
   BRANCH_DENSITY: 1,       // 1 = a limb roughly every metre of trunk
   BRANCH_LENGTH: 1,        // multiplier
   SEG_CAP: 900,            // stop adding branches once the tree has this many segments
+  TREE_AGE: 30,            // years the tree has grown from a sapling: one ring a year (D160)
+  CROWN_RATIO: 0.66,       // the crown keeps this share of the height as the tree grows: limbs below it die and are shed (their knots stay)
+  TREE_FORK: 0.5,          // chance the leader forks into two codominant stems (a tight V that traps bark)
+  TWIG_LIFE: 14,           // years a twig on a limb lives before it is shaded out and shed
   SEG_LEN: 0.8,            // m, length of a fibre segment (how finely stems are divided along their length)
 
   // --- the ground (model/terrain.js; made again with every new tree) ---

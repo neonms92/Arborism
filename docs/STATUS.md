@@ -90,6 +90,16 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Wood Model step 1: grown trees and one skin (D160, 2026-12-01)
+
+Plan approved by the owner (Claude Doc "Arborism — Wood Model Plan"): 1 grown tree and skin (this), 2 rod
+network, 3 damage patches with the hinge fix and a no-jump check, 4 Deck pass. Trees are grown year by year
+(rings, limbs shed below the crown leave knots, a chance of a codominant V fork) and cut into the same kind
+of segments as before, so the physics is unchanged. The bark is one smooth skin per piece with collars that
+flare into the parent, bark ridges along the grain and an included-bark seam in a V fork.
+To check in game: climb to a union (no gap, the collar flows into the trunk); find a V fork's seam.
+Smoke tests: same results as before this change. Not built yet: cut faces showing rings and knots (step 3).
+
 ## Fibre zones, round 2 (D159, 2026-12-01)
 
 From the owner's playtest of D157. Built: a toast and a ring on the wood when a zone forms (stretched,

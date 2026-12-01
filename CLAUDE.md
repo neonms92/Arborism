@@ -56,8 +56,9 @@ branch → `/ (root)`. The game is then at
 - Every tunable number goes in `src/config.js`, SI units. To let the owner
   iterate on one in game, add a line to `ROWS` in `src/view/menu.js` (the
   Tab menu); code must read `CFG.X` at use, not copy it at load.
-- Bark and fibres are both drawn from `seg.f` (DESIGN.md 3.5). Never add
-  wood geometry that is not derived from the bundles.
+- Bark is one skin per piece shaped from the stems (DESIGN.md 3.5, D160); which
+  parts of it show comes from the fibres behind it (`seg.f`): a cut fibre is a
+  gap in the bark. Never draw wood that the fibres do not account for.
 - Model geometry is piece-local plain arrays `[x,y,z]`; sim/view use
   `THREE.Vector3` for world-space maths. Rooted (fixed) pieces sit at the
   origin with identity rotation — `structure.js` relies on it.
