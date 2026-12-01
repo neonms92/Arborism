@@ -259,7 +259,7 @@ function flyTo(img, c) {
     'filter:drop-shadow(0 4px 6px rgba(0,0,0,.55));transform-origin:50% 50%;aspect-ratio:auto';
   document.body.appendChild(f);
   img.style.visibility = 'hidden';
-  const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2), T = 420;
+  const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2), T = CFG.STICKER_FLY * 1000;
   f.animate([
     { transform: 'translate(0,0) rotate(-6deg) scale(1)' },
     { transform: `translate(${dx * 0.55}px,${dy * 0.55 - 30}px) rotate(${(turn - 6) / 2}deg) scale(${(1 + k) / 2 + 0.08})`, offset: 0.55 },
