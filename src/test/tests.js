@@ -333,7 +333,8 @@ export const TESTS = [
     params: { L: P([1.5, 6], [0.5, 10], 3, 'm'), D: P([0.06, 0.3], [0.03, 0.6], 0.12, 'm'), Pfrac: P([0, 0.5], [0, 0.95], 0.3), ...BEAM },
     async run(env, p) {
       const ctx = await env.ctx(), m = ctx.limb(p.L, p.D, 0);
-      const Py = limbYield(p.L, p.D), Ptop = p.Pfrac * Math.max(0, Py), lv = [0.2, 0.4, 0.6, 0.8, 1.0];
+      // D159: wood is stiff only below ZONE_AT of its strength, so the beam check loads it only that far
+      const Py = limbYield(p.L, p.D), Ptop = p.Pfrac * CFG.ZONE_AT * Math.max(0, Py), lv = [0.2, 0.4, 0.6, 0.8, 1.0];
       let k = 0, tk = ctx.t;
       ctx.addLoad(m, p.L, (c) => { const a = k ? lv[k - 1] : 0, b = lv[k]; return [0, -Ptop * (a + (b - a) * Math.min(1, (c.t - tk) / 0.5)), 0]; });
       const steps = [];
@@ -398,7 +399,9 @@ export const TESTS = [
         liveToFree: o.freeT !== null && o.liveT !== null ? +(o.freeT - o.liveT).toFixed(3) : null, droopAtFree: o.droopFree !== null ? +o.droopFree.toFixed(1) : null };
     },
     judge: (m) => [
-      ge('P_live >= 0.75 analytic', m.ratio ?? NaN, 0.75), le('P_live <= 1.25 analytic', m.ratio ?? NaN, 1.25),
+      // D159: wood becomes a fibre zone at ZONE_AT of its strength on purpose, so the load it goes live at is
+      // judged against ZONE_AT times the analytic breaking load, not the breaking load itself
+      ge('P_live >= 0.75 x ZONE_AT x analytic', (m.ratio ?? NaN) / CFG.ZONE_AT, 0.75), le('P_live <= 1.25 x ZONE_AT x analytic', (m.ratio ?? NaN) / CFG.ZONE_AT, 1.25),
       is('first fibre to snap is on the tension face', m.firstSnapHeight > 0, m.firstSnapHeight),
       m.nSnapped >= 3 ? ge('snap order follows tension-side distance (Spearman > 0.8)', m.spearman, 0.8) : is('snap order (fewer than 3 snapped: not judged)', true, m.nSnapped),
       is('limb comes free', m.free),
@@ -1061,13 +1064,16 @@ export const TESTS = [
         await ctx.run(3);
         load.on = false; ctx.hooks = ctx.hooks.filter((h) => h !== hook);
         const live = ctx.splits.slice(from).some((sp) => sub.has(sp.seg));
-        out.push({ seg: root, diam: +(2 * w.segs.get(root).r0).toFixed(3), U: +U.toFixed(3), live });
-        await ctx.run(1);
+        // D159: a limb may go live under a climber (ZONE_AT 0.5); once they are off it, it must be rigid wood again
+        await ctx.run(live ? 2 + CFG.ZONE_BACK_TIME : 1);
+        const back = !!w.pieces.get(w.segs.get(root)?.piece)?.fixed;
+        out.push({ seg: root, diam: +(2 * w.segs.get(root).r0).toFixed(3), U: +U.toFixed(3), live, back });
       }
       const thick = out.filter((l) => l.diam >= 0.12), thin = out.filter((l) => l.diam < 0.12);
-      return { limbs: out, thickLive: thick.filter((l) => l.live).length, thinLiveFrac: thin.length ? thin.filter((l) => l.live).length / thin.length : 0 };
+      return { limbs: out, thickLive: thick.filter((l) => l.live).length, thickLoose: thick.filter((l) => !l.back).length,
+        thinLiveFrac: thin.length ? thin.filter((l) => l.live).length / thin.length : 0 };
     },
-    judge: (m) => [is('no limb >= 0.12 m goes live under a climber', m.thickLive === 0, m.thickLive)],
+    judge: (m) => [is('no limb >= 0.12 m is left loose or broken by a climber', m.thickLoose === 0, m.thickLoose)],
     view: (p) => ({ target: [0, p.TREE_HEIGHT * 0.55, 0], dist: p.TREE_HEIGHT * 1.6, yaw: -0.8, pitch: 0.25 }),
   },
   {

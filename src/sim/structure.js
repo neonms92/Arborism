@@ -13,7 +13,8 @@
 //    body starts where the bending put it and every fibre starts carrying what
 //    the static solve gave it, so the handoff does not jump. Hinging, tearing,
 //    peeling, twisting off and coming free are not states: they are whatever the
-//    surviving fibres do. A zone never turns back into stiff wood.
+//    surviving fibres do. A zone with nothing cut or broken in it that carries
+//    well under its trigger turns back into stiff wood (calmCheck, D159).
 //
 // Rooted (fixed) pieces are created at the origin with identity rotation, so
 // for them piece-local coordinates ARE world coordinates. The beam pass relies
@@ -124,6 +125,7 @@ export class Structure {
     const ax = frameDir(fr, a0), u = frameDir(fr, b0.u), v = frameDir(fr, b0.v), C = frameApply(fr, lerp3(s.a, s.b, f.at)), cxF = cross(C, F);
     const Mc = [M[0] - cxF[0], M[1] - cxF[1], M[2] - cxF[2]];
     const R = segRadius(s, f.at), Nax = dot(F, ax), Mu = dot(Mc, u), Mv = dot(Mc, v);
+    this.cutLoad = { seg: s.id, p: C, f: F, m: Mc };        // what the wood beyond the cut puts on it (separate())
     if (!analyse(f, R, Nax, Mu, Mv, segLen(s))) { this.separate(s, false); return; }
     if (f.ncut > 0 && this.ripCheck(s, R, Nax, Mu, Mv)) return;
     // a fibre on its way to its limit, stretched or squeezed: from here on the fibres themselves decide (D157).
@@ -175,7 +177,7 @@ export class Structure {
     if (!analyse(ref, R, Nax, Mu, Mv)) return false;
     const T = fibreForces(f, R, _T), Tr = fibreForces(ref, R, _Tr);
     for (let i = 0; i < n; i++) _DT[i] = T[i] - Tr[i];
-    const { best, big, bc, bs, bd, bA } = worstChord(f.N, R, (i) => isGone(f, i), (i) => f.state[i] === INTACT);
+    const { best, big, bc, bs, bd, bA } = worstChord(f.N, R, (i) => isGone(f, i), (i) => f.state[i] === INTACT, shearOf(s));
     f.ripTau = best;
     if (!big) return false;
     const sim = this.sim, w = sim.world, L = segLen(s);
@@ -256,6 +258,10 @@ export class Structure {
     sim.emit({ t: 'split', seg: s.id, at, newSeg, newPiece });
     this.findInside(newPiece, parent, newSeg, parentSeg, !!j);
     if (!j) return;
+    // the standing wood goes on carrying what the wood beyond it put on it (the joint's own pull, j.rf, is smoothed
+    // from here): starting it at nothing let the stump spring straight under the new body in one tick (D159)
+    const cl = this.cutLoad;
+    if (cl && cl.seg === s.id) j.rf = [cl.f[0], cl.f[1], cl.f[2], cl.m[0], cl.m[1], cl.m[2]];
     this.live.set(newPiece, j);
     let set = this.noHit.get(parentSeg); if (!set) this.noHit.set(parentSeg, set = new Set());
     set.add(newPiece);
@@ -467,7 +473,8 @@ export class Structure {
       }
       if (j.st[i] !== ELASTIC) continue;
       const fold = bend * (ply / 2 + (grp.of[i] >= 0 ? Math.max(0, SF[i] - GC[grp.of[i]]) : 0));
-      if (del - j.p[i] > stretch - fold || del + fold > stretch || (j.surge && j.surge[i])
+      // (a new zone's fibres start from the static solve's state: their stretch so far is in the set, j.p, D159)
+      if (del - j.p[i] > stretch - fold || (j.carry ? del - j.p[i] : del) + fold > stretch || (j.surge && j.surge[i])
         || Math.hypot(SX[i], SY[i], SZ[i]) > CFG.FIBRE_SLIP || bend > CFG.BEND_MAX) { j.st[i] = BROKEN; snapped[nSnap++] = i; }
     }
     // A fibre that snaps unloads into the fibres bonded to it. If a bond cannot carry what that fibre was
@@ -718,7 +725,7 @@ export class Structure {
     if (!analyse(ref, R, Nax, Mu, Mv)) return false;
     const Tr = fibreForces(ref, R, _Tr);
     for (let i = 0; i < n; i++) _DT[i] = _T[i] - Tr[i];
-    const r = worstChord(j.N, R, (i) => !present(i), intact);
+    const r = worstChord(j.N, R, (i) => !present(i), intact, shearOf(s));
     j.ripTau = r.best;
     if (!r.big) return false;
     const h = [];
@@ -883,7 +890,7 @@ function solve6(A, b) {
  * much more fibre i carries than it would with nothing severed. Wood can only come away on a side that is
  * severed right across. Of the chords past SHEAR, the one that frees the most load.
  */
-function worstChord(N, R, gone, intact) {
+function worstChord(N, R, gone, intact, shear = CFG.SHEAR) {
   const Ly = layout(N), n = Ly.n, X = Ly.X, Y = Ly.Y, cs = Ly.cs;
   let best = 0, big = 0, bc = 0, bs = 0, bd = 0, bA = true;
   for (let o = 0; o < 8; o++) {
@@ -902,11 +909,14 @@ function worstChord(N, R, gone, intact) {
       if (iA && iB) continue;
       const tau = Math.abs(dA) / (on * cs * R * CFG.BOND_LEN);
       if (tau > best) best = tau;
-      if (tau > CFG.SHEAR && Math.abs(dA) > big) { big = Math.abs(dA); bc = c; bs = sn; bd = d; bA = !iA; }
+      if (tau > shear && Math.abs(dA) > big) { big = Math.abs(dA); bc = c; bs = sn; bd = d; bA = !iA; }
     }
   }
   return { best, big, bc, bs, bd, bA };
 }
+
+/** What it takes to split segment s along the grain: less where a branch's knot runs across its grain (D159). */
+function shearOf(s) { return CFG.SHEAR * (s.k ? CFG.KNOT_SHEAR : 1); }
 
 /** How close a stiff bundle's worst fibre is to its limit: the larger of tension / MOR and compression / COMP. */
 export function zoneLoad(f) { return Math.max(f.maxT / CFG.MOR, -f.minC / CFG.COMP); }

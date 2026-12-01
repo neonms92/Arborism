@@ -91,6 +91,7 @@ export const CFG = {
   DENSITY: 900,            // kg/m^3
   MOR: 30e6,               // Pa, modulus of rupture (tension failure in bending)
   SHEAR: 8e6,              // Pa
+  KNOT_SHEAR: 0.7,         // a segment with a branch's knot in it splits along the grain at this fraction of SHEAR (D159)
   GRAVITY: 9.81,
   CONTACT_TAU: 0.04,       // s, low-pass on contact-force loads
   CONTACT_MIN: 150,        // N, contact-force event threshold

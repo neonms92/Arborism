@@ -29,7 +29,7 @@ function onSeg(s, c) {
  * on whichever of these segments its centre is on. Returns {pos, col, lpos, barkSpan, leafSeg}:
  * bark: [seg id, first vertex, t0, t1] per quad; leaves: [seg id, first vertex, count] (for bending, view.js).
  */
-export function woodInto(segs, mark = null) {
+export function woodInto(segs, mark = null, union = null) {
   let painted = false;
   const pos = [], col = [], lpos = [];
   const barkSpan = [], leafSeg = [];          // bark: [seg id, first vertex, t0, t1] per panel; leaves: [seg id, first vertex, count]
@@ -76,6 +76,35 @@ export function woodInto(segs, mark = null) {
     const shade = 0.85 + ((s.id * 37) % 10) / 60;
     const bc = s.pl ? POLE_RGB : BARK_RGB;           // a utility pole: weathered, creosoted wood
     for (let i = start; i < pos.length / 3; i++) col.push(bc[0] * shade, bc[1] * shade, bc[2] * shade);
+    // A branch union (D159): a collar, the swelling where the stem's wood wraps the branch's base, or in a tight
+    // fork of near-equal stems the dark seam of bark caught between them (included bark: the weak kind).
+    const uk = union ? union(s) : 0;
+    if (uk && s.f.state[0] !== undefined && !(s.f.lo && s.f.lo.some((x) => x > 1e-4))) {
+      const ring = (ang, z, rr) => {
+        const cx = Math.cos(ang) * rr, sy = Math.sin(ang) * rr;
+        return [s.a[0] + ax[0] * z + u[0] * cx + v[0] * sy, s.a[1] + ax[1] * z + u[1] * cx + v[1] * sy, s.a[2] + ax[2] * z + u[2] * cx + v[2] * sy];
+      };
+      const quad = (p00, p10, p11, p01, t0, t1, rgb) => {
+        barkSpan.push(s.id, pos.length / 3, t0, t1);
+        pos.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01);
+        for (let q = 0; q < 6; q++) col.push(rgb[0], rgb[1], rgb[2]);
+      };
+      const r0 = s.r0, t1 = Math.min(1, 1.3 * r0 / L);
+      if (uk === 1) {
+        const z0 = -0.6 * r0, z1 = 1.3 * r0, ra = 1.5 * r0 * 1.03, rb = r0 * 1.06, n = 10, rgb = [bc[0] * shade * 0.85, bc[1] * shade * 0.85, bc[2] * shade * 0.85];
+        for (let k = 0; k < n; k++) {
+          const a0 = k / n * TAU, a1 = (k + 1) / n * TAU;
+          quad(ring(a0, z0, ra), ring(a1, z0, ra), ring(a1, z1, rb), ring(a0, z1, rb), 0, t1, rgb);
+        }
+      } else if (uk === 2 && union.toward) {
+        // the seam faces the other stem of the fork, from the union up about two of its radii
+        const d = union.toward(s); if (d) {
+          const ac = Math.atan2(d[0] * v[0] + d[1] * v[1] + d[2] * v[2], d[0] * u[0] + d[1] * u[1] + d[2] * u[2]);
+          const z1 = Math.min(L, 2.5 * r0), rr = r0 * 1.1, w = 0.35, dark = [0.07, 0.05, 0.04];
+          quad(ring(ac - w, 0, rr), ring(ac + w, 0, rr), ring(ac + w, z1, rr * 0.98), ring(ac - w, z1, rr * 0.98), 0, Math.min(1, z1 / L), dark);
+        }
+      }
+    }
     if (mark && !painted && onSeg(s, mark.c)) {
       painted = true;
       // out from the axis at angle ang (in the bundle's u, v) and z along it: the bark face there, a hair outside it

@@ -375,6 +375,7 @@ export class World {
     const root = { id: newId, parent: -1, piece: s.piece, a: p, b: s.b, r0: r, r1: s.r1, leaf: s.leaf, f: makeBundle(old.N) };
     if (s.yd) root.yd = 1;
     if (s.pl) root.pl = 1;
+    if (s.k) { root.k = s.k; delete s.k; }          // a branch's knot is at the segment's top end (treegen, D159)
     for (const k of this.kids(s.id)) this.segs.get(k).parent = root.id;
     this.segs.set(root.id, root);
     const P = makeBundle(old.N), D = root.f;
@@ -392,6 +393,8 @@ export class World {
     }
     if (np) P.at = Math.min(0.96, zp / np / zc);
     if (nd) D.at = Math.min(0.96, zd / nd / (L - zc));
+    // the wood below goes on bending as it was until its own load is next solved (host scratch; D159)
+    if (old.e0 !== undefined) { P.e0 = old.e0; P.e1 = old.e1; P.e2 = old.e2; }
     s.f = P;
     for (const nm of ['block', 'anchor', 'device']) {
       const node = this.rope[nm];

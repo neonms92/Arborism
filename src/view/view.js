@@ -13,7 +13,7 @@
 // CFG.BARK_OPACITY blends between them (the Tab menu).
 
 import * as THREE from 'three';
-import { segAxis, segLen, segParam, segRadius, lanyardLoop, playerName } from '../model/world.js';
+import { segAxis, segLen, segParam, segRadius, lanyardLoop, playerName, junctionStrength } from '../model/world.js';
 import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 import { bundleBasis, layout, CUT } from '../model/fibres.js';
 import { Flex, frameApply } from '../model/flex.js';
@@ -214,6 +214,28 @@ export class View {
     }
   }
 
+  /** What a segment's base is (wood.js draws it): 0 the stem going on, 1 a branch with a collar, 2 included bark (D159). */
+  makeUnion() {
+    const w = this.world;
+    const f = (s) => {
+      const p = w.segs.get(s.parent);
+      if (!p || p.piece !== s.piece) return 0;
+      if (CFG.INCLUDED_STRENGTH !== 1 && junctionStrength(w, s) === CFG.INCLUDED_STRENGTH) return 2;
+      return w.stemNext(p.id) === s.id ? 0 : 1;
+    };
+    // the way to the other stem of an included fork, square to this one: where the caught bark shows
+    f.toward = (s) => {
+      const p = w.segs.get(s.parent); if (!p) return null;
+      const sa = segAxis(s);
+      let o = w.stemNext(p.id) === s.id ? null : p;
+      if (!o) for (const k of w.kids(p.id)) if (k !== s.id) { o = w.segs.get(k); break; }
+      if (!o) return null;
+      const oa = segAxis(o), c = oa[0] * sa[0] + oa[1] * sa[1] + oa[2] * sa[2], d = [oa[0] - c * sa[0], oa[1] - c * sa[1], oa[2] - c * sa[2]];
+      const l = Math.hypot(d[0], d[1], d[2]); return l > 1e-6 ? d.map((x) => x / l) : null;
+    };
+    return f;
+  }
+
   dropPiece(id) {
     const p = this.pieces.get(id); if (!p) return;
     this.scene.remove(p.group);
@@ -233,7 +255,7 @@ export class View {
       this.pieces.set(id, p);
     }
     const segs = this.world.segsOf(id);
-    const { pos, col, lpos, barkSpan, leafSeg } = woodInto(segs, this.world.mark);
+    const { pos, col, lpos, barkSpan, leafSeg } = woodInto(segs, this.world.mark, this.unionOf || (this.unionOf = this.makeUnion()));
     const set = (mesh, arr, colors) => {
       mesh.geometry.dispose();
       const g = new THREE.BufferGeometry();

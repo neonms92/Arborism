@@ -225,7 +225,7 @@ export class Sim {
       if (body) for (const d of ev.segs) this.addCollider(this.world.segs.get(d.id), body);
     } else if (ev.t === 'divide') {
       const s = this.world.segs.get(ev.seg), body = this.bodies.get(s.piece);
-      this.structure.flex.copy(ev.seg, ev.newSeg);
+      this.structure.flex.copy(ev.seg, ev.newSeg); this.structure.flex.trim(ev.seg, ev.at);
       this.dropCollider(ev.seg); this.addCollider(s, body);
       this.addCollider(this.world.segs.get(ev.newSeg), body);
       this.players.onDivide(ev);
@@ -236,6 +236,7 @@ export class Sim {
       this.addCollider(this.world.segs.get(info.newSeg), body);
     } else if (ev.t === 'split') {
       if (!info.moved) return;
+      if (ev.at > 0) this.structure.flex.trim(ev.seg, ev.at);       // the wood left below the cut keeps its own bend
       const old = this.bodies.get(info.oldPiece);
       for (const id of info.moved) this.dropCollider(id);
       if (info.cutSeg !== info.root) { this.dropCollider(info.cutSeg); this.addCollider(this.world.segs.get(info.cutSeg), old); }

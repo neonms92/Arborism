@@ -2716,3 +2716,62 @@ checks 6 cm higher now. FM-55 gains SLOPE (-8 – 8°, a slab under him): 25 / 2
 must points (5 / 25 before the fix); in game on the street by the log truck he
 is up in about a second.
 
+
+D159 (2026-12-01, owner's playtest of D157): fibre zones made visible, a deep cut that bears down, the power line,
+branch unions. The owner's stance with it: earlier D-entries, conventions and tests are past guesses; overturn
+what stands in the way and say so. Overturned here: D157's `ZONE_AT` 0.9 (now 0.5, as the note asked), D157's
+"a zone never turns back into stiff wood", D157's "branches grow from the parent's axis and the saw skips the
+buried part" (they now start on its surface), and the tests FM-04 and FM-12 (their judges checked D157's and
+D13's behaviour, see below).
+
+- *Seeing it.* A zone forming emits a `zone` event (`why`: stretched, squeezed or saw; where; the face's normal)
+  and toasts "Fibres taking over (why): the trunk 1.2 m up" (not again for the same segment within
+  `ZONE_TOAST_GAP`, 5 s); view/zones.js draws a ring round the wood there, blue stretched, orange squeezed,
+  yellow saw, green when it turns rigid again, fading over 3 s. Tab → `KERF_DEBUG` labels every saw cut still
+  joining wood with what the kerf faces bear (kN), what the wood across it pulls or pushes (kN), the narrowest
+  gap (mm, "shut") and the lean of the stem above from vertical (°), live from aux `kz` (structure.kerfs()).
+  Tab → New tree → `TREE_LEAN` (°, -1 random) and `TREE_LEAN_AZ` (° round from +x, -1 random) feed Grow tree;
+  the random draws still happen so nothing else about the tree changes; yard trees keep their own lean.
+- *Why a 90 % cut held.* Three causes, all fixed. (1) Creep was off: `CREEP_TAU` shipped as 0 although D157
+  says 2 s. (2) A cut alone never made a zone: in the stiff solve a 0.5 m stem's 10 % strip carries its weight
+  far below `ZONE_AT`, and the stiff bend is spread evenly along the segment, so the kerf could shut in the
+  maths but not on screen. Now a bundle whose saw cut has severed `ZONE_SAW` (0.5) of its fibres becomes a zone
+  (the note's "saw touches the wood" trigger, from half the section: below that the wood left is a sound
+  section and the stiff solve is exact): the two sides are bodies and the kerf opens or sags shut as they move.
+  (3) The kerf was drawn 16 mm wider than cut; it is drawn at `KERF_WIDTH` now, so a shut kerf reads shut.
+  FM-24 at its default point (0.5 m, 90 %): zone at 1.5 s into the cut, kerf shut, the top 16 cm over.
+- *Rigid again.* A zone with every fibre elastic, no saw cut in its root segment, held to the standing tree,
+  bent less than `ZONE_BACK_ANGLE` (0.05 rad) and carrying under `ZONE_BACK` (0.5) of `ZONE_AT` for
+  `ZONE_BACK_TIME` (1 s) emits `rejoin`: its wood goes back into the standing piece, its root segment hangs
+  from its parent again, the body goes. A climbed limb stops swinging loose once the climber leaves.
+- *The power line.* Traced on seed "oak": a street line runs through the job tree's crown (standing wood does
+  not touch lines). When the tree goes loose, the crown drags the line and the tension climbs to 30 kN over
+  about 3 s; the line parted at its end link at the far pole, 18 m from the tree, because the sag's weight makes
+  that link a shade tighter than the rest: real, but with nothing to see. A line now parts at a link the wood
+  bears on when that link is within 10 % of the tightest. `LINE_BREAK_F` unchanged. Also, wood that comes
+  loose inside a line ignores it until clear (like D127 for wood in wood); in the traces it did not occur.
+- *Branch unions.* A branch starts on its parent's surface (its centre on the parent's end circle, at most 1.5
+  radii out for tight forks); the parent segment records the knot (`s.k`, the branch's radius), and a segment
+  with a knot splits along the grain at `KNOT_SHEAR` (0.7) of `SHEAR`. view draws a collar flare round every
+  branch base and a dark seam of caught bark on the inside of an included fork. The random draws are unchanged,
+  so every seed grows the same tree, its branches moved out to the surface.
+
+Tests rewritten: FM-04 judges the load at which wood goes live against `ZONE_AT` times the analytic breaking
+load (it goes live at half strength by design). FM-12 no longer requires "no split" or the stiff kerf's own
+closed flag (a cut this deep is a zone now); it requires the pinch, that the tree still stands and that it
+settles. The settle tracker judges zone bodies by where they are, not their read-back velocity (a body resting
+on its fibres reads part of a tick of gravity though it does not move). FM-24 gains `side` (where the cut comes
+from round the lean) and a 0.5 m default diameter.
+
+Not built: the note's part C (intact wood with no bundles and bark drawn from segment geometry, zones centred
+on the damage instead of the segment grid, merging zones, zones growing ahead of a running split, trunk
+tear-out under a failing limb). It changes what a segment is everywhere (about 60 places read `seg.f`), and
+doing it in the same change as the above would have left nothing to check against. The CLAUDE.md convention
+"bark and fibres are both drawn from seg.f" stays for now, with the collar and seam as the only exceptions.
+
+Known regression: FM-19 (barber chair) at its default point splits only 0.24 m up the stem (needs 1 m). It is
+`ZONE_AT` 0.5 that does it (same with the saw trigger off): the zone forms before the stiff split check fires,
+and the crack front inside a zone (D157 liveRip) stops after the first segment.
+
+My calls (unreviewed): `ZONE_SAW` 0.5, `ZONE_BACK` 0.5 / 1 s / 0.05 rad, `KNOT_SHEAR` 0.7, the collar's size
+(1.5 radii at the union), the 10 % rule for where a line parts, ring colours.
