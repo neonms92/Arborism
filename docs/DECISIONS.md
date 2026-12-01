@@ -2703,3 +2703,16 @@ in some corners (H 16, D 0.7, 92 %: a zone at 2.8° with no kerf contact). Now 3
 My calls (unreviewed): `ZONE_AT` 0.9, `CREEP_X` 1.5, `CREEP_TAU` 2 s, the collar and included-bark numbers, the
 crack front's pace, leaving FM-04 (which measures the load at which wood goes live and now sees half the analytic
 load, by design) and the other tests unchanged. Test shifts are in STATUS.md.
+
+D157 (2026-12-01, owner's bug report on D151): switched on lying on the street
+(nothing near), G.O.E. lay still for 4 s and then appeared upright. The
+street's camber left him at 92.7° from upright, so riseStep took him to be on
+his head and pushed his feet down into the road, which moved nothing until
+GOE_RISE_MAX gave up. He now swings his feet round only past GOE_RISE_HEAD
+(1.75 rad, 100°); lying about flat either way he lifts his head. And stand()
+checked the spot he stands on with clearAt's 5 cm fatter capsule, so any slab
+under him (a street patch, a kerb) sent him to the nearest clear spot: it
+checks 6 cm higher now. FM-55 gains SLOPE (-8 – 8°, a slab under him): 25 / 25
+must points (5 / 25 before the fix); in game on the street by the log truck he
+is up in about a second.
+

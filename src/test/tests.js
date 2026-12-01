@@ -928,11 +928,14 @@ export const TESTS = [
   },
   {
     id: 'FM-55', title: 'G.O.E. switched on while tipped over gets up smoothly', time: 12,
-    params: { TILT: P([20, 180], [0, 180], 90, '°'), ROLL: P([0, 90], [0, 90], 0, '°') },
+    params: { TILT: P([20, 180], [0, 180], 90, '°'), ROLL: P([0, 90], [0, 90], 0, '°'), SLOPE: P([-8, 8], [-15, 15], 0, '°') },
     async run(env, p) {
-      // a switched-off G.O.E. dropped at the origin tipped TILT backwards (about his right) then ROLL onto his side;
-      // his owner stands 4 m off. Once he lies still, his button is pressed.
-      const ctx = await env.ctx(), sim = ctx.sim, pl = sim.players;
+      // a switched-off G.O.E. dropped at the origin tipped TILT backwards (about his right) then ROLL onto his side,
+      // onto a slab sloping SLOPE about the x axis (lying on his back, his head end lower for SLOPE < 0: a street's
+      // camber or a kerb left him stuck, owner 2026-12-01); his owner stands 4 m off. Once he lies still, his button is pressed.
+      const ctx = await env.ctx(), sim = ctx.sim, pl = sim.players, R = sim.R;
+      const gy = sim.groundY(0, 0), sq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), p.SLOPE * DEG);
+      sim.rapier.createCollider(R.ColliderDesc.cuboid(3, 0.3, 3).setTranslation(0, gy + 0.05 - 0.3, 0).setRotation({ x: sq.x, y: sq.y, z: sq.z, w: sq.w }).setFriction(0.8));
       pl.add(1, 'Tester', 0x3a9be8, [], false, [-4, 0]);
       const g = new Goe(sim, 0, 1), b = g.spawn([0, 0]);
       sim.goe.bots.set(b.id, g);
@@ -941,7 +944,7 @@ export const TESTS = [
       const qb = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), p.ROLL * DEG);
       const q = qb.multiply(qa);
       b.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
-      b.body.setTranslation({ x: 0, y: sim.groundY(0, 0) + 1.0, z: 0 }, true);
+      b.body.setTranslation({ x: 0, y: gy + 1.0, z: 0 }, true);
       await ctx.run(3);
       const tiltOf = () => { const r = b.body.rotation(); return Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (r.x * r.x + r.z * r.z)))) / DEG; };
       const m = { tilt0: +tiltOf().toFixed(1), stood: false, riseT: NaN, maxW: 0, jump: NaN, tiltAtStand: NaN, inj: 0 };
