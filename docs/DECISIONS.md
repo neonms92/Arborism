@@ -2649,3 +2649,10 @@ crosses between rails and under the low rail of two-rail and split rail fences
 and through the chipper's cage over the chassis; it hits a rail, a hoop and the
 engine cover. My calls (unreviewed): the disc size, strobe period and glow sizes,
 light strengths, nav lights on the front arms.
+
+D156 (2026-12-01, owner's question): the drone's camera tilts on a gimbal.
+Others saw the camera as a fixed ball under the nose. It now hangs in a small
+yoke and turns up and down with the pilot's pitch (aux dr[4], eased like the
+rest of the pose), less the body's forward lean, so it points where the pilot
+looks, from -1.6 rad (straight down) to +0.5 rad. View only. My call
+(unreviewed): those limits.
