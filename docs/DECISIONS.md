@@ -3044,3 +3044,29 @@ tipping back (pushed at the shins), harmless for 3 s. The presser owns him and g
 - The sticker goes to the presser only if they are still in the game when he comes out.
 - Arm look: orange, elbow up, parks over the pedestal; the plate has a scored grid; the sticker art is his head
   and shoulders under the hard hat, the print head above, the body still in layers.
+
+## D168 — Fix: the bar in the kerf set off lengthwise splits (2026-12-01)
+
+Owner, in play after PR #140: a level back cut, no notch; when the fibres took over the trunk "swelled" about
+20 cm and the swelling climbed the trunk about 1 m a frame, with the saw still in the cut. PR #139 was fine.
+
+Cause: a lengthwise split (rip) running up the trunk, one segment every few ticks. Each split-off half is drawn
+as a tube joined at the segment above like a branch, so its union fillet bulges out of the trunk (that drawing is
+older than D164; rips were just rare). The split came from D164's bar in the kerf: while the saw lies in a fibre
+zone's kerf, its faces squeeze the bar, and the split check (`liveRip`, and `ripCheck` for stiff wood) counted
+those squeezed kerf fibres as severed wood whose load had to shear round into the uncut wood. It doesn't: a kerf
+bearing on the bar (or on itself) carries its squeeze straight across the cut. Headless, with the bar left in
+the kerf as the game's saw does: FM-11 (level cut, no notch) split in 19 of 81 runs, all before 45° over; with
+the bar out, none. The tests missed it because the harness only marked the bar in stiff wood, not in a zone.
+
+Fix (general, no special case for the saw):
+1. In both split checks a kerf fibre whose faces bear counts as whole wood (`intact` in `liveRip` and
+   `ripCheck`).
+2. A bar only takes up the room the kerf still has when it is first counted in a zone fibre (`j.gb`), so a zone
+   forming with the bar in it, or a bar counted again, never squeezes the faces at once.
+3. The harness marks the bar in a zone's own kerf while a cut is in progress, as the saw does (`barInKerf`).
+Results (bar in the kerf): FM-11 0 splits (was 19), 80/81. FM-10 105/113 checks without step cost (was 102),
+early splits 14 (15 with no bar at all). FM-12 29/49, FM-19 12/33, FM-04 19/49, FM-24 49/49, FM-14 20/81.
+
+Open (not changed here): a split-off half is drawn as a branch union and bulges; the barber-chair slab work
+(next) redraws split halves.
