@@ -90,6 +90,20 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Wood Model step 3, part 1: hinges that steer (D163, 2026-12-01)
+
+Notch felling now lands within 10° of the notch's aim on 112 of FM-10's 113 must points (102 pass every
+check; 32 did before). Causes fixed: the hinge's pull was out of step with Rapier's substeps (a hanging trunk
+crept off its hinge), a notch across a segment end only half counted (a patch now spans the cut), the surge
+rule snapped lightly loaded fibres, and hinge fibres strained over most of a metre of grain. FM-10 drives a
+felling wedge for trees that sit back, and cuts the hinge of one left hanging. Every test that forms a patch
+checks it forms without a jump (≤ 1 mm, ≤ 2% speed). FM-11 (no notch) gets the same wedge and passes 80/81
+(was 48). FM-14 got worse (thick straps hold the limb up). Smoke: FM-10 and FM-11 pass; FM-14 and FM-19 fail
+(FM-19's default point splits 0.97 m of the 1 m asked), FM-05, 12, 13, 20 as before.
+To check in game: fell with a proper notch and hinge, at small and no lean (wedge or push the tree); it should
+fold on the hinge and go where the notch points.
+Not built yet (part 2): the live-patch cap, patch growth ahead of cracks, bundles out of intact wood, cut faces.
+
 ## Wood Model step 2: the tree swings as a rod (D162, 2026-12-01)
 
 Each stem swings at its own natural frequency (trunk about 0.5 Hz, limbs 1.5–5 Hz, twigs about 4 Hz) instead

@@ -176,6 +176,9 @@ export const CFG = {
   INCLUDED_RATIO: 0.7,     // ...where the smaller stem is at least this fraction of the other's radius
   INCLUDED_STRENGTH: 0.45, // ...and that union is only this strong
   ZONE_AT: 0.5,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157, D159)
+  PULL_OUT: 1,             // how much of its pull a stretched fibre loses as it pulls out of the wood, by the time it snaps (0 = none) (D163)
+  GAUGE_MIN: 0.02,         // m, the shortest stretch of grain a patch's fibres strain over (a thin hinge) (D163)
+  PATCH_REACH: 1,          // a fibre patch takes in cuts this many stem diameters either side of its face, across segment ends (D163)
   ZONE_SAW: 0.5,           // ...or once the saw has severed this fraction of its fibres (1 = never) (D159)
   ZONE_BACK: 0.5,          // a zone with nothing cut or broken is rigid wood again once its load stays under this fraction of ZONE_AT... (0 = never)
   ZONE_BACK_TIME: 1,       // s ...for this long
@@ -184,7 +187,7 @@ export const CFG = {
   CREEP_X: 1.5,            // squeezed wood in a zone creeps towards this many times its elastic shortening at COMP (scaled by load / COMP)
   CREEP_TAU: 2,            // s, how fast it creeps there (0 = no creep)
   BREAK_STRAIN: 0,         // a live fibre snaps once stretched this fraction of its length (0 = use FIBRE_STRETCH instead)
-  SURGE_RATIO: 2,          // a live fibre snaps if its pull grows this many times within SURGE_TIME (0 = off)
+  SURGE_RATIO: 0,          // a live fibre snaps if its pull grows this many times within SURGE_TIME (0 = off)
   SURGE_TIME: 0.2,         // s
   SURGE_MIN: 0.03,         // ... counting only from a pull of at least this fraction of its tensile strength
   FOLD_DAMP: 0.1,          // s, drag on folding fibres (plies rubbing): this times a solid fibre's bending stiffness
