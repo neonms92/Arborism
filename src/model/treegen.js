@@ -40,6 +40,16 @@ const PIPE = 2.5;             // radius ~ (foliage carried)^(1 / PIPE)
 const TAPER = 0.6;            // ...times (1 + TAPER * share of the stem's length beyond the node): stems thicken towards their base
 const arcOf = (s, n) => n * NODE;   // nodes are laid NODE apart (the last of a shoot may be closer; close enough for taper)
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const SPREAD = 0.55;          // rad: a side shoot leaves its stem at least this wide (only the codominant fork is tighter)
+/** dir turned away from the parent's direction pd until they are at least SPREAD apart. */
+function spread(dir, pd) {
+  const d = norm(dir), c = d[0] * pd[0] + d[1] * pd[1] + d[2] * pd[2];
+  if (c <= Math.cos(SPREAD)) return d;
+  let o = [d[0] - pd[0] * c, d[1] - pd[1] * c, d[2] - pd[2] * c];
+  if (Math.hypot(o[0], o[1], o[2]) < 1e-6) o = Math.abs(pd[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  o = norm(o);
+  return norm([pd[0] * Math.cos(SPREAD) + o[0] * Math.sin(SPREAD), pd[1] * Math.cos(SPREAD) + o[1] * Math.sin(SPREAD), pd[2] * Math.cos(SPREAD) + o[2] * Math.sin(SPREAD)]);
+}
 
 /**
  * Grow the tree's stems, year by year. Returns {stems, Y} where each stem is
@@ -118,7 +128,7 @@ export function growStems(seed, origin = [0, 0, 0], o = treeShape()) {
           const first = !firstDone && h >= (1 - crown) * H;
           if (first) firstDone = true;
           const lmax = (first ? 5.6 : rnd(2.6, 4.8)) * (1 - 0.45 * frac) * blen;
-          mk(stems.indexOf(s), ni, y, 1, s.pts[ni], dir, lmax, 5, 0.075, 0.09);
+          mk(stems.indexOf(s), ni, y, 1, s.pts[ni], spread(dir, s.dir), lmax, 5, 0.075, 0.09);
         }
       }
     }
@@ -134,7 +144,7 @@ export function growStems(seed, origin = [0, 0, 0], o = treeShape()) {
         for (let c2 = count(2.2 * NODE, 1); c2 > 0 && budget < cap; c2--) {
           const a2 = rnd(0, Math.PI * 2), tl = rnd(1.0, 2.2) * blen;
           const d2 = [s.dir[0] * 0.5 + Math.cos(a2), 0.3 + rnd(0, 0.6), s.dir[2] * 0.5 + Math.sin(a2)];
-          mk(i, ni, y, 2, s.pts[ni], d2, tl, 2, 0.11, 0.14);
+          mk(i, ni, y, 2, s.pts[ni], spread(d2, s.dir), tl, 2, 0.11, 0.14);
         }
       }
     }
@@ -162,7 +172,7 @@ function pipe(stems, y, Y) {
     // units beyond each node: own tip, plus each living child at or beyond it
     const add = new Float32Array(s.pts.length);
     for (const k of s.kids) if (stems[k].died < 0) add[Math.min(stems[k].at, s.pts.length - 1)] += tips[k];
-    let u = 1;
+    let u = s.order === 0 ? 4 : s.order === 1 ? 1.5 : 1;     // apical dominance: a leader's own shoot outweighs a side shoot
     for (let n = s.pts.length - 1; n >= 0; n--) {
       u += add[n];
       // the foliage carried sets the wood's share; the lever arm below it (distance to the tip) thickens it further down

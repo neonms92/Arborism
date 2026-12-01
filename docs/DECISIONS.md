@@ -2792,6 +2792,8 @@ a no-jump check), Deck pass. This is step 1. Physics still runs on segments; the
   The leader forks into two codominant stems with chance `TREE_FORK` (0.5), at 45–65 % of the height: the
   tight V that traps bark. Radius per node per year from the pipe model (foliage carried ^ 1/2.5) times a
   taper with distance to the tip, never shrinking: each year is a ring. Every node keeps its radius history.
+  A leader's own shoot counts as 4 units of foliage and a limb's as 1.5 (apical dominance), and side shoots
+  leave at least 0.55 rad from their stem: without both, most small crown forks came out as included bark.
 - *Segments* are cut from the stems at about `SEG_LEN`, with a break at every living child's junction, so
   children still start at a parent segment's end (on its surface, D159). New per-segment fields: `g` (rings
   at each end) and `kn` (knots of shed branches buried in it: where, direction, radius, born, died). They
