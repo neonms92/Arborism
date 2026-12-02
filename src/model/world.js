@@ -13,7 +13,7 @@
 // loader: the grapple loader and the log truck, model/loader.js (null = none)
 // mark: the orange X sprayed on the job tree {c:[3] on its axis, n:[3] out to the paint}, piece-local (null = none)
 
-import { makeBundle, cutFibres, packBundle, unpackBundle, gridFor, layout, bundleBasis, CUT, isGone, setGone, presence } from './fibres.js';
+import { makeBundle, cutFibres, sawMark, setSlope, slopeOf, packBundle, unpackBundle, gridFor, layout, bundleBasis, CUT, isGone, setGone, presence } from './fibres.js';
 import { CFG } from '../config.js';
 import { newPaving, crackPaver, packPaving, unpackPaving } from './pavers.js';
 import { addChips } from './chipper.js';
@@ -239,7 +239,12 @@ export class World {
       case 'cut': {                 // the saw severed fibres i[] at z[] (m from the segment base)
         const s = this.segs.get(ev.seg); if (!s) break;
         if (ev.at !== undefined) s.f.at = ev.at;
-        cutFibres(s.f, ev.i, ev.z);
+        cutFibres(s.f, ev.i, ev.z, ev.g);
+        break;
+      }
+      case 'kerf': {                // the saw cut fibres i[] at z[] of a segment whose cut a fibre zone's joint took (D171):
+        const s = this.segs.get(ev.seg); if (!s) break;   // only a mark on the wood, for drawing (model/bark.js)
+        sawMark(s.f, ev.i, ev.z, ev.z, ev.g);
         break;
       }
       case 'divide': {              // one segment becomes two (same piece), so each cut plane has its own bundle
@@ -375,7 +380,7 @@ export class World {
   // fibre ends here, trimmed to where it was sawn). parting = false: a
   // bookkeeping division; each severed fibre stays severed on its own side.
   _divide(s, at, newId, parting) {
-    const L = segLen(s), zc = at * L, p = lerp3(s.a, s.b, at), r = segRadius(s, at), old = s.f, n = old.n;
+    const L = segLen(s), zc = at * L, p = lerp3(s.a, s.b, at), r = segRadius(s, at), old = s.f, n = old.n, kh = CFG.KERF_WIDTH / 2;
     const root = { id: newId, parent: -1, piece: s.piece, a: p, b: s.b, r0: r, r1: s.r1, leaf: s.leaf, f: makeBundle(old.N) };
     if (s.yd) root.yd = 1;
     if (s.pl) root.pl = 1;
@@ -395,10 +400,17 @@ export class World {
     for (let i = 0; i < n; i++) {
       P.lo[i] = old.lo ? old.lo[i] : 0; P.hi[i] = zc;
       D.lo[i] = 0; D.hi[i] = (old.hi ? old.hi[i] : L) - zc;
+      // the slopes the saw cut at, and its marks, go with the side they are on (D171)
+      // (parted: the stump's side ends at the kerf's lower edge, the far side starts at its upper edge)
+      for (let w = 0; w < 2; w++) { const g = slopeOf(old, i, w); if (g) { if (!parting || w === 0) setSlope(P, i, g, parting ? 2 : w); if (!parting || w === 1) setSlope(D, i, g, parting ? 2 : w); } }
+      const mk = old.sk && old.sk[2 * i] === old.sk[2 * i] ? [old.sk[2 * i], old.sk[2 * i + 1]] : null;
+      if (mk) { if ((mk[0] + mk[1]) / 2 < zc) sawMark(P, [i], [mk[0]], [mk[1]]); else sawMark(D, [i], [mk[0] - zc], [mk[1] - zc]); }
       if (old.state[i] !== CUT) continue;
       if (isGone(old, i)) { setGone(P, i); setGone(D, i); continue; }      // not in this wood on either side
       const mid = (old.zmin[i] + old.zmax[i]) / 2;
-      if (parting) { P.hi[i] = old.zmin[i]; D.lo[i] = old.zmax[i] - zc; }
+      // parted at a saw cut: each side ends half a kerf back from where the bar went, the wood the chain took out
+      // (D171; before, the two faces met, and the bark ran on unbroken over the kerf)
+      if (parting) { P.hi[i] = Math.max(P.lo[i], old.zmin[i] - kh); D.lo[i] = Math.min(D.hi[i], old.zmax[i] - zc + kh); }
       else if (mid < zc) { P.state[i] = CUT; P.zmin[i] = old.zmin[i]; P.zmax[i] = old.zmax[i]; P.ncut++; zp += mid; np++; }
       else { D.state[i] = CUT; D.zmin[i] = old.zmin[i] - zc; D.zmax[i] = old.zmax[i] - zc; D.ncut++; zd += mid - zc; nd++; }
     }
@@ -432,7 +444,7 @@ export class World {
       if (f.ncut) {
         if (!f.lo) { f.lo = new Float32Array(n); f.hi = new Float32Array(n).fill(L); }
         let gone = 0;
-        for (let i = 0; i < n; i++) if (f.state[i] === CUT) { if (isGone(f, i)) { gone++; continue; } f.lo[i] = f.zmax[i]; f.state[i] = 0; }
+        for (let i = 0; i < n; i++) if (f.state[i] === CUT) { if (isGone(f, i)) { gone++; continue; } f.lo[i] = Math.min(f.hi[i], f.zmax[i] + CFG.KERF_WIDTH / 2); f.state[i] = 0; }
         f.ncut = gone; f.at = 0;
       }
     }

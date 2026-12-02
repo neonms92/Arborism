@@ -68,7 +68,7 @@ export function sawStep(sim, p, inp, dt, can, aim) {
     const n = _d.crossVectors(sw.b, sw.f), up = n.y >= 0 ? 1 : -1;
     const b2 = rotate(_d0.copy(sw.b), n, dy * up), f2 = rotate(_d1.copy(sw.f), n, dy * up);
     rotate(f2, b2, dp * up);
-    const res = probe(sim, _c0.copy(sw.A).addScaledVector(b2, -half), _c1.copy(sw.A).addScaledVector(b2, half));
+    const res = probe(sim, _c0.copy(sw.A).addScaledVector(b2, -half), _c1.copy(sw.A).addScaledVector(b2, half), f2);
     if (!res.block.length) { sw.b.copy(b2).normalize(); sw.f.copy(f2).addScaledVector(sw.b, -f2.dot(sw.b)).normalize(); }
     else blockers.push(...res.block);
     pinch = res.pinch;
@@ -76,7 +76,7 @@ export function sawStep(sim, p, inp, dt, can, aim) {
   // 2. throttle presses the bar forward from wherever it is; the planted point goes with it
   if (run) {
     const A2 = _h.copy(sw.A).addScaledVector(sw.f, CFG.SAW_FEED * inp.rt * dt);
-    const res = probe(sim, _c0.copy(A2).addScaledVector(sw.b, -half), _c1.copy(A2).addScaledVector(sw.b, half));
+    const res = probe(sim, _c0.copy(A2).addScaledVector(sw.b, -half), _c1.copy(A2).addScaledVector(sw.b, half), sw.f);
     if (!res.block.length) sw.A.copy(A2); else blockers.push(...res.block);
     pinch = Math.max(pinch, res.pinch);
   }
@@ -107,8 +107,10 @@ export function sawStep(sim, p, inp, dt, can, aim) {
       sim.awards.sawed(p.id, b.seg);
       if (!sim.world.segs.get(b.seg)?.yd) sim.awards.credit('chop', p.id, b.A);   // this player's share of the sawing (stickers, D106)
       const g = b.live ? 'L' + b.live : b.seg;
-      let e = done.get(g); if (!e) done.set(g, e = { b, i: [], z: [] });
-      e.i.push(b.i); e.z.push(+b.z.toFixed(4));
+      let e = done.get(g); if (!e) done.set(g, e = { b, i: [], z: [], segs: [], si: [], gs: [] });
+      e.i.push(b.i); e.z.push(+b.z.toFixed(4)); e.segs.push(b.seg); e.si.push(b.si ?? b.i); e.gs.push(b.g);
+      // along the grain: the whole length the bar lay along it
+      if (b.z2 > b.z + 1e-4) { e.i.push(b.i); e.z.push(+b.z2.toFixed(4)); e.segs.push(b.seg); e.si.push(b.si ?? b.i); e.gs.push(b.g); }
     }
     sw.prog = prog;
     for (const e of done.values()) sever(sim, e);
@@ -142,10 +144,12 @@ function ropeSpans(sim, at, len = CFG.BAR_LEN) {
 /** Sever fibres e.i at e.z of bundle e.b ({seg} or {live: piece id}). Also used by the test harness's scripted cuts. */
 export function sever(sim, e) {
   const w = sim.world, b = e.b;
-  if (b.live) { sim.structure.cutLive(b.live, e.i); return; }
+  if (b.live) { liveCut(sim, b.live, e); return; }
   const s = w.segs.get(b.seg); if (!s) return;
   const L = segLen(s), f = s.f, zm = e.z.reduce((a, x) => a + x, 0) / e.z.length;
   const ev = { t: 'cut', seg: s.id, i: e.i, z: e.z };
+  const sl = e.gs && e.gs[0];      // the slope of the plane the chain cut in (one plane per segment per tick)
+  if (sl) ev.g = [+sl[0].toFixed(3), +sl[1].toFixed(3)];
   if (f.ncut === 0) {
     let at = zm / L;
     if (s.parent >= 0 && zm < 0.05) at = 0; else at = Math.min(0.96, Math.max(0.04, at));
@@ -161,11 +165,25 @@ export function sever(sim, e) {
 }
 
 /**
- * What a bar lying from c0 to c1 (world) touches.
+ * Fibres a fibre zone's joint holds were sawn: the joint takes the cut (e.i: its fibres), and the wood the bar
+ * went through gets the saw's mark where it went (e.segs, e.si, e.z: segment, its own fibre, place), so the bark
+ * and the fibres are drawn cut there (D171). Also used by the test harness's scripted cuts.
+ */
+export function liveCut(sim, piece, e) {
+  if (e.segs) {
+    const by = new Map();
+    for (let k = 0; k < e.i.length; k++) { let m = by.get(e.segs[k]); if (!m) by.set(e.segs[k], m = { i: [], z: [], g: e.gs && e.gs[k] }); m.i.push(e.si[k]); m.z.push(e.z[k]); }
+    for (const [seg, m] of by) sim.emit(m.g ? { t: 'kerf', seg, i: m.i, z: m.z, g: [+m.g[0].toFixed(3), +m.g[1].toFixed(3)] } : { t: 'kerf', seg, i: m.i, z: m.z });
+  }
+  sim.structure.cutLive(piece, e.i);
+}
+
+/**
+ * What a bar lying from c0 to c1 (world), feeding along fd (world, unit), touches.
  * block: fibres of solid wood in its way [{seg, i, z, live?}]
  * pinch: compressive force (N) carried by closed kerfs the bar is lying in
  */
-function probe(sim, c0, c1) {
+function probe(sim, c0, c1, fd) {
   const w = sim.world, block = [];
   let pinch = 0;
   const liveAt = new Map();          // seg id -> [piece id, joint, isRootSide]
@@ -178,10 +196,24 @@ function probe(sim, c0, c1) {
     const fr = sim.structure.flex.frame(s.id), lc = fr ? [frameInverse(fr, pl[0]), frameInverse(fr, pl[1])] : pl;
     const rmax = Math.max(s.r0, s.r1);
     if (segDistA(lc[0], lc[1], s.a, s.b).d > rmax + 0.02) continue;
+    // the plane the chain cuts in (the bar and the way it feeds), here: a fibre is severed where it crosses it
+    let pn = null;
+    if (fd) {
+      const q = sim.toLocal(s.piece, _p.copy(c0).add(fd)), qa = fr ? frameInverse(fr, q) : q, l0 = lc[0], l1 = lc[1];
+      const bd = [l1[0] - l0[0], l1[1] - l0[1], l1[2] - l0[2]], fv = [qa[0] - l0[0], qa[1] - l0[1], qa[2] - l0[2]];
+      const nn = [bd[1] * fv[2] - bd[2] * fv[1], bd[2] * fv[0] - bd[0] * fv[2], bd[0] * fv[1] - bd[1] * fv[0]], nl = Math.hypot(nn[0], nn[1], nn[2]);
+      if (nl > 1e-9) pn = { n: [nn[0] / nl, nn[1] / nl, nn[2] / nl], o: l0 };
+    }
     const f = s.f, L = segLen(s), Ly = layout(f.N), ax = segAxis(s), { u, v } = bundleBasis(ax);
     const lv = liveAt.get(s.id);
     const liveSameAxis = lv && (lv[2] || Math.abs(ax[0] * lv[1].n[0] + ax[1] * lv[1].n[1] + ax[2] * lv[1].n[2]) > 0.99);
     const zone = Math.max(0.05, 0.6 * s.r0), fa = Ly.dA * s.r0 * s.r0;
+    // the cut plane's slope across this bundle (dz per m along u, v): the kerf, its faces and the bark go with it (D171)
+    let g = null;
+    if (pn) {
+      const nz = pn.n[0] * ax[0] + pn.n[1] * ax[1] + pn.n[2] * ax[2];
+      if (Math.abs(nz) > 0.16) g = [-(pn.n[0] * u[0] + pn.n[1] * u[1] + pn.n[2] * u[2]) / nz, -(pn.n[0] * v[0] + pn.n[1] * v[1] + pn.n[2] * v[2]) / nz];
+    }
     // One owner per piece of wood (D157): a branch grows from its parent stem's axis, so its first few
     // centimetres lie inside the stem. That wood is the stem's (a knot in it): the saw cuts the stem's fibres
     // there, not the branch's.
@@ -191,16 +223,40 @@ function probe(sim, c0, c1) {
       const X = Ly.X[i], Y = Ly.Y[i];
       const p0 = [s.a[0] + (u[0] * X + v[0] * Y) * s.r0, s.a[1] + (u[1] * X + v[1] * Y) * s.r0, s.a[2] + (u[2] * X + v[2] * Y) * s.r0];
       const p1 = [s.b[0] + (u[0] * X + v[0] * Y) * s.r1, s.b[1] + (u[1] * X + v[1] * Y) * s.r1, s.b[2] + (u[2] * X + v[2] * Y) * s.r1];
-      const r = segDistA(lc[0], lc[1], p0, p1), z = r.t * L;
+      const r = segDistA(lc[0], lc[1], p0, p1);
       const hw = (s.r0 + (s.r1 - s.r0) * r.t) / f.N;
       if (r.d > hw * 0.9 + 0.004) continue;
-      if (z < (f.lo ? f.lo[i] : 0) - 1e-4 || z > (f.hi ? f.hi[i] : L) + 1e-4) continue;      // this fibre ends before here
+      // where the cut plane crosses this fibre, not the bar's nearest point to it: on a slanted cut the bar reaches
+      // a fibre ahead of the plane meeting it, and the bark and the cut face go where the chain does (D171). A bar
+      // lying along the fibre (a cut along the grain) runs through it for as long as the two lie together.
+      let t = r.t, t2 = -1;
+      const dd0 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], bv = [lc[1][0] - lc[0][0], lc[1][1] - lc[0][1], lc[1][2] - lc[0][2]];
+      const dl = Math.hypot(dd0[0], dd0[1], dd0[2]) || 1, bl = Math.hypot(bv[0], bv[1], bv[2]) || 1;
+      const cs = Math.abs(dd0[0] * bv[0] + dd0[1] * bv[1] + dd0[2] * bv[2]) / (dl * bl);
+      if (cs > 0.9) {
+        // (the stretch of fibre within reach of the bar, and on the bar's length)
+        const tp = (P) => ((P[0] - p0[0]) * dd0[0] + (P[1] - p0[1]) * dd0[1] + (P[2] - p0[2]) * dd0[2]) / (dl * dl);
+        const ta = tp(lc[0]), tb = tp(lc[1]), th = hw * 0.9 + 0.004, hl = Math.sqrt(Math.max(0, th * th - r.d * r.d)) / Math.max(1e-3, Math.sqrt(1 - cs * cs)) / dl;
+        const a0 = Math.max(0, Math.min(ta, tb), r.t - hl), a1 = Math.min(1, Math.max(ta, tb), r.t + hl);
+        if ((a1 - a0) * L > CFG.KERF_WIDTH) { t = a0; t2 = a1; }
+      }
+      if (pn && t2 < 0) {
+        const dd = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], den = pn.n[0] * dd[0] + pn.n[1] * dd[1] + pn.n[2] * dd[2];
+        if (Math.abs(den) > 0.2 * L) {
+          t = (pn.n[0] * (pn.o[0] - p0[0]) + pn.n[1] * (pn.o[1] - p0[1]) + pn.n[2] * (pn.o[2] - p0[2])) / den;
+          // the plane meets this fibre beyond the segment's end: the segment next to it holds that place, and the saw meets it there
+          if (t < -CFG.KERF_WIDTH / L || t > 1 + CFG.KERF_WIDTH / L) continue;
+          t = Math.min(1, Math.max(0, t));
+        }
+      }
+      const z = t * L, z2 = t2 < 0 ? z : t2 * L;
+      const ends = z2 < (f.lo ? f.lo[i] : 0) - 1e-4 || z > (f.hi ? f.hi[i] : L) + 1e-4;      // this fibre ends before here
       if (host) {
         const q = [p0[0] + (p1[0] - p0[0]) * r.t - host.b[0], p0[1] + (p1[1] - p0[1]) * r.t - host.b[1], p0[2] + (p1[2] - p0[2]) * r.t - host.b[2]];
         const qa = q[0] * hax[0] + q[1] * hax[1] + q[2] * hax[2];
         if (Math.hypot(q[0] - qa * hax[0], q[1] - qa * hax[1], q[2] - qa * hax[2]) < host.r1) continue;     // inside the stem
       }
-      if (f.state[i] === CUT && z > f.zmin[i] - CFG.KERF_WIDTH && z < f.zmax[i] + CFG.KERF_WIDTH) {
+      if (!ends && f.state[i] === CUT && z > f.zmin[i] - CFG.KERF_WIDTH && z2 < f.zmax[i] + CFG.KERF_WIDTH) {
         // lying in an existing kerf: free to move, unless the kerf has closed on the bar (it fills all but KERF_CLEAR of it, D164)
         barIn(f, i, sim.tick);
         if (f.act[i]) pinch += Math.max(0, -CFG.KERF_CONTACT * CFG.COMP / CFG.COMP_STRAIN * kerfStrain(f, i, f.e0 + f.e1 * X * s.r0 + f.e2 * Y * s.r0)) * Ly.dA * s.r0 * s.r0;
@@ -210,7 +266,7 @@ function probe(sim, c0, c1) {
       const wf = lv ? null : sim.structure.windowFibre(s.id, i, z);
       if (wf) {
         const J = wf[1], k = wf[2];
-        if (J.st[k] === 0) block.push({ seg: s.id, i: k, z, A: fa, live: wf[0] });
+        if (J.st[k] === 0) { if (!ends) block.push({ seg: s.id, i: k, si: i, z, z2, A: fa, live: wf[0], g }); }
         else { if (J.st[k] === 1) markBar(J, k, sim.tick); }
         if (J.st[k] !== 0 && J.force[k] < 0) pinch -= J.force[k] * CFG.MOR * (J.str || 1) * layout(J.N).dA * J.R * J.R;
         continue;
@@ -218,13 +274,14 @@ function probe(sim, c0, c1) {
       // the last fibres of a live bundle are cut where the two bodies meet
       if (liveSameAxis && (lv[2] ? z < zone : z > L - zone)) {
         const J = lv[1];
-        if (J.st[i] === 0) block.push({ seg: s.id, i, z, A: fa, live: lv[0] });
+        if (J.st[i] === 0) { if (!ends) block.push({ seg: s.id, i, si: i, z, z2, A: fa, live: lv[0], g }); }
         else if (J.st[i] === 1) markBar(J, i, sim.tick);
         // a kerf in a fibre zone that the wood has sagged shut bears on the bar (D157)
         else if (J.force[i] < 0) pinch -= J.force[i] * CFG.MOR * (J.str || 1) * Ly.dA * J.R * J.R;
         continue;
       }
-      block.push({ seg: s.id, i, z, A: fa });
+      if (ends) continue;
+      block.push({ seg: s.id, i, z, z2, A: fa, g });
     }
   }
   return { block, pinch };

@@ -8,7 +8,9 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE, TEST_DEFAULTS } from '../config.js';
 import { segLen, segAxis, segMass, lerp3 } from '../model/world.js';
-import { layout, gridFor, kerfStrain } from '../model/fibres.js';
+import { layout, gridFor, kerfStrain, bundleBasis } from '../model/fibres.js';
+import { barkSpans, ownerOf } from '../model/bark.js';
+import { sawStep, segDist } from '../sim/saw.js';
 import { generateTree } from '../model/treegen.js';
 import { trunkOf } from '../model/stands.js';
 import { frameApply } from '../model/flex.js';
@@ -1219,6 +1221,94 @@ export const TESTS = [
       is('the presser got the Fresh print sticker', m.sticker === 0, m.sticker),
     ],
     view: () => ({ target: [7.3, 1.9, 0], dist: 6, yaw: 0.7, pitch: 0.3 }),
+  },
+  {
+    id: 'FM-61', title: 'The saw cuts the bark where the bar goes through it, at any angle', time: 20,
+    params: {
+      WOOD: P(list('trunk', 'limb'), list('trunk', 'limb'), 'trunk'),
+      TILT: P([0, 70], [0, 80], 45, '°'), ROLL: P([-60, 60], [-90, 90], 0, '°'), DEPTH: P([0.3, 0.7], [0.15, 0.9], 0.5),
+    },
+    async run(env, p) {
+      // The real saw (sim/saw.js sawStep) at full throttle, its bar put square across the wood from the side (a
+      // 50 cm trunk) or from above (a 20 cm limb), then the plane it cuts in tilted TILT about the bar (a notch's
+      // sloping cut at 45-70°) and rolled ROLL about the way it feeds (an oblique cut; 90 = along the grain). It
+      // feeds until it is DEPTH of the way through. Every tick, where the bar passes through the skin of bark is
+      // noted; at the end each of those places must have no bark drawn over it (model/bark.js, which the view
+      // draws with). The last few cm of feed are left out: the chain has not yet reached the wood behind them.
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world;
+      let a, C, o, R;
+      if (p.WOOD === 'limb') { const m = ctx.limb(3, 0.2, 0); a = new THREE.Vector3(...m.axis); C = new THREE.Vector3(...m.base).addScaledVector(a, 1); o = new THREE.Vector3(0, 1, 0); R = m.R(1); }
+      else { const m = ctx.stem(6, 0.5); a = new THREE.Vector3(0, 1, 0); C = new THREE.Vector3(0, 1.85, 0); o = new THREE.Vector3(1, 0, 0); R = m.R(1.85); }
+      sim.awards.begin();
+      const f0 = o.clone().negate(), b = new THREE.Vector3().crossVectors(a, f0).normalize();
+      const f = f0.clone().multiplyScalar(Math.cos(p.TILT * DEG)).addScaledVector(a, -Math.sin(p.TILT * DEG)).normalize();
+      b.applyAxisAngle(f, p.ROLL * DEG);
+      const Rb = R * 1.075, len = Math.max(CFG.BAR_LEN, CFG.BAR_FIT * 2 * R), half = len / 2;
+      // start with the whole bar clear of the bark
+      const A = C.clone().addScaledVector(f, -(Rb + 0.03));
+      const clear = () => { const r = segDist(A.clone().addScaledVector(b, -half), A.clone().addScaledVector(b, half), C.clone().addScaledVector(a, -2), C.clone().addScaledVector(a, 2)); return r.d > Rb + 0.01; };
+      for (let k = 0; k < 200 && !clear(); k++) A.addScaledVector(f, -0.01);
+      // how far the bar must feed to be DEPTH of the way across the wood (along the way it feeds)
+      const A0 = A.clone(), into = C.clone().sub(A0).dot(f) - Rb / Math.max(0.3, Math.cos(p.TILT * DEG)), target = into + p.DEPTH * 2 * Rb / Math.max(0.3, Math.cos(p.TILT * DEG));
+      const pl = { id: 1, body: { translation: () => ({ x: C.x + o.x, y: C.y - CFG.EYE, z: C.z + o.z }) }, input: { pitch: 0, yaw: 0 }, pinchT: 0,
+        saw: { on: true, A: A.clone(), b: b.clone(), f: f.clone(), len, sy: 0, sp: 0, stuck: false, cutting: false, prog: new Map(), ropeT: 0 } };
+      // the bark skin of the wood near the cut, in world space: (signed distance outside it, its segment, local point)
+      // (a place noted in the wood's own coordinates is judged in them: pieces split off keep their parent's, so the
+      // place stays on the wood it was on however that wood has moved since)
+      const skin = (q, local = false) => {
+        let best = null;
+        for (const s of w.segs.values()) {
+          if (!sim.bodies.get(s.piece)) continue;
+          const l = local ? q : sim.segToLocal(s, q), L = segLen(s), ax = segAxis(s), t = ((l[0] - s.a[0]) * ax[0] + (l[1] - s.a[1]) * ax[1] + (l[2] - s.a[2]) * ax[2]) / L;
+          if (t < -1e-6 || t > 1 + 1e-6) continue;
+          const c = lerp3(s.a, s.b, t), d = Math.hypot(l[0] - c[0], l[1] - c[1], l[2] - c[2]) - 1.075 * (s.r0 + (s.r1 - s.r0) * t);
+          if (!best || Math.abs(d) < Math.abs(best.d)) best = { d, s, l, t };
+        }
+        return best;
+      };
+      const pts = [];
+      let why = null, dep = 0;
+      ctx.actions.push(() => {
+        if (why) return;
+        sawStep(sim, pl, { lt: 1, rt: 1, sy: 0, sp: 0, yaw: 0 }, CFG.TICK, true, null);
+        const sw = pl.saw;
+        if (!sw.on) { why = 'saw off'; return; }
+        dep = sw.A.clone().sub(A0).dot(f);
+        if (dep >= target) { why = 'depth'; return; }
+        if (sw.stuck) { why = 'pinched'; return; }
+        const c0 = sw.A.clone().addScaledVector(sw.b, -half);
+        let prev = null;
+        for (let k = 0; k <= 200; k++) {
+          const q = c0.clone().addScaledVector(sw.b, len * k / 200), sk = skin(q), d = sk ? sk.d : 1;
+          // through the skin here (or, a bar along the grain, lying in it)
+          if ((prev !== null && (d > 0) !== (prev > 0) && Math.abs(d) < 0.02) || Math.abs(d) < 0.002) pts.push({ l: sk.l, dep });
+          prev = d;
+        }
+      });
+      await ctx.run(30, () => !!why);
+      // judge each place the bar passed through the bark, as it is now
+      const keep = pts.filter((x) => x.dep < dep - Math.min(0.04, 0.3 * Rb));
+      let left = 0, n = 0;
+      const where = [];
+      for (const x of keep) {
+        const sk = skin(x.l, true); if (!sk || Math.abs(sk.d) > 0.02) continue;
+        const s = sk.s, L = segLen(s), ax = segAxis(s), { u, v } = bundleBasis(ax), c = lerp3(s.a, s.b, sk.t);
+        const e = [sk.l[0] - c[0], sk.l[1] - c[1], sk.l[2] - c[2]], ex = e[0] * u[0] + e[1] * u[1] + e[2] * u[2], ey = e[0] * v[0] + e[1] * v[1] + e[2] * v[2], el = Math.hypot(ex, ey) || 1;
+        const Ly = layout(s.f.N), own = ownerOf(Ly, ex / el, ey / el), Rf = s.r0 + (s.r1 - s.r0) * sk.t, Rs = 1.075 * Rf;
+        const down = [], up = [];
+        for (let q = s; down.length < 4;) { const pq = q.parent >= 0 ? w.segs.get(q.parent) : null; if (!pq || pq.piece !== s.piece || w.stemNext(pq.id) !== q.id) break; down.push(q = pq); }
+        for (let q = s; up.length < 4;) { const nq = w.segs.get(w.stemNext(q.id)); if (!nq) break; up.push(q = nq); }
+        const z = sk.t * L, sp = barkSpans(s, own, L, Rf, ex / el * Rs - Ly.X[own] * Rf, ey / el * Rs - Ly.Y[own] * Rf, [down, up]);
+        n++;
+        if (sp.some(([lo, hi]) => hi - lo > 1e-6 && z > lo && z < hi)) { left++; if (where.length < 3) where.push(+((Math.atan2(ey, ex) / DEG).toFixed(0))); }
+      }
+      return { why, depth: +(dep - into).toFixed(3), crossed: n, left, share: n ? +(left / n).toFixed(3) : NaN, at: where, t: +ctx.t.toFixed(2) };
+    },
+    judge: (m) => [
+      ge('the bar went through the bark (places)', m.crossed, 3),
+      le('share of those places still under bark', m.share, 0.05),
+    ],
+    view: (p) => (p.WOOD === 'limb' ? { target: [1, 4.5, 0], dist: 2.5, yaw: -0.5, pitch: 0.3 } : { target: [0, 1.85, 0], dist: 2.5, yaw: 0.6, pitch: 0.2 }),
   },
   {
     id: 'FM-60', title: 'A switched-off G.O.E. goes away on the truck, or into a chipper as gray flakes', time: 12,

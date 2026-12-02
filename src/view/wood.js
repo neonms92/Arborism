@@ -17,7 +17,8 @@
 
 import * as THREE from 'three';
 import { segAxis, segLen, segParam } from '../model/world.js';
-import { bundleBasis, layout, CUT } from '../model/fibres.js';
+import { bundleBasis, layout } from '../model/fibres.js';
+import { fibreSpans, barkSpans, ownerOf } from '../model/bark.js';
 import { CFG } from '../config.js';
 
 const TAU = Math.PI * 2;
@@ -145,11 +146,7 @@ function shapeOf(segs, lod) {
   // ---- each stem: a tube along its chain of segments ----
   const quads = [];          // [seg, ring0, ring1, z0, z1, rgb, ownerPerSide]
   const junctions = [];      // [parent seg, branch seg] for the fillets
-  const ownerAt = (g, e) => {        // the outermost fibre in direction e (a unit vector square to the axis)
-    const c = dot(e, g.u), sn = dot(e, g.v); let own = 0, best = -Infinity;
-    for (let i = 0; i < g.Ly.n; i++) { const d = g.Ly.X[i] * c + g.Ly.Y[i] * sn; if (d > best) { best = d; own = i; } }
-    return own;
-  };
+  const ownerAt = (g, e) => ownerOf(g.Ly, dot(e, g.u), dot(e, g.v));     // the outermost fibre in direction e (a unit vector square to the axis)
   const sidesFor = (R) => lod ? Math.max(4, Math.min(9, Math.round(TAU * R / 0.12))) : Math.max(5, Math.min(18, Math.round(TAU * R / 0.1)));
 
   for (const s0 of segs) {
@@ -265,14 +262,12 @@ function shapeOf(segs, lod) {
     }
   }
 
-  return { G, quads, junctions, nextOf, ownerAt };
+  return { G, quads, junctions, nextOf, prevOf, ownerAt };
 }
 
-/** Which axial spans of fibre i of segment s (length L) are still there: whole, less a kerf, or trimmed by a split. */
-function spansOf(s, i, L) {
-  const f = s.f, kh = CFG.KERF_WIDTH / 2, lo = f.lo ? f.lo[i] : 0, hi = f.hi ? f.hi[i] : L;
-  return f.state[i] === CUT ? [[lo, f.zmin[i] - kh], [f.zmax[i] + kh, hi]] : [[lo, hi]];
-}
+// Which axial spans of fibre i of segment s (length L) are still there: whole, less its kerfs, or trimmed by a
+// split (model/bark.js, which also carries them out to the bark along the slope of the cut, D171)
+const spansOf = fibreSpans;
 const there = (s, i, z, L) => spansOf(s, i, L).some(([a, b]) => z >= a - 1e-6 && z <= b + 1e-6 && b - a > 0.002);
 
 /**
@@ -291,7 +286,7 @@ export function woodInto(segs, mark = null, lod = 0, cache = null) {
     if (cache.key !== key) { cache.key = key; cache.shape = shapeOf(segs, lod); }
     sh = cache.shape;
   } else sh = shapeOf(segs, lod);
-  const { G, quads, junctions, nextOf, ownerAt } = sh;
+  const { G, quads, junctions, nextOf, prevOf, ownerAt } = sh;
   const P = new Buf(1 << 16), C = new Buf(1 << 16), Nn = new Buf(1 << 16), Gr = new Buf(1 << 15), lpos = [];
   const barkSpan = [], leafSeg = [];
   // a point f of the way from ring r0's point k to ring r1's
@@ -303,21 +298,30 @@ export function woodInto(segs, mark = null, lod = 0, cache = null) {
     Gr.p2(r0.gx[k] * g + r1.gx[k] * f, r0.gy * g + r1.gy * f);
     C.p3(rgb[0], rgb[1], rgb[2]);
   };
+  // the four corners of a piece of bark: f0 / f1 (fractions of the quad along the stem) at its two edges, k and k + 1
+  const chains = new Map();          // the stem a few segments either way of a segment (model/bark.js)
+  const chain = (m, s) => { const key = (m === prevOf ? -1 : 1) * (s.id + 1); let l = chains.get(key); if (!l) { l = []; for (let q = m.get(s.id); q && l.length < 4; q = m.get(q.id)) l.push(q); chains.set(key, l); } return l; };
+  const piece = (s, L, r0, r1, k, z0, dz, a0, a1, b0, b1, rgb) => {
+    barkSpan.push(s.id, P.n / 3, (z0 + dz * (a0 + b0) / 2) / L, (z0 + dz * (a1 + b1) / 2) / L);
+    put(r0, r1, k, a0, rgb); put(r0, r1, k + 1, b0, rgb); put(r0, r1, k + 1, b1, rgb);
+    put(r0, r1, k, a0, rgb); put(r0, r1, k + 1, b1, rgb); put(r0, r1, k, a1, rgb);
+  };
   for (const [s, r0, r1, z0, z1, rgb, owners, , cap] of quads) {
-    const L = G.get(s.id).L, n = r0.n, dz = z1 - z0;
+    const g = G.get(s.id), L = g.L, n = r0.n, dz = z1 - z0;
     for (let k = 0; k < n; k++) {
-      // the parts of this quad where the fibre behind it is still there (a kerf cuts a slot out of it)
-      let parts;
-      if (!owners) parts = [[0, 1]];
-      else if (dz < 1e-6) parts = there(s, owners[k], cap ? L - 1e-4 : z0, L) ? [[0, 1]] : [];
-      else {
-        parts = [];
-        for (const [a, b] of spansOf(s, owners[k], L)) { const c = Math.max(a, z0), d = Math.min(b, z1); if (d - c > 0.002 || (d - c > 0 && d - c > dz * 0.999)) parts.push([(c - z0) / dz, (d - z0) / dz]); }
-      }
-      for (const [f0, f1] of parts) {
-        barkSpan.push(s.id, P.n / 3, (z0 + dz * f0) / L, (z0 + dz * f1) / L);
-        put(r0, r1, k, f0, rgb); put(r0, r1, k + 1, f0, rgb); put(r0, r1, k + 1, f1, rgb);
-        put(r0, r1, k, f0, rgb); put(r0, r1, k + 1, f1, rgb); put(r0, r1, k, f1, rgb);
+      if (!owners) { piece(s, L, r0, r1, k, z0, dz, 0, 1, 0, 1, rgb); continue; }
+      const own = owners[k];
+      if (dz < 1e-6) { if (there(s, own, cap ? L - 1e-4 : z0, L)) piece(s, L, r0, r1, k, z0, dz, 0, 1, 0, 1, rgb); continue; }
+      // the parts of this quad where the fibre behind it is still there (a kerf cuts a slot out of it), found at
+      // each of its two edges, so a slanted cut runs slanted across it (D171)
+      const stem = [chain(prevOf, s), chain(nextOf, s)];
+      const Rb = g.R((z0 + z1) / 2), Rf = Rb / 1.075, X = g.Ly.X[own] * Rf, Y = g.Ly.Y[own] * Rf;
+      const at = (kk) => { const e = [r0.e[kk * 3], r0.e[kk * 3 + 1], r0.e[kk * 3 + 2]]; return barkSpans(s, own, L, Rf, dot(e, g.u) * Rb - X, dot(e, g.v) * Rb - Y, stem); };
+      const A = at(k), B = at(k + 1), fr = (z) => (Math.min(z1, Math.max(z0, z)) - z0) / dz, min = Math.min(0.002, dz * 0.999);
+      for (let q = 0; q < A.length; q++) {
+        const a0 = fr(A[q][0]), a1 = fr(A[q][1]), b0 = fr(B[q][0]), b1 = fr(B[q][1]);
+        if (Math.max(a1 - a0, b1 - b0) * dz <= min) continue;
+        piece(s, L, r0, r1, k, z0, dz, a0, a1, b0, b1, rgb);
       }
     }
   }

@@ -61,6 +61,8 @@ export function makeBundle(N) {
     zmin: new Float32Array(n),          // for CUT fibres: axial extent of the wood removed (m from the segment base)
     zmax: new Float32Array(n),
     lo: null, hi: null,                 // per-fibre drawn extent (m) once a split has trimmed them; null = whole segment
+    sk: null,                           // per fibre [z0, z1]: where the saw went through it while a joint held the cut (D171), NaN = nowhere; null = none
+    cg: null,                           // per fibre the slopes of the planes the saw cut its kerf's two edges in (setSlope, D171); null = none
     // host-only scratch from analyse():
     act: new Uint8Array(n), sgn: null, e0: 0, e1: 0, e2: 0, maxT: 0, minC: 0, closed: false,
   };
@@ -80,9 +82,39 @@ export function barIn(b, i, tick) {
 export function kerfStrain(b, c, eps) { return eps + gapOf(b, c) / b.Lf; }
 
 /** Sever fibres idx[] at axial positions z[] (m from the segment base). */
-export function cutFibres(b, idx, z) {
+/** The saw went through fibres idx at z (to z1, if given) of a bundle whose cut a fibre zone's joint took (D171).
+ *  A mark for drawing only (model/bark.js): the joint carries what it does to the wood. g: the cut's slope. */
+export function sawMark(b, idx, z, z1 = z, g = null) {
+  if (!b.sk) b.sk = new Float32Array(2 * b.n).fill(NaN);
+  for (let k = 0; k < idx.length; k++) {
+    const i = idx[k], a = Math.min(z[k], z1[k]), c = Math.max(z[k], z1[k]), fresh = b.sk[2 * i] !== b.sk[2 * i];
+    if (g) setSlope(b, i, g, fresh ? 2 : a < b.sk[2 * i] ? 0 : c > b.sk[2 * i + 1] ? 1 : -1);
+    if (fresh) { b.sk[2 * i] = a; b.sk[2 * i + 1] = c; }
+    else { b.sk[2 * i] = Math.min(b.sk[2 * i], a); b.sk[2 * i + 1] = Math.max(b.sk[2 * i + 1], c); }
+  }
+}
+
+/**
+ * The slope g = [dz/du, dz/dv] of the plane the saw cut fibre i in (D171), for the lower edge of its kerf (which
+ * 0), the upper (1) or both (2): the kerf, the faces either side of it and the bark follow it. b.cg holds four per
+ * fibre: lower u, v, upper u, v (NaN = not known).
+ */
+export function setSlope(b, i, g, which = 2) {
+  if (which < 0 || !g) return;
+  if (!b.cg) b.cg = new Float32Array(4 * b.n).fill(NaN);
+  if (which !== 1) { b.cg[4 * i] = g[0]; b.cg[4 * i + 1] = g[1]; }
+  if (which !== 0) { b.cg[4 * i + 2] = g[0]; b.cg[4 * i + 3] = g[1]; }
+}
+/** Fibre i's slope for the lower (0) or upper (1) edge of its kerf, or null. */
+export function slopeOf(b, i, which) {
+  const k = 4 * i + 2 * which;
+  return b.cg && b.cg[k] === b.cg[k] ? [b.cg[k], b.cg[k + 1]] : null;
+}
+
+export function cutFibres(b, idx, z, g = null) {
   for (let k = 0; k < idx.length; k++) {
     const i = idx[k];
+    if (g) setSlope(b, i, g, b.state[i] === INTACT ? 2 : z[k] < b.zmin[i] ? 0 : z[k] > b.zmax[i] ? 1 : -1);
     if (b.state[i] === INTACT) { b.state[i] = CUT; b.zmin[i] = b.zmax[i] = z[k]; b.ncut++; }
     else { if (z[k] < b.zmin[i]) b.zmin[i] = z[k]; if (z[k] > b.zmax[i]) b.zmax[i] = z[k]; }
   }
@@ -211,7 +243,11 @@ export function packBundle(b) {
   const cut = [];
   for (let i = 0; i < b.n; i++) if (b.state[i] === CUT) cut.push(i, +b.zmin[i].toFixed(4), +b.zmax[i].toFixed(4));
   const r = (a) => (a ? Array.from(a, (v) => +v.toFixed(4)) : 0);
-  return { N: b.N, at: b.at, cut, lo: r(b.lo), hi: r(b.hi) };
+  const sk = [];
+  if (b.sk) for (let i = 0; i < b.n; i++) if (b.sk[2 * i] === b.sk[2 * i]) sk.push(i, +b.sk[2 * i].toFixed(4), +b.sk[2 * i + 1].toFixed(4));
+  const cg = [];
+  if (b.cg) for (let i = 0; i < b.n; i++) for (let w = 0; w < 2; w++) { const g = slopeOf(b, i, w); if (g) cg.push(i, w, +g[0].toFixed(3), +g[1].toFixed(3)); }
+  return { N: b.N, at: b.at, cut, lo: r(b.lo), hi: r(b.hi), sk, cg };
 }
 export function unpackBundle(o) {
   const b = makeBundle(o.N);
@@ -219,5 +255,7 @@ export function unpackBundle(o) {
   for (let k = 0; k < o.cut.length; k += 3) { const i = o.cut[k]; b.state[i] = CUT; b.zmin[i] = o.cut[k + 1]; b.zmax[i] = o.cut[k + 2]; b.ncut++; }
   if (o.lo) b.lo = Float32Array.from(o.lo);
   if (o.hi) b.hi = Float32Array.from(o.hi);
+  if (o.sk && o.sk.length) for (let k = 0; k < o.sk.length; k += 3) sawMark(b, [o.sk[k]], [o.sk[k + 1]], [o.sk[k + 2]]);
+  if (o.cg && o.cg.length) for (let k = 0; k + 3 < o.cg.length; k += 4) setSlope(b, o.cg[k], [o.cg[k + 2], o.cg[k + 3]], o.cg[k + 1]);
   return b;
 }

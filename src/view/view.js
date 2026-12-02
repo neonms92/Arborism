@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { segAxis, segLen, segParam, segRadius, lanyardLoop, playerName } from '../model/world.js';
 import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 import { bundleBasis, layout, CUT } from '../model/fibres.js';
+import { fibreSpans } from '../model/bark.js';
 import { Flex, frameApply } from '../model/flex.js';
 import { CFG, MODE, INJ } from '../config.js';
 import { PaverView } from './pavers.js';
@@ -47,7 +48,7 @@ const hidesWhole = () => CFG.BARK_OPACITY >= 0.99;
 
 // A bundle with every fibre there end to end: nothing cut, nothing trimmed by a split.
 function whole(s) {
-  const f = s.f; if (f.ncut > 0) return false;
+  const f = s.f; if (f.ncut > 0 || f.sk) return false;
   if (f.lo) { const L = segLen(s) - 1e-4; for (let i = 0; i < f.n; i++) if (f.lo[i] > 1e-4 || f.hi[i] < L) return false; }
   return true;
 }
@@ -207,7 +208,7 @@ export class View {
         for (const id of info.moved) this.flex.drop(id);
         this.dropPiece(ev.piece); this.buildPiece(ev.into);
         break;
-      case 'cut': case 'divide': case 'rip': { const s = this.world.segs.get(ev.seg); if (s) this.buildPiece(s.piece); break; }
+      case 'cut': case 'kerf': case 'divide': case 'rip': { const s = this.world.segs.get(ev.seg); if (s) this.buildPiece(s.piece); break; }
       case 'rmpiece': case 'haul': this.dropPiece(ev.piece); break;
       case 'chip':
         for (const id of info.touched || []) { if (this.world.pieces.has(id)) this.buildPiece(id); else this.dropPiece(id); }
@@ -289,9 +290,7 @@ export class View {
         info.push(s, i); k++;
       };
       for (let i = 0; i < f.n; i++) {
-        const lo = f.lo ? f.lo[i] : 0, hi = f.hi ? f.hi[i] : L;
-        if (f.state[i] === CUT) { part(i, lo, f.zmin[i] - CFG.KERF_WIDTH / 2); part(i, f.zmax[i] + CFG.KERF_WIDTH / 2, hi); }   // the kerf as wide as the chain cut it, so a shut kerf reads shut (D159)
-        else part(i, lo, hi);
+        for (const [a, b] of fibreSpans(s, i, L)) part(i, a, b);   // less its kerfs, as wide as the chain cut them, so a shut kerf reads shut (D159, D171)
       }
     }
     mesh.count = k;

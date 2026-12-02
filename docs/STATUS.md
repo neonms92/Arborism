@@ -91,6 +91,19 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Fix: the saw cuts the bark it goes through, at any angle (D171, 2026-12-02)
+
+The owner saw the saw pass through bark without cutting it. Three causes: once a cut was about half through, the
+fibre zone's joint took the rest of the cut and nothing in the model (so nothing drawn) knew; where the wood
+parted at a cut the two faces met with no kerf, so the bark ran on over it; and a slanted cut gapped the bark at
+the height it met each fibre's centre line, up to 9 cm from where the bar went through the bark. Now the saw
+marks the wood a joint's cut goes through (`kerf` event, `seg.f.sk`), parted faces end half a kerf back, a fibre
+is cut where the cut plane crosses it, each cut keeps its plane's slope (`seg.f.cg`) and the bark carries every
+kerf and end out to the skin along it (`model/bark.js`), across segment ends too. Along the grain the bar cuts
+the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-11, FM-12, FM-19 must runs
+unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
+the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
+
 ## Fix: trunk "swelling" with the saw in the cut (D168, 2026-12-01)
 
 After PR #140 a level fell with the saw still in the cut set off a lengthwise split that ran up the trunk, drawn
