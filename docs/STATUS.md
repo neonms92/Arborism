@@ -127,6 +127,14 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
+## Ground pushes buried wood out (D177, 2026-12-02)
+
+The ground now pushes only on wood under its surface: by the volume under, growing e-fold every 10 cm deeper, with
+strong damping while buried. Headless: a limb with its butt 0.3 m in comes out in 4 ticks and lies still (was 22
+ticks and back in to 0.26 m); 0.6 m in, out in 14 ticks (was still in after 3 s). Tunables under Ground in the Tab
+menu. To check in game: drop a log off a ledge or drag a branch with the rope over a bank: no wood stuck in the
+ground, no bouncing.
+
 ## Fibres in growth rings (D176, 2026-12-02)
 
 Fibres are laid out in rings from the pith to the bark, from each segment's growth rings (several growth rings per
@@ -366,7 +374,7 @@ mass, TESTS.md section 8).
   about its feel has been tried by a person. Dragging loose wood is now slower
   (feet lean into the load, D58).
 - Ground: a heightfield is a surface with nothing under it. Wood whose axis
-  ends up under it is lifted out at 0.6 m/s, 0.2 s at a time (D88, D96), rather than pinned;
+  ends up under it is pushed out by its volume under the surface, harder the deeper, and heavily damped (D177), rather than pinned;
   only wood is covered, not loose shed or chipper parts. Ledge faces are about one 0.5 m cell wide, so
   they are steep slopes (about 60°), not vertical walls, and their edges show
   the grid's zigzag. Nobody has walked it by hand yet. Houses, sheds and patios sit

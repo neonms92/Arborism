@@ -3324,3 +3324,26 @@ confirmed); the power line snapping when a zone formed (not reproduced).
 
 **My calls (unreviewed):** RING_BOND 0.5; 16 steps round for split pieces; the cell lines on cut faces;
 STICKER_TIMBER_TIP 0.35 rad; two kerf widths as "where it was severed".
+
+## D177 — The ground pushes buried wood out by its volume under, growing with depth, heavily damped (2026-12-02)
+
+**Owner's ask:** "Ground force should only apply to parts of the wood which are below the surface, and force should
+be proportional to the volume underground, and exponential with the distance below the surface, with some
+impressive damping. This is not our final version." Replaces D96's fixed-speed lift (and D88's spring).
+
+**Built (sim/ground.js).** Every tick, each wood segment on a moving body near the ground is taken in up to 8 slices.
+A slice's volume under the surface is its length times the part of its cross-section below the ground there (a
+circle cut by a level line; standing wood: all or nothing). The ground pushes it along the ground's normal with
+`GROUND_K` (2e5 N/m3) x that volume x e^(h / `GROUND_LEN`), h the depth of the middle of its buried part, `GROUND_LEN`
+0.1 m. The body loses velocity at `GROUND_DAMP` (30 /s) times the share of its wood underground (exponential, so
+it cannot overshoot). Nothing is thrown out faster than `GROUND_V_MAX` (1.5 m/s), upward or from spin. A segment
+whose axis is under still stops colliding with the heightfield, as in D88. All four values are in the Tab menu
+(Ground); GROUND_LIFT_V and GROUND_LIFT_TIME are gone.
+
+**Checked headless (seed oak, a freed 12 cm limb, stepped by hand).** Butt 0.3 m under, pitched up: out in 4
+ticks, then at rest on the surface (main: 22 ticks, and it went back in to 0.26 m before settling). Lying level
+0.15 m under: out in 1 tick. Butt 0.6 m under: out in 14 ticks, at rest by 1 s (main: still 0.25 m in after 3 s,
+bouncing). A limb resting on the ground stays still.
+
+**My calls (unreviewed):** all four numbers; the push acts along the ground's normal at the slice's buried part;
+damping is body-wide by buried share; the spin cap.

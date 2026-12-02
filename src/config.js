@@ -95,8 +95,10 @@ export const CFG = {
   CONTACT_TAU: 0.04,       // s, low-pass on contact-force loads
   CONTACT_MIN: 150,        // N, contact-force event threshold
   ROLL_RESIST: 0.02,       // m, rolling resistance of loose wood on the ground: lever arm of the normal force
-  GROUND_LIFT_V: 0.6,      // m/s: wood found inside the ground (D88, D96) rises at least this fast (the feed rollers' CHIP_FEED_V)...
-  GROUND_LIFT_TIME: 0.2,   // s: ...for this long at a time, again while it is still in
+  GROUND_K: 2e5,           // N/m3: the ground pushes wood under its surface out with this x the volume under (D177)...
+  GROUND_LEN: 0.1,         // m: ...growing e-fold for every this much deeper the buried part is
+  GROUND_DAMP: 30,         // 1/s: a body loses velocity at this rate times the share of its wood that is underground
+  GROUND_V_MAX: 1.5,       // m/s: the ground never throws wood up faster than this
   DEBRIS_MASS: 2,          // kg, pieces lighter than this are removed...
   DEBRIS_LIFE: 10,         // ...this many seconds after creation
 
