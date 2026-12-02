@@ -266,7 +266,7 @@ function shapeOf(segs, lod) {
 }
 
 // Which axial spans of fibre i of segment s (length L) are still there: whole, less its kerfs, or trimmed by a
-// split (model/bark.js, which also carries them out to the bark along the slope of the cut, D172)
+// split (model/bark.js, which also carries them out to the bark along the slope of the cut, D171)
 const spansOf = fibreSpans;
 const there = (s, i, z, L) => spansOf(s, i, L).some(([a, b]) => z >= a - 1e-6 && z <= b + 1e-6 && b - a > 0.002);
 
@@ -313,7 +313,7 @@ export function woodInto(segs, mark = null, lod = 0, cache = null) {
       const own = owners[k];
       if (dz < 1e-6) { if (there(s, own, cap ? L - 1e-4 : z0, L)) piece(s, L, r0, r1, k, z0, dz, 0, 1, 0, 1, rgb); continue; }
       // the parts of this quad where the fibre behind it is still there (a kerf cuts a slot out of it), found at
-      // each of its two edges, so a slanted cut runs slanted across it (D172)
+      // each of its two edges, so a slanted cut runs slanted across it (D171)
       const stem = [chain(prevOf, s), chain(nextOf, s)];
       const Rb = g.R((z0 + z1) / 2), Rf = Rb / 1.075, X = g.Ly.X[own] * Rf, Y = g.Ly.Y[own] * Rf;
       const at = (kk) => { const e = [r0.e[kk * 3], r0.e[kk * 3 + 1], r0.e[kk * 3 + 2]]; return barkSpans(s, own, L, Rf, dot(e, g.u) * Rb - X, dot(e, g.v) * Rb - Y, stem); };
