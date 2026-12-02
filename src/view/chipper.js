@@ -4,7 +4,7 @@
 // out with the wreck). No game rules.
 
 import * as THREE from 'three';
-import { SHAPE, CHIPPER_BODY_ID, pileShape, chipToWorld, WRECK, cageArc, floodLamps, CHUTE } from '../model/chipper.js';
+import { SHAPE, CHIPPER_BODY_ID, pileShape, grayPile, chipToWorld, WRECK, cageArc, floodLamps, CHUTE } from '../model/chipper.js';
 import { CFG } from '../config.js';
 import { compose } from '../model/builds.js';
 import { groundY } from '../model/terrain.js';
@@ -80,6 +80,7 @@ export class ChipperView {
     this.units = [];                // per world.chipper.units[k]: {group, spray, t, posed, wreckRoot, wreckParts}
 
     this.pileMat = lam(0xc49a5c);
+    this.grayPileMat = lam(0x80858a);    // a G.O.E.'s gray chips: a pile of their own (D175)
     this.chipMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     this.piles = [];                // [{mesh, chips, V}]
     this.sprayGeo = new THREE.BoxGeometry(0.05, 0.015, 0.035);
@@ -141,7 +142,7 @@ export class ChipperView {
       us.forEach((x, k) => { if (!ev.add || k === ev.k) { this.unit(k).posed = false; this.syncWreck(k); } });
       this.syncPiles(!ev.add);
     }
-    else if (ev.t === 'chip' || ev.t === 'chips') this.syncPiles(false);
+    else if (ev.t === 'chip' || ev.t === 'chips' || ev.t === 'goechip') this.syncPiles(false);
     else if (ev.t === 'chipwreck') this.syncWreck(ev.k || 0);
   }
 
@@ -169,7 +170,7 @@ export class ChipperView {
       a.setXYZ(i, a.getX(i) * k, y * (1 + (rnd() - 0.5) * 0.12), a.getZ(i) * k);
     }
     g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, this.pileMat);
+    const gray = grayPile(pl), mesh = new THREE.Mesh(g, gray ? this.grayPileMat : this.pileMat);
     const gy = groundY(this.world.terrain, pl[0], pl[1]);
     mesh.scale.set(r, h, r); mesh.position.set(pl[0], gy, pl[1]); mesh.castShadow = mesh.receiveShadow = true;
     const n = Math.min(400, 30 + Math.round(pl[2] * 150));
@@ -180,7 +181,7 @@ export class ChipperView {
       q.setFromEuler(e.set(rnd() * 3, rnd() * 3, rnd() * 3));
       m.compose(new THREE.Vector3(pl[0] + Math.cos(ang) * f * r, y, pl[1] + Math.sin(ang) * f * r), q, s.setScalar(0.7 + rnd() * 0.8));
       chips.setMatrixAt(i, m);
-      chips.setColorAt(i, c.setHSL(0.08 + rnd() * 0.03, 0.45 + rnd() * 0.2, 0.45 + rnd() * 0.25));
+      chips.setColorAt(i, gray ? c.setHSL(0.58, 0.04, 0.38 + rnd() * 0.3) : c.setHSL(0.08 + rnd() * 0.03, 0.45 + rnd() * 0.2, 0.45 + rnd() * 0.25));
     }
     chips.castShadow = true;
     this.scene.add(mesh, chips);

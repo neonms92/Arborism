@@ -508,6 +508,7 @@ export class View {
       pm.av.setPhone(!!a.tx && a.inj !== INJ.DOWN && !a.of, performance.now() / 1000);   // typing in the chat box (D172)
       pm.salad.visible = !!a.hd;
       this.setLook(pm);
+      pm.av.setGone(this.world.players.get(a.id)?.gone);   // a G.O.E. going through a chipper (D175)
       if (pm.group.visible) this.poseFace(pm, a, dt);
       if (a.id === me) { mePos = pm.group.position; meA = a; }
       this.poseSaw(pm, a);
@@ -592,7 +593,8 @@ export class View {
       this.warmSet = g;
     }
     const done = () => {};
-    if (this.renderer.compileAsync) this.renderer.compileAsync(this.warmSet, this.camera, this.scene).then(done, done);
+    // (off the main thread where the GPU can; otherwise now, once: three.js warns when compileAsync has no parallel compile)
+    if (this.renderer.extensions.has('KHR_parallel_shader_compile')) this.renderer.compileAsync(this.warmSet, this.camera, this.scene).then(done, done);
     else this.renderer.compile(this.warmSet, this.camera, this.scene);
   }
 
@@ -683,7 +685,9 @@ export class View {
       const m = new THREE.Mesh(new THREE.BufferGeometry(), this.ropeMat); m.frustumCulled = false; this.scene.add(m); this.winchRopes.push(m);
     }
     this.winchRopes.forEach((m, i) => {
-      const k = wn[i] && wn[i][0], g = wn[i] && wn[i][1], P = g && cv.whole(k) ? this.nodeWorld({ seg: g[0], p: [g[1], g[2], g[3]] }, new THREE.Vector3()) : null;
+      const k = wn[i] && wn[i][0], g = wn[i] && wn[i][1], bm = g && g[0] < 0 ? this.players.get(-g[0]) : null;   // (minus an id: a G.O.E., D175)
+      const P = !g || !cv.whole(k) ? null : bm ? new THREE.Vector3(g[1], g[2], g[3]).applyQuaternion(bm.group.quaternion).add(bm.group.position)
+        : g[0] < 0 ? null : this.nodeWorld({ seg: g[0], p: [g[1], g[2], g[3]] }, new THREE.Vector3());
       m.visible = !!P; if (!P) return;
       m.geometry.dispose();
       m.geometry = new THREE.TubeGeometry(new THREE.LineCurve3(cv.toWorld(SHAPE.WINCH, new THREE.Vector3(), k), P), 1, 0.012, 5);

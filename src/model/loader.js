@@ -23,6 +23,10 @@ export const GOE_ID0 = 99;
 export const GOE_SLOTS = 16;
 export const GOE_NAME = 'G.O.E.';
 export const GOE_COLOR = 0x8a8d90;         // gray
+// G.O.E.'s parts as a chipper takes them, one at a time as each reaches the drum (D175): k (the view hides it), y
+// (the body-local height of its middle: his middle at 0, his feet at -0.86), f (its share of his chips). His hard
+// hat is not chipped: it comes out of the chute with his head.
+export const GOE_PARTS = [{ k: 'legs', y: -0.58, f: 0.3 }, { k: 'torso', y: -0.12, f: 0.4 }, { k: 'arms', y: 0.14, f: 0.15 }, { k: 'head', y: 0.5, f: 0.15 }];
 
 export const LOADER = {
   BODY_Y: 0.7,

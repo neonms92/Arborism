@@ -39,16 +39,19 @@ export class Avatar {
       body = new THREE.Group();
       const box = (w, h, d, x, y, z, m = shirt) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; body.add(b); return b; };
       const dark = new THREE.MeshLambertMaterial({ color: 0x5d6064, flatShading: true });
-      box(0.17, 0.56, 0.2, 0.11, -0.58, 0, dark); box(0.17, 0.56, 0.2, -0.11, -0.58, 0, dark);
-      box(0.48, 0.62, 0.3, 0, -0.0, 0);
+      // his parts as a chipper takes them one by one (D175, model/loader.js GOE_PARTS; setGone hides them)
+      const P = this.botParts = { legs: [], torso: [], arms: [], head: [] };
+      P.legs.push(box(0.17, 0.56, 0.2, 0.11, -0.58, 0, dark), box(0.17, 0.56, 0.2, -0.11, -0.58, 0, dark));
+      P.torso.push(box(0.48, 0.62, 0.3, 0, -0.0, 0));
       // his owner's band (D134): a vertical loop round the torso (front, over the top, down the back, under), off to
       // his right as far as the name tag is to his left, in the shirt colour of whoever took him off the truck
       this.bandMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
       this.band = box(0.075, 0.632, 0.312, 0.12, 0, 0, this.bandMat); this.band.visible = false;
-      box(0.12, 0.56, 0.14, 0.31, 0.02, 0, dark); box(0.12, 0.56, 0.14, -0.31, 0.02, 0, dark);
-      box(0.1, 0.1, 0.1, 0, 0.35, 0, dark);
+      P.arms.push(box(0.12, 0.56, 0.14, 0.31, 0.02, 0, dark), box(0.12, 0.56, 0.14, -0.31, 0.02, 0, dark));
+      P.head.push(box(0.1, 0.1, 0.1, 0, 0.35, 0, dark));
       // the power button (D118): a red one on top of his right shoulder (+x: he faces -z), in a dark collar
       const btn = box(0.11, 0.025, 0.11, CFG.GOE_BUTTON[0], 0.3125 + 0.0125, 0, dark);
+      P.torso.push(btn);
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12), new THREE.MeshLambertMaterial({ color: 0xd61f1f }));
       cap.position.y = 0.025; btn.add(cap);
       head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), new THREE.MeshLambertMaterial({ color: 0xa4a7aa, flatShading: true }));
@@ -121,6 +124,7 @@ export class Avatar {
     back.position.y = HELMET_Y;
     group.add(tag); headG.add(back);
     this.tag = tag; this.tagAt = bot ? Math.PI : tagAt;   // the stage (stage.js) zooms in on it
+    if (bot) { this.botParts.torso.push(tag, this.band); this.botParts.head.push(neck); }
     this.stickers = new THREE.Group(); headG.add(this.stickers);
     if (!bot) { this.remote = remoteMesh(this.shirtTex); group.add(this.remote); }   // the camera drone's remote (setRemote)
     if (!bot) { this.phone = phoneMesh(this.shirtTex); group.add(this.phone); }      // a phone, for typing in the chat (setPhone)
@@ -168,6 +172,11 @@ export class Avatar {
     return true;
   }
 
+  /** G.O.E.'s parts a chipper has taken (D175): hidden. (After setBand, which shows the band again.) */
+  setGone(gone) {
+    if (!this.botParts) return;
+    for (const k in this.botParts) if (gone && gone.includes(k)) for (const m of this.botParts[k]) m.visible = false;
+  }
   /** G.O.E. on or switched off: his eyes lit yellow or dark gray. */
   /** G.O.E.'s owner band: the owner's shirt colour, or none (-1: still on the truck, or nobody's). */
   setBand(c) { if (this.band) { this.band.visible = c >= 0; if (c >= 0) this.bandMat.color.setHex(c); } }

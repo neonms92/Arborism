@@ -89,7 +89,7 @@ export class Players {
   limpNow(p) { return !!p.off || p.inj >= INJ.DOWN; }
   /** Switch bot p off (on = false) or back on. Off, he goes limp at once; on, he gets up (unless he is down). */
   setPower(p, on) {
-    if (!p.bot || this.isOn(p) === on) return;
+    if (!p.bot || p.fed || this.isOn(p) === on) return;      // (on a chipper's winch or in its rollers: nothing, D175)
     p.off = !on;
     if (!on) this.goLimp(p);
     else { for (const o of this.list.values()) if (o.grab && o.grab.bot === p.id) o.grab = null; this.wake(p); }
@@ -479,7 +479,7 @@ export class Players {
     if (g.bot !== undefined) {
       // a limp player or G.O.E. (switched off or down), anywhere on the box: held like a bin
       const o = this.list.get(g.bot);
-      if (!o || !o.box || o.rise) { p.grab = null; return; }
+      if (!o || !o.box || o.rise || o.fed) { p.grab = null; return; }
       return this.holdBody(p, g, o.body, this.botWorld(o, g.p, _b), Math.min(CFG.P_MASS, o.body.mass()), dt, `${this.name(o.id)} pulled out of your hands`);
     }
     const ch = g.chip ? sim.chipper.unit(g.k) : null, bin = g.bin !== undefined ? sim.bins.unit(g.bin) : null;
@@ -797,6 +797,8 @@ export class Players {
       // the driver's side of the printer bay (D170): the stool sits you down; the control panel does nothing yet
       if (pressed.interact && cab === 'stool') { p.chLock.add('lanyard'); sim.goe.sit(p); }
       first = cab === 'stool' ? '{interact}: sit' : 'Printer control panel (not wired up yet)';
+    } else if (bot && bot.o.fed) {
+      first = `${this.name(bot.o.id)} is going into the chipper`;      // (D175: his button does nothing now)
     } else if (bot && (bot.button || (bot.o.box && !bot.o.rise))) {
       const nm = this.name(bot.o.id);
       if (pressed.interact) {
@@ -835,8 +837,8 @@ export class Players {
       const gaim = p.grab || !control ? null : reach ? aim : sim.coneAim(p);
       // a G.O.E. in hand held up to a chipper's mouth goes in (D169)
       const hb = p.grab && p.grab.bot !== undefined ? this.list.get(p.grab.bot) : null;
-      const botMouth = hb && hb.bot ? sim.chipper.mouthNear(hb.body.translation(), CFG.CHIP_BOT_R) : null;
-      if (pressed.interact && botMouth) { botMouth.chipBot(hb.id, p.id); p.grab = null; p.chLock.add('lanyard'); }
+      const botMouth = hb && hb.bot && !hb.fed ? sim.chipper.mouthNear(hb.body.translation(), CFG.CHIP_BOT_R) : null;
+      if (pressed.interact && botMouth) { botMouth.feedBot(hb, p.grab.p, p.id); p.grab = null; p.chLock.add('lanyard'); }   // on the winch (D175)
       else if (pressed.interact && wood && atChip) {
         if (loose) { ca.u.feed(wood.piece, wood.id, p.grab.p, p.id); sim.awards.touch(wood.piece, p.id); sim.awards.touchChipper(ca.u.k, p.id); p.grab = null; p.chLock.add('lanyard'); }
         else this.say(p, 'Only loose wood can go in the chipper');

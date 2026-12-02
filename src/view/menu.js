@@ -142,6 +142,7 @@ export const ROWS = [
   ['CHIP_CAPACITY', 'Feed rollers: heaviest piece they take before seizing (kg)', 5, 2000, 5, 1, true],
   ['CHIP_FEED_V', 'Feed rollers: speed (m/s)', 0.05, 3, 0.05, 1, true],
   ['CHIP_WINCH_F', 'Hopper winch: most pull (kN)', 0.5, 30, 0.5, 1000, true],
+  ['CHIP_BOT_V', 'Gray chips from one G.O.E. (m³)', 0.01, 0.5, 0.01, 1, true],
   ['CHIP_ROLL', 'Wheels: rolling resistance while towed (fraction of weight)', 0, 0.3, 0.005, 1, true],
   ['CHIP_BRAKE', 'Wheels: brakes when nobody holds the grip (fraction of weight)', 0, 1.5, 0.05, 1, true],
   ['CHIP_MASS', 'Mass (kg, applies at the next new tree)', 100, 5000, 50, 1, true],

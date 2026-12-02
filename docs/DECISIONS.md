@@ -3248,3 +3248,32 @@ more light rebuilt every lit shader in view (13 at once). A player joining did t
 
 **My calls (unreviewed):** four headlamp lights (two on a phone): with more players or G.O.E.s lit than that, the
 farthest only glow; the once-a-second check.
+
+## D175 — Chipping a G.O.E. works as chipping logs: winch, rollers, part by part, a gray pile (2026-12-02)
+
+**Owner's ask:** "Chipping GOE should work the same as chipping logs: GOE is winched in, caught by rollers, and pieces
+are individually chipped. GOE's on button and emergency routine is not responsive once the winch is attached. The
+gray chips should form their own pile distinct from any wood chip pile." (Replaces D169's at-once chipping.)
+
+**Built.**
+- sim/chipper.js `feedBot`: {interact} with a G.O.E. in hand at the mouth puts him on the unit's winch, tied where he
+  was held (the same `winch` as wood, now given the point and how to pull). `o.fed` from then on:
+  `players.setPower` does nothing, sim/goe.js `step` does nothing (no rescue), his button's prompt says he is going
+  into the chipper, and nobody can grab him.
+- Standing, the pull topples him toward the mouth (the same tip as going limp), head first onto the tray. His box
+  does not collide with the hopper or the roll cage's dome while fed (`noHitBot`): standing at the mouth, the cage's
+  hoop held him there.
+- Once a corner of his box is at the hopper's face (0.3 m, as a log's end), the rollers have him: kinematic, a
+  sensor, brought onto the throat's axis with the end further in leading, moving at CHIP_FEED_V.
+- His parts (model/loader.js GOE_PARTS: legs, torso, arms, head, by body height) are chipped one at a time as each
+  part's middle passes the drum: event 'goechip' (world player `gone`, the view hides those boxes; CHIP_BOT_V m3 of
+  gray chips shared out, gray flakes CHIP_GRAY_T, now 1 s, per part). With the head his hard hat is thrown out (D169).
+  The last part removes him; sticker 'fulfilled'.
+- Gray chips are their own piles ([x, z, V, 1]): they never join a wood pile, and chips of one kind landing on a pile
+  of the other slide off to just past its foot (PILE_OFF 0.35 m). Chips carried in the hands stay one kind
+  (p.chipsG).
+- A wrecked or replaced chipper lets go of the G.O.E.s it had.
+
+**My calls (unreviewed):** the rollers carry him kinematically (not by forces as wood); four parts and their order by
+height; CHIP_BOT_V 0.08 m3; he goes in head first when fed standing; chips of the other kind slide off past a pile's
+foot (a wood pile that later grows can still cover a gray pile); nothing paid for his chips.

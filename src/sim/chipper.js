@@ -33,8 +33,9 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
 import { segMass } from '../model/world.js';
-import { SHAPE, CHUTE, parkedPose, pileShape, chipToWorld, CHIPPER_BODY_ID, WRECK, cageArc, frameParts } from '../model/chipper.js';
+import { SHAPE, CHUTE, grayPile, parkedPose, pileShape, chipToWorld, CHIPPER_BODY_ID, WRECK, cageArc, frameParts } from '../model/chipper.js';
 import { compose } from '../model/builds.js';
+import { GOE_PARTS } from '../model/loader.js';
 
 const THROAT = 0.3;                  // m: the feed point counts as in the mouth within this of the hopper's axis
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
@@ -129,7 +130,7 @@ export class Chippers {
     }
     if (ev.t === 'chipwreck') { this.unit(ev.k)?.wreck(ev); return; }
     for (const u of this.units) u.onEvent(ev, info);
-    if (ev.t === 'chip' || ev.t === 'chips') {
+    if (ev.t === 'chip' || ev.t === 'chips' || ev.t === 'goechip') {
       const ch = this.sim.world.chipper; if (!ch) return;
       ch.piles.forEach((pl, i) => this.pileCollider(i, pl));
     }
@@ -140,6 +141,13 @@ export class Chippers {
   crumpleCheck() { for (const u of this.units) u.crumpleCheck(); }
   onContact(h1, h2, F) { for (const u of this.units) u.onContact(h1, h2, F); }
   noHit(h, seg) { for (const u of this.units) if (u.noHit(h, seg)) return true; return false; }
+  /** Chipper collider h and collider o of a G.O.E. on that chipper's winch: his box goes through the hopper and under the
+   *  roll cage's hoop (a man-sized box standing at the mouth was held there by it) (D175). */
+  noHitBot(h, o) {
+    const id = this.sim.colPlayer.get(o); if (id === undefined) return false;
+    const p = this.sim.players.list.get(id), u = p && p.fed && this.unit(p.fed.k);
+    return !!u && u.cols.has(h) && (h === u.hopperCol || h === u.cageCol);
+  }
   eachBody(fn) { for (const u of this.units) u.eachBody(fn); }
   eachRigid(fn) { for (const u of this.units) u.eachRigid(fn); }
   solid(h) { return this.units.some((u) => u.solid(h)); }
@@ -191,8 +199,11 @@ export class Chippers {
   }
   take(p, i) {
     const pl = this.sim.world.chipper?.piles[i]; if (!pl) return;
+    // gray chips (a G.O.E.'s, D175) and wood chips are not carried together
+    if (p.chips > 0 && !!p.chipsG !== grayPile(pl)) { this.sim.players.say(p, 'Your hands are full of other chips'); return; }
     const V = Math.min(pl[2], CFG.CHIP_CARRY - (p.chips || 0));
     if (V <= 1e-5) return;
+    p.chipsG = grayPile(pl);
     this.sim.emit({ t: 'chips', take: [i, +V.toFixed(5)] });
     p.chips = (p.chips || 0) + V;
   }
@@ -205,8 +216,8 @@ export class Chippers {
     const x = hit ? o.x + d.x * hit.timeOfImpact : t.x + d.x * 0.8, z = hit ? o.z + d.z * hit.timeOfImpact : t.z + d.z * 0.8;
     // put down over an open bin, they go into it and are gone (sim/bin.js)
     if (sim.bins.catchAt(x, z) !== undefined) sim.emit({ t: 'chips', dump: +p.chips.toFixed(5) });
-    else sim.emit({ t: 'chips', drop: [+x.toFixed(2), +z.toFixed(2), +p.chips.toFixed(5)] });
-    p.chips = 0;
+    else sim.emit({ t: 'chips', drop: [+x.toFixed(2), +z.toFixed(2), +p.chips.toFixed(5), ...(p.chipsG ? [1] : [])] });
+    p.chips = 0; p.chipsG = false;
   }
   /** A pile is a fixed cone collider, rebuilt as it grows or shrinks; an emptied pile has none. */
   pileCollider(i, pl) {
@@ -235,7 +246,8 @@ export class Chipper {
     this.partCols = new Set();       // collider handles of those parts
     this.hit = null;                 // strongest push on it this step from wood or a structure: {F, o (other collider)}
     this.busy = 0;                   // ticks left of chips flying out of the chute (aux)
-    this.gray = 0;                   // ...of them gray flakes: a G.O.E. went in (D169)
+    this.gray = 0;                   // ...of them gray flakes: a G.O.E. going through (D169, D175)
+    this.bots = new Map();           // G.O.E.s it is taking in (D175): player id -> {p: his body-local point the winch rope is tied to, by, winch, entered, lead, s}
     this.stick = { A: null, J: null }; // where the tyres under the axle (A) and the jockey wheel (J) stopped and grip
   }
 
@@ -302,6 +314,7 @@ export class Chipper {
   }
 
   removeBody() {
+    this.releaseBots();
     if (this.body) this.sim.rapier.removeRigidBody(this.body);
     this.body = null; this.cageCol = null; this.cols.clear(); this.feeding.clear(); this.busy = 0; this.gray = 0; this.hit = null;
   }
@@ -436,19 +449,94 @@ export class Chipper {
     return t0;
   }
 
-  /** A switched-off G.O.E. (player id) held up to the mouth by player by goes in: he is gone, and gray flakes blow
-   *  out of the chute for CHIP_GRAY_T (D169). He is no wood: nothing goes on a pile, and the job is not paid for him. */
-  chipBot(id, by) {
+  // ---- G.O.E.s (D169, D175): chipped as wood is. The winch reels him in by the point he was held at; once any of him
+  // is in the hopper the rollers have him (he goes down the throat end first, kinematic: they carry him), and each of
+  // his parts is chipped as it reaches the drum, blowing gray chips out onto a gray pile of their own. From the winch
+  // on, his power button and his own routine (sim/goe.js) do nothing (players.setPower: o.fed). ----
+  /** Switched-off G.O.E. o, held at his body-local point pl, goes on the winch: fed by player by. */
+  feedBot(o, pl, by) {
     const sim = this.sim;
-    for (const o of sim.players.list.values()) if (o.grab && o.grab.bot === id) o.grab = null;
-    sim.players.remove(id);
-    this.busy = this.gray = Math.round(CFG.CHIP_GRAY_T / CFG.TICK);
-    // his hard hat comes through, scuffed, out of the end of the chute
-    const A = this.toWorld(CHUTE[CHUTE.length - 1], new THREE.Vector3()), B = this.toWorld([SHAPE.DISCHARGE[0], CHUTE[CHUTE.length - 1][1], SHAPE.DISCHARGE[1]], new THREE.Vector3());
+    for (const q of sim.players.list.values()) if (q.grab && q.grab.bot === o.id) q.grab = null;
+    o.fed = { k: this.k };
+    // standing, the rope's pull topples him toward the hopper (head first onto its tray), as it would a man-sized
+    // box whose feet slide: the same tip as going limp (players.goLimp), toward the mouth
+    const r = o.body.rotation(), up = new THREE.Vector3(0, 1, 0).applyQuaternion(_q.set(r.x, r.y, r.z, r.w));
+    if (up.y > 0.7) {
+      const t = o.body.translation(), I = this.infeed(_a), dx = I.x - t.x, dz = I.z - t.z, l = Math.hypot(dx, dz) || 1, W = CFG.LIMP_TIP_W / l;
+      o.tip = { x: dz * W, y: 0, z: -dx * W };
+    }
+    this.bots.set(o.id, { p: pl.slice(), by, winch: true, wait: true, entered: false, lead: 1, s: 0 });   // wait: half his weight rides on the hopper's tray (winch), as wood's does
+  }
+  /** Let every G.O.E. it has go (it is gone or wrecked): back to a loose box. */
+  releaseBots() {
+    for (const id of this.bots.keys()) {
+      const o = this.sim.players.list.get(id); if (!o) continue;
+      o.fed = null;
+      if (o.body.bodyType() !== this.sim.R.RigidBodyType.Dynamic) { o.body.setBodyType(this.sim.R.RigidBodyType.Dynamic, true); o.col.setSensor(false); }
+    }
+    this.bots.clear();
+  }
+  /** Each tick before physics: the winch on him, then the rollers. */
+  preBots(dt) {
+    const sim = this.sim, S = SHAPE, R = sim.R;
+    for (const [id, f] of [...this.bots]) {
+      const o = sim.players.list.get(id);
+      if (!o) { this.bots.delete(id); continue; }
+      const b = o.body;
+      if (!f.entered) {
+        const P = sim.players.botWorld(o, f.p, new THREE.Vector3());
+        if (f.winch) this.winch(b, P, f, dt, (J, dir) => b.applyImpulseAtPoint({ x: dir.x * J, y: dir.y * J, z: dir.z * J }, P, true));
+        // in once any end or corner of his box is past the mouth (or the winch has him all the way up)
+        const H = CFG.GOE_BOX; let into = !f.winch;
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+          if (!into && this.inHopper(this.toLocal(sim.players.botWorld(o, [sx * H[0], sy * H[1], sz * H[2]], _c)), 0.3)) into = true;   // (0.3: his box meets the hopper's face, as a log's end does)
+        }
+        if (!into) continue;
+        // the rollers have him: whichever end of him is further in goes first, down the throat's axis
+        const lf = this.toLocal(sim.players.botWorld(o, [0, H[1], 0], _c))[0], lb = this.toLocal(sim.players.botWorld(o, [0, -H[1], 0], _c))[0];
+        f.entered = true; f.winch = false; f.T = 0; f.lead = lf >= lb ? 1 : -1; f.s = Math.max(lf, lb);
+        b.setBodyType(R.RigidBodyType.KinematicPositionBased, true); o.col.setSensor(true);
+      }
+      // the rollers: his leading end goes on toward the drum at CHIP_FEED_V; he is brought onto the throat's axis
+      f.s += CFG.CHIP_FEED_V * dt;
+      const H = CFG.GOE_BOX, r = b.rotation(), q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+      const lead = new THREE.Vector3(0, f.lead, 0).applyQuaternion(q), ax = this.dirToWorld([1, 0, 0], new THREE.Vector3());
+      const qt = new THREE.Quaternion().setFromUnitVectors(lead, ax).multiply(q);
+      q.slerp(qt, Math.min(1, dt / 0.25));
+      const t = b.translation(), C = this.toWorld([f.s - H[1], S.INFEED[1], 0], new THREE.Vector3());
+      const k = Math.min(1, dt / 0.15);
+      b.setNextKinematicTranslation({ x: t.x + (C.x - t.x) * k, y: t.y + (C.y - t.y) * k, z: t.z + (C.z - t.z) * k });
+      b.setNextKinematicRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
+    }
+  }
+  /** After physics: each of his parts that has reached the drum is chipped; the last one and he is gone. */
+  postBots() {
+    const sim = this.sim, S = SHAPE;
+    for (const [id, f] of [...this.bots]) {
+      const o = sim.players.list.get(id);
+      if (!o) { this.bots.delete(id); continue; }
+      if (!f.entered) continue;
+      const gone = sim.world.players.get(id)?.gone || [];
+      const out = this.toWorld([S.DISCHARGE[0], -S.BODY_Y, S.DISCHARGE[1]], new THREE.Vector3());
+      for (const part of GOE_PARTS) {
+        if (gone.includes(part.k) || this.toLocal(sim.players.botWorld(o, [0, part.y, 0], _c))[0] < S.DRUM_X) continue;
+        sim.emit({ t: 'goechip', id, part: part.k, V: +(CFG.CHIP_BOT_V * part.f).toFixed(5), x: +out.x.toFixed(2), z: +out.z.toFixed(2) });
+        this.busy = Math.max(this.busy, 40); this.gray = Math.max(this.gray, Math.round(CFG.CHIP_GRAY_T / CFG.TICK));
+        if (part.k === 'head') this.throwHat();
+      }
+      if (GOE_PARTS.every((part) => (sim.world.players.get(id)?.gone || []).includes(part.k))) {
+        this.bots.delete(id);
+        sim.players.remove(id);
+        sim.toast(`${sim.players.name(f.by)} fed a G.O.E. into the chipper`);
+        sim.awards.give('fulfilled', 0, [f.by]);
+      }
+    }
+  }
+  /** His hard hat comes through, scuffed, out of the end of the chute (D169). */
+  throwHat() {
+    const sim = this.sim, A = this.toWorld(CHUTE[CHUTE.length - 1], new THREE.Vector3()), B = this.toWorld([SHAPE.DISCHARGE[0], CHUTE[CHUTE.length - 1][1], SHAPE.DISCHARGE[1]], new THREE.Vector3());
     const d = B.sub(A).normalize().multiplyScalar(CFG.CHIP_HAT_V);
     sim.emit({ t: 'goehat', id: sim.world.newId(), p: [+A.x.toFixed(3), +(A.y + 0.1).toFixed(3), +A.z.toFixed(3)], v: [+d.x.toFixed(3), +(d.y + 1).toFixed(3), +d.z.toFixed(3)] });
-    sim.toast(`${sim.players.name(by)} fed a G.O.E. into the chipper`);
-    sim.awards.give('fulfilled', 0, [by]);
   }
 
   /** Hand loose wood to the feed rollers, drawn in by piece-local point pl on segment seg. */
@@ -478,8 +566,8 @@ export class Chipper {
   }
 
   /** The winch reels the grab rope in: a pull toward the winch only (a rope does not push), up to CHIP_WINCH_F. */
-  winch(b, s, f, dt) {
-    const sim = this.sim, P = sim.segToWorld(s, f.wp, _a), W = this.toWorld(SHAPE.WINCH, _b);
+  winch(b, P, f, dt, pull) {
+    const W = this.toWorld(SHAPE.WINCH, _b);
     const dir = W.clone().sub(P), d = dir.length();
     if (d < 0.3) { f.winch = false; f.T = 0; return; }       // reeled all the way in: the rope comes off
     dir.multiplyScalar(1 / d);
@@ -500,7 +588,7 @@ export class Chipper {
       b.applyImpulse({ x: 0, y: mg, z: 0 }, true); this.body.applyImpulseAtPoint({ x: 0, y: -mg, z: 0 }, this.infeed(_c), true);
     }
     if (!J) return;
-    sim.applyForce(s.id, P, dir.clone().multiplyScalar(J / dt));
+    pull(J, dir);
     this.body.applyImpulseAtPoint({ x: -dir.x * J, y: -dir.y * J, z: -dir.z * J }, W, true);
   }
 
@@ -508,6 +596,7 @@ export class Chipper {
   pre(dt) {
     if (!this.body) return;
     this.tyres(dt);
+    this.preBots(dt);
     const sim = this.sim, w = sim.world, S = SHAPE;
     for (const [piece, f] of [...this.feeding]) {
       const b = sim.bodies.get(piece);
@@ -517,7 +606,7 @@ export class Chipper {
       // wood is past the hopper's mouth, the rollers take it there (the winch keeps lifting the rest in after it).
       if (f.winch) {
         const ws = w.segs.get(f.wseg);
-        if (ws && ws.piece === piece && !f.seized) this.winch(b, ws, f, dt); else { f.winch = false; f.T = 0; }
+        if (ws && ws.piece === piece && !f.seized) { const P = sim.segToWorld(ws, f.wp, new THREE.Vector3()); this.winch(b, P, f, dt, (J, dir) => sim.applyForce(ws.id, P, dir.clone().multiplyScalar(J / dt))); } else { f.winch = false; f.T = 0; }
       }
       if (f.wait) {
         const into = this.intoHopper(piece);
@@ -671,6 +760,7 @@ export class Chipper {
     if (!this.body) return;
     if (this.busy > 0) this.busy--;
     if (this.gray > 0) this.gray--;
+    this.postBots();
     const sim = this.sim, w = sim.world, st = sim.structure;
     for (const [piece, f] of [...this.feeding]) {
       if (!w.pieces.has(piece)) { this.feeding.delete(piece); continue; }
@@ -776,6 +866,7 @@ export class Chipper {
     // the winch's ropes: [seg, x, y, z] of the point each is tied to
     const wn = [];
     for (const f of this.feeding.values()) if (f.winch) wn.push([f.wseg, ...f.wp.map((x) => +x.toFixed(3))]);
+    for (const [id, f] of this.bots) if (f.winch) wn.push([-id, ...f.p.map((x) => +x.toFixed(3))]);   // (a G.O.E.: minus his id)
     return { on: this.busy > 0 ? 1 : 0, gray: this.gray > 0 ? 1 : 0, jam: this.seized() ? 1 : 0, wn };
   }
 }
