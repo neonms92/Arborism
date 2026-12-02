@@ -91,6 +91,15 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Drone: home at once, pieces keep momentum (D172, 2026-12-02)
+
+{interact} (To case) while flying the drone gives the pilot their own eyes back in the same frame; the drone flies
+home on its own and docks (headless solo and a joined client over a local PeerServer: back in its case, not
+broken). A crashed drone's pieces start at the drone's velocity plus their random burst (FM-62 21 / 21 must).
+Smoke as on main (FM-05, 13, 14, 19, 20 fail there too). To check in game: fly the drone a way off, press
+{interact}: you look through your own eyes at once and the drone comes back on its own; fly one fast into a
+wall: the pieces carry on and bounce off it.
+
 ## Fix: the saw cuts the bark it goes through, at any angle (D171, 2026-12-02)
 
 The owner saw the saw pass through bark without cutting it. Three causes: once a cut was about half through, the

@@ -3171,3 +3171,23 @@ Not done: the view's bark is in sectors about 10 cm round, each owned by one fib
 straight behind each place, so a narrow slot along the grain can still be hidden where a sector's owner is not the
 fibre that was cut. Marks are not carried through a lengthwise split (`_rip`).
 
+
+## D172 — Sending the drone home gives the eyes back at once; a broken drone's pieces keep its momentum (2026-12-02)
+
+Owner's ask: "When homing a drone, return perspective to the player immediately. When a drone crashes, try to have
+the pieces preserve their momentum."
+
+1. {interact} while flying the drone (To case on phones) now does what {drone} does to the view: the eyes and body
+   are the pilot's again in the same frame, and the drone flies its route home on its own, as a parked drone does
+   (`DronePilot.toCase(s)`, `tripStep`). The host sees it as parked (the remote put away, the body free), and still
+   breaks it on anything it touches on the way. {drone} on the way home looks through it again with the trip still
+   going; the sticks then take over as before. The HUD line says "drone flying back to its case".
+2. The pilot's machine now sends the drone's velocity with its pose (`dr[7..9]`, m/s, capped at 60, the fastest a
+   trip flies). On a crash the host puts it in the `drone` event (`v`), the model keeps it on each piece
+   (`droneBits` `v`) and each piece starts at that velocity plus its old random burst. Chosen over working the
+   velocity out on the host from successive poses: inputs arrive at 30 Hz against 60 Hz steps, so the host's own
+   difference is jumpy. In a drone-on-drone crash the pieces of both knock into each other and share the momentum.
+   A drone parked or done with a trip sends zero.
+
+FM-62: a drone flown at 6 – 15 m/s into a parked one; the momentum per kg of both drones' pieces 0.1 s on is half
+the flier's speed within 2 m/s (the random burst), 21 / 21 must in three runs; 0 / 21 with the velocity left out.

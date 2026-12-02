@@ -11,7 +11,7 @@
 // While it flies, the controls fly it instead of the body: {move} across (in the plane of its heading), {look}
 // turns and tilts the camera, {jump} / {drop} held climb and descend, {throttle} held goes faster, {rig} sends it
 // to the top-down view and {punch} to the isometric one (both framing the job tree and its street), {interact}
-// sends it back to its case. Those trips are one-off: it flies there (up first, then across), and from there on it
+// sends it back to its case (the eyes are the pilot's again at once; it flies home on its own). Those trips are one-off: it flies there (up first, then across), and from there on it
 // is in free flight like any other; the sticks take over at once. The field of view never changes.
 //
 // The presets are worked out here from the model (the standing tree, the street nearest to it, the houses and
@@ -77,33 +77,22 @@ export class DronePilot {
     }
   }
 
-  /** One frame while flying. s: the InputState (its look angles steer the camera). */
+  /** One frame. s: the InputState (flying, its look angles steer the camera). Parked, it only moves on a trip back to its case. */
   update(dt, s, aspect) {
-    if (!this.fly) { this.touched(dt, 0); return; }
+    if (!this.fly) {
+      if (this.trip) { this.tripStep(dt, null); if (!this.trip) this.vel.set(0, 0, 0); this.keepIn(dt); } else this.touched(dt, 0);
+      return;
+    }
     const c = s.c, was = this.last || c, hit = (k) => c[k] !== was[k];
     this.last = { ...c };
-    if (hit('interact')) this.toCase();
+    if (hit('interact')) { this.toCase(s); if (!this.fly) { this.keepIn(dt); return; } }
     else if (hit('rig')) this.preset('top', aspect);
     else if (hit('punch')) this.preset('iso', aspect);
     const steer = Math.abs(s.mx) + Math.abs(s.my) > 0.05 || s.hu || s.hd;
     if (steer) { if (this.trip) { this.trip = null; this.view = 'free'; } this.shot = null; }
-    const p0 = _u.copy(this.p);
 
-    if (this.trip) {
-      // on its way: through the points in turn, turning toward the view on the way; the look angles follow so the
-      // sticks carry on from wherever it is
-      const T = this.trip, k = 1 - Math.exp(-dt * 3), to = T.pts[0];
-      const last = T.pts.length === 1, gentle = last && T.slow && to.distanceTo(this.p) < 3;   // (into its case: slowly, all the way in)
-      const left = this.flyTo(to, dt, gentle ? T.slow : CFG.DRONE_RETURN, !last || gentle);
-      if (left < 0.02) T.pts.shift();
-      // on its own it keeps a metre over the ground it crosses (rising ground ahead), but for the last few metres down into its case
-      const floor = groundY(this.world.terrain, this.p.x, this.p.z) + 1;
-      if (this.p.y < floor && !(T.slow && T.pts.length <= 1)) { this.p.y = floor; for (const q of T.pts) if (q.y < floor && !(T.slow && q === T.pts[T.pts.length - 1])) q.y = floor; }
-      this.yaw += wrap(T.yaw - this.yaw) * k; if (T.pitch !== null) this.pitch += (T.pitch - this.pitch) * k;
-      s.yaw = this.yaw; s.pitch = Math.max(-1.5, this.pitch);
-      if (!T.pts.length) { this.trip = null; this.view = 'free'; }     // there: free flight from here
-      this.vel.subVectors(this.p, p0).divideScalar(Math.max(dt, 1e-3));
-    } else {
+    if (this.trip) this.tripStep(dt, s);
+    else {
       this.yaw = s.yaw; this.pitch = s.pitch;
       const fast = s.rt > 0.3 ? CFG.DRONE_FAST : 1, sp = CFG.DRONE_SPEED * fast;
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
@@ -118,6 +107,25 @@ export class DronePilot {
       if (this.rise > 0) this.rise -= Math.max(0, this.p.y - y0);
     }
     this.keepIn(dt);
+  }
+
+  /**
+   * On its way: through the trip's points in turn, turning toward the view on the way. s: the InputState while we look
+   * through it (its look angles follow, so the sticks carry on from wherever it is), or null on its way home unwatched.
+   */
+  tripStep(dt, s) {
+    const p0 = _u.copy(this.p);
+    const T = this.trip, k = 1 - Math.exp(-dt * 3), to = T.pts[0];
+    const last = T.pts.length === 1, gentle = last && T.slow && to.distanceTo(this.p) < 3;   // (into its case: slowly, all the way in)
+    const left = this.flyTo(to, dt, gentle ? T.slow : CFG.DRONE_RETURN, !last || gentle);
+    if (left < 0.02) T.pts.shift();
+    // on its own it keeps a metre over the ground it crosses (rising ground ahead), but for the last few metres down into its case
+    const floor = groundY(this.world.terrain, this.p.x, this.p.z) + 1;
+    if (this.p.y < floor && !(T.slow && T.pts.length <= 1)) { this.p.y = floor; for (const q of T.pts) if (q.y < floor && !(T.slow && q === T.pts[T.pts.length - 1])) q.y = floor; }
+    this.yaw += wrap(T.yaw - this.yaw) * k; if (T.pitch !== null) this.pitch += (T.pitch - this.pitch) * k;
+    if (s) { s.yaw = this.yaw; s.pitch = Math.max(-1.5, this.pitch); }
+    if (!T.pts.length) { this.trip = null; this.view = 'free'; }     // there: free flight from here
+    this.vel.subVectors(this.p, p0).divideScalar(Math.max(dt, 1e-3));
   }
 
   /** Move toward point T at up to speed v (slowing in the last few metres, unless it is a point on the way). */
@@ -150,7 +158,8 @@ export class DronePilot {
   /** What to send to the host in place of the InputState: flying, the body still and the drone's pose added; parked, the body's own and the pose. */
   outgoing(s) {
     if (!this.on) return s;
-    const dr = [this.p.x, this.p.y, this.p.z, this.yaw, this.pitch, this.touchV, this.fly ? 0 : 1];
+    // its velocity too, so its pieces carry on the way it was going if it breaks (D172)
+    const dr = [this.p.x, this.p.y, this.p.z, this.yaw, this.pitch, this.touchV, this.fly ? 0 : 1, this.vel.x, this.vel.y, this.vel.z];
     if (!this.fly) return { ...s, dr };
     return { ...s, mx: 0, my: 0, rt: 0, lt: 0, hi: 0, hd: 0, hu: 0, sy: 0, sp: 0, yaw: this.body.yaw, pitch: this.body.pitch, dr };
   }
@@ -163,13 +172,17 @@ export class DronePilot {
     this.trip = { pts: this.route(T.p, T.p.y), yaw: T.yaw, pitch: T.pitch };
   }
 
-  /** Send it back to its case, and down into it slowly. */
-  toCase() {
+  /**
+   * Send it back to its case, and down into it slowly. s given (we look through it): the eyes are the pilot's again at
+   * once and it flies home on its own, as parked (it still breaks on what it touches on the way).
+   */
+  toCase(s = null) {
     const d = this.world.drones && [...this.world.drones.values()].find((x) => x.n === this.n);
     if (!d) return;
     const top = d.c[1] + 0.18, to = new THREE.Vector3(d.c[0], top + 0.1, d.c[2]);
     this.view = 'case'; this.rise = 0; this.shot = null;
     this.trip = { pts: this.route(to, top + 3, true), yaw: this.yaw, pitch: -1.2, slow: Math.min(1, CFG.DRONE_SAFE_V * 0.8) };
+    if (s && this.fly) { this.fly = false; s.yaw = this.body.yaw; s.pitch = this.body.pitch; }
   }
 
   /**

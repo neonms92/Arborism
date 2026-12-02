@@ -25,9 +25,11 @@ const DRONE_PROMPT = '{move} fly   {look} turn   hold {jump} / {drop}: up / down
  * on its own and the pilot plays on.
  */
 export function cleanDrone(d) {
-  if (!Array.isArray(d) || d.length < 5 || d.length > 7 || !d.every(Number.isFinite)) return null;
+  if (!Array.isArray(d) || d.length < 5 || d.length > 10 || !d.every(Number.isFinite)) return null;
   if (Math.abs(d[0]) > 5000 || Math.abs(d[2]) > 5000 || Math.abs(d[1]) > 5000) return null;
-  return [d[0], d[1], d[2], d[3], d[4], Math.max(0, Math.min(100, d[5] || 0)), d[6] ? 1 : 0];
+  // [7..9]: its velocity (m/s), for its pieces if it breaks (D172); no faster than a trip goes
+  const v = [d[7] || 0, d[8] || 0, d[9] || 0], s = Math.hypot(...v), k = s > 60 ? 60 / s : 1;
+  return [d[0], d[1], d[2], d[3], d[4], Math.max(0, Math.min(100, d[5] || 0)), d[6] ? 1 : 0, v[0] * k, v[1] * k, v[2] * k];
 }
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion();

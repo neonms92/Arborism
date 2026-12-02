@@ -377,9 +377,10 @@ function flyDrone(dt, inp) {
     if (!pilot.fly) input.touch.undrone();
   }
   if (pilot.on) {
-    const was = pilot.view;
+    const was = pilot.view, flew = pilot.fly;
     pilot.update(dt, inp, view.camera.aspect);
     if (pilot.view !== was && (pilot.view === 'top' || pilot.view === 'iso')) droneGhostT = 0;
+    if (flew && !pilot.fly) input.touch.undrone();   // sent home: the eyes are ours again at once (D172)
   }
   input.touch.drone = pilot.fly ? pilot.view : null;
   if (pilot.fly) {
@@ -400,7 +401,7 @@ function ghostIds(T) {
 }
 function droneLine() {
   const up = pilot.p.y - groundY(world.terrain, pilot.p.x, pilot.p.z);
-  if (!pilot.fly) return `drone parked, ${qty('len', up, 0)} up`;
+  if (!pilot.fly) return pilot.trip ? `drone flying back to its case, ${qty('len', up, 0)} up` : `drone parked, ${qty('len', up, 0)} up`;
   const v = { top: 'to the top-down view', iso: 'to the isometric view', case: 'back to its case', free: 'free flight' }[pilot.view];
   return `drone ${v}, ${qty('len', up, 0)} up`;
 }

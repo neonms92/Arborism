@@ -6,7 +6,7 @@
 // A criterion: { text, ok, value?, limit?, margin? } (margin > 0 = inside the limit, as a fraction of it).
 
 import * as THREE from '../../vendor/three/three.module.js';
-import { CFG, INJ, MODE, TEST_DEFAULTS } from '../config.js';
+import { CFG, INJ, MODE, TEST_DEFAULTS, DRONE_BITS } from '../config.js';
 import { segLen, segAxis, segMass, lerp3 } from '../model/world.js';
 import { layout, gridFor, kerfStrain, bundleBasis } from '../model/fibres.js';
 import { barkSpans, ownerOf } from '../model/bark.js';
@@ -28,6 +28,7 @@ const num = (v) => (Number.isFinite(v) ? +v.toFixed(5) : v ?? null);
 
 // ---------- parameter helpers ----------
 const P = (must, explore, def, unit = '') => ({ must, explore, def, unit });
+const BURST = 2;           // m/s: FM-62's allowance for the random burst a broken drone's pieces fly apart with
 const C = (key, must, explore, scale = 1, unit = '') => ({ cfg: key, must, explore, scale, unit, def: TEST_DEFAULTS[key] / scale });
 const list = (...v) => ({ list: v });
 
@@ -1373,6 +1374,46 @@ export const TESTS = [
       is(`player 1 got the ${p.WAY === 0 ? 'Good night, sweet prince' : 'Purpose Fulfilled'} sticker`, m.sticker === 0, m.sticker),
     ],
     view: (p) => (p.WAY === 0 ? { target: [4, 1.5, 0], dist: 9, yaw: 0.7, pitch: 0.4 } : { target: [0, 1, 0], dist: 7, yaw: 0.7, pitch: 0.35 }),
+  },
+  {
+    id: 'FM-62', title: 'A crashed drone\'s pieces carry on the way it was going', time: 4,
+    params: { V: P([6, 15], [0, 30], 8, 'm/s'), DIR: P([0, 360], [0, 360], 30, '°') },
+    async run(env, p) {
+      // two pilots, 30 m apart; player 2's drone hovers parked 6 m up, player 1's flies level at V along DIR straight
+      // into it (each sending its pose and velocity as the pilot's machine does): both break (D153). 0.1 s on (the pieces
+      // have knocked into each other, and not yet reached the ground), the momentum of all the pieces of both, per kg:
+      // the flying drone's, shared between the two drones' worth of pieces (each piece's own burst out is random)
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, pl = sim.players;
+      pl.add(1, 'A', 0x3a9be8, [], false, [-15, 0]); pl.add(2, 'B', 0xe83a3a, [], false, [15, 0]);
+      await ctx.run(0.5);
+      for (const id of [1, 2]) sim.drones.launch(pl.list.get(id));
+      await ctx.run(0.1);
+      const a = p.DIR * DEG, u = [Math.cos(a), 0, Math.sin(a)], y = sim.groundY(0, 0) + 6, x0 = -2;
+      const send = (id, P, v, parked) => { const q = pl.list.get(id); pl.setInput(id, { ...q.input, dr: [...P, 0, 0, 0, parked, ...v] }); };
+      const m = { broke: false, t: NaN, along: null, across: null, n: 0 };
+      const t0 = ctx.t;
+      ctx.actions.push(() => {
+        const k = x0 + p.V * (ctx.t - t0);
+        if (w.drones.has(1)) send(1, [u[0] * k, y, u[2] * k], u.map((c) => c * p.V), 0);
+        if (w.drones.has(2)) send(2, [0, y, 0], [0, 0, 0], 1);
+      });
+      m.broke = await ctx.run(2, () => !w.drones.has(1) && !w.drones.has(2));
+      m.t = +(ctx.t - t0).toFixed(2);
+      await ctx.run(0.1);
+      const s = [0, 0, 0]; let M = 0;
+      for (const id of w.droneBits.keys()) { const body = sim.drones.body(id); if (!body) continue; const v = body.linvel(), k = body.mass(); s[0] += v.x * k; s[2] += v.z * k; M += k; m.n++; }
+      if (M > 0) { m.along = +((s[0] * u[0] + s[2] * u[2]) / M).toFixed(2); m.across = +((s[2] * u[0] - s[0] * u[2]) / M).toFixed(2); }
+      return m;
+    },
+    // BURST: the most the pieces' random burst out (up to 3 m/s, the body most of the weight) can add per kg of both drones
+    judge: (m, p) => [
+      is('both drones broke', m.broke, m.t),
+      is('their pieces are loose', m.n === 2 * DRONE_BITS.length, m.n),
+      ge('the pieces carry on along its flight (m/s: momentum per kg of both drones, half V expected)', m.along ?? NaN, p.V / 2 - BURST),
+      le('...and no more than that', m.along ?? NaN, p.V / 2 + BURST),
+      le('...and not off to one side (m/s)', Math.abs(m.across ?? NaN), BURST),
+    ],
+    view: () => ({ target: [0, 5, 0], dist: 8, yaw: 0.6, pitch: 0.3 }),
   },
   {
     id: 'FM-40', title: 'A generated tree stands up', time: 30, exploreN: 2000, seed: TREE_SEED,

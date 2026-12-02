@@ -172,10 +172,10 @@ export class Drones {
         this.bits.set(id, { body, t0: sim.tick });
         continue;
       }
-      const D = DRONE_BITS[m.k] || DRONE_BITS[0], a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 2;
-      // knocked apart: out every way and a little up, spinning
+      const D = DRONE_BITS[m.k] || DRONE_BITS[0], a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 2, v = m.v || [0, 0, 0];
+      // knocked apart: the way the drone was going (D172), plus out every way and a little up, spinning
       const body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(m.p[0], m.p[1], m.p[2]).setRotation({ x: m.q[0], y: m.q[1], z: m.q[2], w: m.q[3] })
-        .setLinvel(Math.cos(a) * sp, 0.5 + Math.random() * 1.5, Math.sin(a) * sp).setAngvel({ x: Math.random() * 16 - 8, y: Math.random() * 16 - 8, z: Math.random() * 16 - 8 })
+        .setLinvel(v[0] + Math.cos(a) * sp, v[1] + 0.5 + Math.random() * 1.5, v[2] + Math.sin(a) * sp).setAngvel({ x: Math.random() * 16 - 8, y: Math.random() * 16 - 8, z: Math.random() * 16 - 8 })
         .setLinearDamping(0.05).setAngularDamping(0.3).setCcdEnabled(true));
       sim.rapier.createCollider(R.ColliderDesc.cuboid(D[0][0], D[0][1], D[0][2]).setMass(D[1]).setFriction(0.6).setRestitution(0.35), body);
       this.bits.set(id, { body, t0: sim.tick });
@@ -206,7 +206,9 @@ export class Drones {
       col = P && P.color >= 0 ? P.color : -1;
       bits = DRONE_BITS.map((_, k) => [w.newId(), k, ...at.map((x, j) => +(x + (j === 1 ? 0.04 * k : (Math.random() - 0.5) * 0.2)).toFixed(3))]);
     }
-    sim.emit({ t: 'drone', id: p.id, off: how, p: at.map((x) => +x.toFixed(3)), ry: +yaw.toFixed(3), ...(what ? { what } : {}), ...(bits ? { bits, col } : {}) });
+    // the pieces carry on the way it was going (D172), as the pilot's machine last said
+    const v = how === 'crash' && p.dr ? [p.dr[7], p.dr[8], p.dr[9]].map((x) => +(x || 0).toFixed(2)) : null;
+    sim.emit({ t: 'drone', id: p.id, off: how, p: at.map((x) => +x.toFixed(3)), ry: +yaw.toFixed(3), ...(what ? { what } : {}), ...(bits ? { bits, col, v } : {}) });
     this.st.delete(p.id);
     p.dr = null;
     if (how === 'crash') {
