@@ -249,6 +249,17 @@ export const CFG = {
   P_MASS: 85, P_RADIUS: 0.28, P_HALF: 0.6,
   PLAYER_NAME_MAX: 16,     // characters in a player's name (lobby box, toasts, name tag, helmet)
   BLINK_GAP: 4,            // s, mean time between blinks (view only)
+  // --- chat box (D172, view/chat.js): game messages and player chat, bottom left (top left on touch screens) ---
+  CHAT_MAX: 160,           // characters in one chat message (the box, and the host cuts anything longer)
+  CHAT_RATE: 5,            // messages a player may send per CHAT_RATE_T s; the host drops the rest
+  CHAT_RATE_T: 5,          // s
+  CHAT_SHOW: 8,            // s a player's message stays up with the box closed, before it fades
+  CHAT_GAME_SHOW: 5,       // s a game message stays up (they come in bursts)
+  CHAT_FADE: 1.2,          // s the fade out takes
+  CHAT_LINES: 8,           // lines up at most with the box closed (the newest)
+  CHAT_GAME_LINES: 3,      // of those, game messages at most, so a burst of them cannot push players' messages out
+  CHAT_HISTORY: 200,       // lines kept to scroll back through with the box open
+  TEXT_HOLD_PITCH: -0.7,   // rad: where a player typing in the chat looks (down at the phone in their hands)
   // --- stickers (achievements, D105, D106): handed out by the host (sim/awards.js) ---
   STICKER_T1: 0.6,         // share of the job tree chopped (chipper- or loader-sized) / chipped for the brown tree / bronze chipper sticker
   STICKER_T2: 0.9,         // ... yellow tree / silver chipper

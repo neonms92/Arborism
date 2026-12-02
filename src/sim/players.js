@@ -16,7 +16,8 @@ export function blankInput() {
   const c = {}; for (const k of COUNTERS) c[k] = 0;
   // sy, sp: how far the saw is swung from straight-ahead-and-level (rad)
   // hi, hd, hu: {interact}, {drop} and {jump} held down (1/0), for actions that take time (hu: the drone climbs)
-  return { mx: 0, my: 0, yaw: 0, pitch: 0, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, hu: 0, c };
+  // ty: 1 while typing in the chat box (D172)
+  return { mx: 0, my: 0, yaw: 0, pitch: 0, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, hu: 0, ty: 0, c };
 }
 const DRONE_PROMPT = '{move} fly   {look} turn   hold {jump} / {drop}: up / down   hold {throttle}: fast   {rig}: top view   {punch}: isometric view   {interact}: back to its case   {drone}: park';
 /**
@@ -224,7 +225,9 @@ export class Players {
     // stands still, its hands on the remote and its eyes on the screen. Parked (D146), it hovers and the body plays on.
     p.dr = !p.bot && this.sim.world.drones.has(id) ? cleanDrone(inp.dr) : null;
     p.drFly = !!(p.dr && !p.dr[6]);
-    p.input = p.drFly ? { ...inp, mx: 0, my: 0, rt: 0, lt: 0, hi: 0, hd: 0, hu: 0, sy: 0, sp: 0, pitch: CFG.DRONE_HOLD_PITCH } : inp;
+    // typing in the chat box (D172): the body stands still, its head down over the phone in its hands
+    p.typing = !p.bot && inp.ty === 1;
+    p.input = p.drFly || p.typing ? { ...inp, mx: 0, my: 0, rt: 0, lt: 0, hi: 0, hd: 0, hu: 0, sy: 0, sp: 0, pitch: p.typing ? CFG.TEXT_HOLD_PITCH : CFG.DRONE_HOLD_PITCH } : inp;
     if (n !== undefined) p.inN = n;
   }
 
@@ -999,6 +1002,7 @@ export class Players {
         // [seg, t, side, end stop, armed, riding]: enough for a client to carry on climbing from (net/predict.js)
         cl: p.cl ? [p.cl.seg, +p.cl.t.toFixed(5), p.cl.side.map((x) => +x.toFixed(4)), p.cl.end || 0, p.cl.armed ? 1 : 0, p.ride ? 1 : 0] : 0, n: p.inN || 0,
         dr: p.dr ? p.dr.slice(0, 5).map((x) => +x.toFixed(2)) : 0, dk: p.dr && p.dr[6] ? 1 : 0,   // the camera drone: [x, y, z, yaw, pitch]; dk: parked
+        tx: p.typing ? 1 : 0,                                    // typing in the chat box: the phone in both hands (view/avatar.js)
         saw: s.on ? [...s.A.toArray(), ...s.b.toArray(), ...s.f.toArray(), s.stuck ? 1 : 0, s.cutting ? 1 : 0, s.len].map((x) => +x.toFixed(3)) : 0,
       });
     }

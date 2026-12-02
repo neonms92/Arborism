@@ -4,7 +4,7 @@
 import RAPIER from '../../vendor/rapier/rapier.mjs';
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
-import { segLen, segAxis, segMass, segParam, segRadius, lerp3 } from '../model/world.js';
+import { segLen, segAxis, segMass, segParam, segRadius, lerp3, cleanChat } from '../model/world.js';
 import { layout, bundleBasis, isGone } from '../model/fibres.js';
 import { generateTree, treeShape } from '../model/treegen.js';
 import { markOn, standSegs, trunkOf } from '../model/stands.js';
@@ -189,6 +189,18 @@ export class Sim {
 
   emit(ev) { this.world.apply(ev); this.outbox.push(ev); }
   toast(msg, to = -1) { this.emit({ t: 'toast', msg, to }); }
+  /** Player id said `text` in the chat box (D172): cleaned (model/world.js cleanChat) and sent to everyone, unless
+   *  they have already sent CHAT_RATE messages in the last CHAT_RATE_T s. Returns whether it went out. */
+  chat(id, text) {
+    const s = cleanChat(text);
+    if (!s || !this.world.players.has(id)) return false;
+    const now = this.tick * CFG.TICK, said = (this.chatT || (this.chatT = new Map())).get(id) || [];
+    const recent = said.filter((t) => now - t < CFG.CHAT_RATE_T);
+    if (recent.length >= CFG.CHAT_RATE) { this.toast('Slow down: the chat takes a few messages at a time', id); this.chatT.set(id, recent); return false; }
+    recent.push(now); this.chatT.set(id, recent);
+    this.emit({ t: 'chat', id, s });
+    return true;
+  }
   /** Mass of the contiguous wood: this piece and every piece joined to it by live fibres (Infinity if that is the tree). */
   weightOf(piece) {
     const w = this.world, live = this.structure.live, seen = new Set([piece]), todo = [piece];

@@ -22,6 +22,7 @@ import { Stage } from './view/stage.js';
 import { StickerBook, StickerUI } from './stickerui.js';
 import { DronePilot, blockers, inTheWay } from './drone.js';
 import { DroneButton } from './view/dronebtn.js';
+import { Chat } from './view/chat.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -69,6 +70,14 @@ view = new View($('game'), world);
 const hud = new Hud(world);
 hud.view = view;                                 // the HUD shows the draw distance when the frame rate has cut it
 const input = new Input($('game'));
+// the chat box (view/chat.js, D172): game messages and what players type. What you type goes to the host, which
+// cleans it and sends it to everyone as a 'chat' event (sim.chat); while the box is open you stand texting
+const chat = new Chat(
+  (id) => ({ name: playerName(world, id), color: view.shirtOf(id) }),
+  (text) => { if (sim) sim.chat(me, text); else if (role === 'client') net.sendRel(net, { t: 'say', s: text.slice(0, 2 * CFG.CHAT_MAX) }); },
+  (on) => { input.chatOpen = on; input.keys.clear(); input.chatPad.length = 0; input.chatScroll = 0; },
+);
+hud.chat = chat;
 // Back / swipe-back asks before leaving a game; the game takes no input while it asks
 const leaveGuard = new LeaveGuard((open) => { input.active = !open; });
 const net = new Net();
@@ -89,6 +98,7 @@ let nextPid = 1, acc = 0, last = performance.now(), inputTimer = 0, inSeq = 0, s
 world.on((ev, info) => {
   if ((ev.t === 'terrain' || ev.t === 'load') && menu.open) menu.showSeed();
   if (ev.t === 'toast' && (ev.to < 0 || ev.to === me)) hud.toast(ev.msg);
+  if (ev.t === 'chat') chat.say(ev.id, ev.s, ev.id === me);
   if ((ev.t === 'rmpiece' || ev.t === 'haul') && interp) interp.drop(ev.piece);
   if (ev.t === 'chip' && interp) for (const id of info.gone) interp.drop(id);
   if (ev.t === 'award' && Array.isArray(ev.to) && ev.to.includes(me)) { const line = book.award(ev); if (line) hud.toast(line); }   // the players who earned it (sim/awards.js)
@@ -170,7 +180,7 @@ function wireHost() {
     net.sendRel(c, { t: 'welcome', pid: c.pid, tick: sim.tick, world: world.serialize() });
     c.ready = true;
   };
-  net.onLeave = (key, c) => { if (c.pid > 0 && ![...net.clients.values()].some((o) => o !== c && o.pid === c.pid)) { const n = playerName(world, c.pid); sim.players.remove(c.pid); hud.toast(`${n} left`); } };
+  net.onLeave = (key, c) => { if (c.pid > 0 && ![...net.clients.values()].some((o) => o !== c && o.pid === c.pid)) { const n = playerName(world, c.pid); sim.players.remove(c.pid); sim.toast(`${n} left`); } };
   net.onClientData = (key, c, d) => {
     if (typeof d !== 'string' || c.pid < 0) return;
     let m; try { m = JSON.parse(d); } catch { return; }
@@ -181,9 +191,10 @@ function wireHost() {
     }
     if (m.t === 'me') {                                // the joiner's lobby name and outfit colours (cleaned in players.setLook)
       sim.players.setLook(c.pid, m.name, m.color, m.st, m.wear);
-      if (!c.named) { c.named = true; hud.toast(`${playerName(world, c.pid)} joined`); }
+      if (!c.named) { c.named = true; sim.toast(`${playerName(world, c.pid)} joined`); }
       return;
     }
+    if (m.t === 'say') { sim.chat(c.pid, m.s); return; }   // a chat message (cleaned and rate-limited there)
     // inputs arrive unordered: one older than an input already used is dropped, so a late "still climbing" cannot undo a stop
     if (m.t === 'in' && Number.isFinite(m.n) && !upCount(c, m.n, performance.now())) return;
     const i = m.i;
@@ -353,14 +364,14 @@ const HELP = '{move} move / climb   {look} look   hold {interact}: spur in / mov
   'grapple loader, a skid steer (parked in the street by the log truck): {interact} on it gets on, {move} drives, {interact} grabs and lifts overhead, then lets go and lowers, {jump} gets off; logs left in the truck are hauled away   ' +
   'on the rope tail: {throttle} ease, {raise} haul, {wraps} wraps   ' +
   '{drone} (or the drone button, top right) launches your camera drone, parks it and flies it again; flying, {rig} sends it to a top view, {punch} to an isometric one, {interact} back to its case. It breaks on anything it touches but its case, or the ground taken slowly   ' +
-  '{menu} settings (Respawn player is in there)   Z: stickers';
+  '{chat} opens the chat box (on a Steam Deck, STEAM + X brings up the keyboard; the D-pad picks quick lines)   {menu} settings (Respawn player is in there)   Z: stickers';
 const TOUCH_HELP = '{move} move / climb   {look} look   the big button does what the prompt says (hold it to spur in or move the lanyard)   ' +
   'hold {drop} to let go of the tree   {rig}, {punch} and {raise} appear when they can be used; with the saw planted, {look} pivots the bar and hold {throttle} to press it in   ' +
   'at the chipper\'s salad rack the big button takes a tube salad; Eat salad eats it, and the big button gives it to a player you look at   ' +
   'on the grapple loader: {move} drives, the big button grabs and lifts, then lets go and lowers, {jump} gets off   ' +
   'on the rope tail: the slider hauls (up) and eases (down), {wraps}   ' +
   'the drone button under {menu} launches your camera drone, parks it and flies it again; flying, Top view, Iso view and To case send it there. It breaks on anything it touches but its case, or the ground taken slowly   ' +
-  '{menu} settings (Respawn player is in there)';
+  'the chat button under the drone button opens the chat box   {menu} settings (Respawn player is in there)';
 let helpDevice = '', driveYaw = null;
 
 /** Launch, fly and park the drone this frame; returns the input to send (flying: the body's, still, with the drone's pose). */
@@ -410,7 +421,7 @@ function frame(now) {
   if (testing) { last = now; return; }             // the Testing menu covers the game; do not draw behind it
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (!input.active) {
-    droneBtn.sync(null, 'Q');
+    droneBtn.sync(null, 'Q'); chat.close(); chat.update(false);
     lobbyPad(); input.poll(dt); input.touch.sync(null, false);
     if (helpDevice !== input.device) { helpDevice = input.device; $('help').textContent = (helpDevice === 'pad' ? 'Controller: ' : helpDevice === 'touch' ? 'Touch: ' : 'Keyboard and mouse: ') + describe(helpDevice === 'touch' ? TOUCH_HELP : HELP, helpDevice);
       const pad = helpDevice === 'pad';
@@ -429,6 +440,10 @@ function frame(now) {
   if (ly !== null && driveYaw !== null) { const d = ly - driveYaw; inp.yaw += Math.atan2(Math.sin(d), Math.cos(d)); }
   driveYaw = ly;
   if (input.menuToggled) { input.menuToggled = false; menu.toggle(); }
+  // the chat box: Enter / Start opens it; with it open the pad's buttons and right stick work it (input.js)
+  if (input.chatToggled) { input.chatToggled = false; if (!menu.open && !stk.open) chat.open(input.device); }
+  if (input.chatPad.length) { for (const w of input.chatPad.splice(0)) chat.pad(w); }
+  if (input.chatScroll) { chat.scroll(input.chatScroll); input.chatScroll = 0; }
   input.menuOpen = menu.open || stk.open;          // the menu's Close button shuts it too
   const out = flyDrone(dt, inp);                   // flying the drone: the body's input held still, the drone's pose added
 
@@ -472,6 +487,7 @@ function frame(now) {
   hud.net(role === 'client' && CFG.NET_STATS ? stats.lines(performance.now()) : null);
   hud.droneLine = pilot.on ? droneLine() : ''; hud.droneFly = pilot.fly;
   hud.update(dt, aux, me, info, input.device);
+  chat.update(true);
   input.touch.sync(mine, !menu.open && !stk.open);
   droneBtn.sync(pilot.fly ? 'fly' : pilot.on ? 'park' : 'none', input.device === 'pad' ? 'LB' : 'Q');
 }
@@ -484,4 +500,4 @@ document.addEventListener('visibilitychange', () => {
 if (room) localStorage.setItem('arb-room', room);
 
 // handy for poking at things from the console
-window.arb = { CFG, world, view, menu, net, stage, book, stk, pilot, get sim() { return sim; }, get aux() { return aux; }, get me() { return me; }, input };
+window.arb = { CFG, world, view, menu, net, stage, book, stk, pilot, chat, get sim() { return sim; }, get aux() { return aux; }, get me() { return me; }, input };

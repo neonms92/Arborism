@@ -32,6 +32,13 @@ export function segLen(s) { return len3(sub(s.b, s.a)); }
 export function cleanName(n) {
   return typeof n === 'string' ? n.replace(/[\u0000-\u001f\u007f<>{}]/g, '').replace(/\s+/g, ' ').trim().slice(0, CFG.PLAYER_NAME_MAX) : '';
 }
+/** A player's chat message (D172), made safe to send on: no control characters (so no line breaks), runs of
+ *  space as one, at most CHAT_MAX characters. '' if nothing is left. It is shown as plain text, never as markup,
+ *  and never through the {token} expansion of game messages, so <, > and { } stay as typed. */
+export function cleanChat(t) {
+  if (typeof t !== 'string') return '';
+  return [...t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, CFG.CHAT_MAX).join('').trim();
+}
 /** A shirt colour as 0xRRGGBB, or -1 when it is not one. */
 export function cleanColor(c) { return Number.isInteger(c) && c >= 0 && c <= 0xffffff ? c : -1; }
 /** The rest of an outfit after the shirt: [plaid stripe, pants], each 0xRRGGBB or -1 (the default, avatar.js). */
@@ -363,6 +370,7 @@ export class World {
         break;
       case 'chopped': this.prog.cut = ev.kg; break;   // kg of the job tree lying in pieces the chipper or the loader can take (sim/awards.js)
       case 'toast': case 'zone': break;
+      case 'chat': break;           // a player's chat message {id, s}, already cleaned by the host (cleanChat): main.js shows it
     }
     for (const fn of this.listeners) fn(ev, info);
   }
