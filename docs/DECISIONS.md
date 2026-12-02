@@ -3430,3 +3430,29 @@ it, D134); prompts: "take over G.O.E. on radio N (works for X)", "he works for y
 back, not the radios); green light; a G.O.E. past the fourth (GOE_MAX raised) has no radio; taking him over does not
 switch him on or off.
 
+
+## D181 — FM-04 judges the load a limb breaks at, against its worst section (2026-12-02)
+
+**Owner's ask (on PR #151):** rewrite FM-04 to measure the load at which a limb actually breaks, not when a zone
+forms; first show whether the zones that start at about 0.6 of the old expected load start from crushing.
+
+**What the zones were.** Logged at zone formation (structure.stiffCheck): on the weak-wood points (MOR 20 MPa) the
+zone starts from stretching (tension at 0.50 of MOR, compression 0.46 of COMP); on the strong ones (MOR 50) from
+crushing. Either way it forms about two thirds out along the limb, not at the root: the test limb tapers to 0.4 of
+its root width, and a tip load stresses that section about 1.5 times as much as the root. The old analytic only
+looked at the root. Not a bug in the wood.
+
+**Rewritten.** analytic.js `plasticMoment` and `criticalTipLoad`: over every section (self-weight included) the
+tip load that first brings its tension edge to MOR (P_el) and the one that makes it fully plastic (P_pl).
+FM-04 now ramps to 1.3 P_pl and passes if 0.9 P_el <= P_break <= 1.1 P_pl (proposed bounds), plus the old
+snap-side, snap-order and comes-free criteria.
+
+**Finding (must 0/49).** Limbs come free at 0.33-0.58 of P_el, within 0.1-0.4 s of the zone forming. Traced:
+the test's weight hangs from the limb on a Rapier ball joint once the limb is live, and the fibre zone's
+implicit solve only knows the limb's own mass (structure.liveStep, addInvMass): with a weight about four times
+the limb's, it under-resists every tick, the fibres yield and the limb tears off. Tried and backed out: (a) the
+joint-hung mass added into the solve's inverse mass: thick limbs then held to 0.9-1.3 P_el but thin ones (3
+fibres across) went unstable; (b) the weight as extra mass on the wood body itself: several limbs then held 1.5-2.2
+P_el, beyond fully plastic, which the fibres cannot do. So the measured break load depends on how the test
+loads the limb, and neither load model is trustworthy yet. In game nothing hangs on joints from wood (players and
+ropes push with forces), so this is first a test-load problem. Left for the owner with the report.

@@ -15,7 +15,7 @@ import { generateTree } from '../model/treegen.js';
 import { trunkOf } from '../model/stands.js';
 import { frameApply } from '../model/flex.js';
 import { DEG, Member, dot, sub, norm } from './harness.js';
-import { cantilever, yieldMoment, edgeStress, bimodularCircle } from './analytic.js';
+import { cantilever, yieldMoment, edgeStress, bimodularCircle, plasticMoment, criticalTipLoad } from './analytic.js';
 import { TRUCK, LOADER, worldToFrame, jawAt, cageAt, radioBox } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
 import { SHAPE as CHIP_SHAPE, grayPile } from '../model/chipper.js';
@@ -206,17 +206,17 @@ async function fell(env, p, o = {}) {
 async function overload(env, p, o = {}) {
   const ctx = await env.ctx();
   const m = ctx.limb(p.L, p.D, 0);
-  const Py = limbYield(p.L, p.D), Pmax = 2 * Math.max(Py, 50), t0 = ctx.t;
+  const Py = limbYield(p.L, p.D), Pmax = o.Pmax ?? 2 * Math.max(Py, 50), t0 = ctx.t;
   const P = (c) => Math.min(o.cap ?? Infinity, Pmax * Math.min(1, (c.t - t0) / 10));
   ctx.addLoad(m, p.L, (c) => [0, -P(c), 0], { hang: true });
-  let Plive = null, liveT = null, freeT = null, droopFree = null;
+  let Plive = null, liveT = null, freeT = null, droopFree = null, Pfree = null;
   const e0 = elev({ y: m.axis[1] });
   ctx.hooks.push((c) => {
     const J = c.allJoints()[0];
     if (J && Plive === null) { Plive = P(c); liveT = c.t; }
-    if (J && freeT === null && !held(c, m.topPiece())) { freeT = c.t; const d = m.dirOf(m.topPiece()); droopFree = d ? e0 - elev(d) : null; }
+    if (J && freeT === null && !held(c, m.topPiece())) { freeT = c.t; Pfree = P(c); const d = m.dirOf(m.topPiece()); droopFree = d ? e0 - elev(d) : null; }
   });
-  return { ctx, m, Py, Pmax, P, get Plive() { return Plive; }, get liveT() { return liveT; }, get freeT() { return freeT; }, get droopFree() { return droopFree; } };
+  return { ctx, m, Py, Pmax, P, get Plive() { return Plive; }, get liveT() { return liveT; }, get freeT() { return freeT; }, get droopFree() { return droopFree; }, get Pfree() { return Pfree; } };
 }
 
 /** Grow a tree from the TREE_* settings (FM-40's scenario) and watch it for `T` s. */
@@ -449,23 +449,30 @@ export const TESTS = [
       FIBRE_STRETCH: C('FIBRE_STRETCH', [0.01, 0.04], [0.002, 0.08], 1, 'm'), FIBRE_PITCH: C('FIBRE_PITCH', [0.02, 0.04], [0.008, 0.1], 1, 'm'),
     },
     async run(env, p) {
-      const o = await overload(env, p), ctx = o.ctx;
+      // (D181) what a tapered limb breaks at: not before its worst section first reaches MOR (elastic, both moduli),
+      // not after that section is fully plastic (tension side all at MOR, compression side all crushing at COMP)
+      const sec = (cap) => criticalTipLoad({ L: p.L, D: p.D, rho: CFG.DENSITY, g: g(), cap });
+      const el = sec((r) => yieldMoment(r, Et(), Ec(), CFG.MOR)), pl = sec((r) => plasticMoment(r, CFG.MOR, CFG.COMP));
+      const o = await overload(env, p, { Pmax: 1.3 * Math.max(pl.P, 50) }), ctx = o.ctx;
       await ctx.run(20, (c) => o.freeT !== null && c.t > o.freeT + 1);
       const J = ctx.allJoints()[0];
-      let first = null, rho = null, n = 0;
+      let first = null, rho = null, n = 0, where = null;
+      if (J) where = +Math.hypot(J.j.O[0] - o.m.base[0], J.j.O[1] - o.m.base[1], J.j.O[2] - o.m.base[2]).toFixed(3);
       if (J && J.snapped.length) {
         const lay = layout(J.j.N, J.j.G), R = J.j.R, up = (i) => (J.j.u[1] * lay.X[i] + J.j.v[1] * lay.Y[i]) * R;
         first = +up(J.snapped[0].i).toFixed(4); n = J.snapped.length;
         if (n >= 3) rho = spearman(J.snapped.map((s) => s.tick), J.snapped.map((s) => -up(s.i)));
       }
-      return { Py: +o.Py.toFixed(1), Plive: o.Plive !== null ? +o.Plive.toFixed(1) : null, ratio: o.Plive !== null && o.Py > 0 ? o.Plive / o.Py : null,
+      return { Pel: +el.P.toFixed(1), Ppl: +pl.P.toFixed(1), worstAt: +el.at.toFixed(3), brokeAt: where,
+        Plive: o.Plive !== null ? +o.Plive.toFixed(1) : null, Pbreak: o.Pfree !== null ? +o.Pfree.toFixed(1) : null,
+        ratioEl: o.Pfree !== null ? +(o.Pfree / el.P).toFixed(3) : null, ratioPl: o.Pfree !== null ? +(o.Pfree / pl.P).toFixed(3) : null,
         firstSnapHeight: first, spearman: rho !== null ? +rho.toFixed(3) : null, nSnapped: n, free: o.freeT !== null,
         liveToFree: o.freeT !== null && o.liveT !== null ? +(o.freeT - o.liveT).toFixed(3) : null, droopAtFree: o.droopFree !== null ? +o.droopFree.toFixed(1) : null };
     },
     judge: (m) => [
-      // D159: wood becomes a fibre zone at ZONE_AT of its strength on purpose, so the load it goes live at is
-      // judged against ZONE_AT times the analytic breaking load, not the breaking load itself
-      ge('P_live >= 0.75 x ZONE_AT x analytic', (m.ratio ?? NaN) / CFG.ZONE_AT, 0.75), le('P_live <= 1.25 x ZONE_AT x analytic', (m.ratio ?? NaN) / CFG.ZONE_AT, 1.25),
+      // D181: judged on the load the limb breaks at (comes free), against its worst section, not where a zone forms
+      ge('breaks at >= 0.9 x first-yield load of its worst section', m.ratioEl ?? NaN, 0.9),
+      le('breaks at <= 1.1 x fully plastic load of its worst section', m.ratioPl ?? NaN, 1.1),
       is('first fibre to snap is on the tension face', m.firstSnapHeight > 0, m.firstSnapHeight),
       m.nSnapped >= 3 ? ge('snap order follows tension-side distance (Spearman > 0.8)', m.spearman, 0.8) : is('snap order (fewer than 3 snapped: not judged)', true, m.nSnapped),
       is('limb comes free', m.free),
