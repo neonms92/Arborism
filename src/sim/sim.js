@@ -304,7 +304,7 @@ export class Sim {
     const mid = lerp3(s.a, s.b, 0.5);
     if (s.f.ncut) {
       // part of a lengthwise split: a thinner rod through the middle of the wood that is left, clear of the other part
-      const Ly = layout(s.f.N), { u, v } = bundleBasis(ax);
+      const Ly = layout(s.f.N, s.f.G), { u, v } = bundleBasis(ax);
       let cx = 0, cy = 0, m = 0;
       for (let i = 0; i < s.f.n; i++) if (!isGone(s.f, i)) { cx += Ly.X[i]; cy += Ly.Y[i]; m++; }
       if (m < s.f.n && m) {

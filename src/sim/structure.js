@@ -24,7 +24,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
 import { segAxis, segLen, segMass, segCentroidT, segParam, segRadius, lerp3, junctionStrength } from '../model/world.js';
-import { analyse, bundleBasis, layout, gapOf, barIn, makeBundle, fibreForces, isGone, INTACT, CUT } from '../model/fibres.js';
+import { analyse, bundleBasis, layout, ringGraph, gapOf, barIn, makeBundle, fibreForces, isGone, INTACT, CUT } from '../model/fibres.js';
 import { Flex, frameApply, frameDir } from '../model/flex.js';
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -166,13 +166,13 @@ export class Structure {
   // across: that side comes away and stays joined only to the wood above. Nothing here knows about
   // notches, back cuts or barber chairs: it is the same check for any pattern of severed fibres.
   ripCheck(s, R, Nax, Mu, Mv) {
-    const f = s.f, n = f.n, Ly = layout(f.N), X = Ly.X, Y = Ly.Y;
+    const f = s.f, n = f.n, Ly = layout(f.N, f.G), X = Ly.X, Y = Ly.Y;
     let real = 0, zlo = Infinity;
     for (let i = 0; i < n; i++) if (f.state[i] === CUT && !isGone(f, i)) { real++; if (f.zmin[i] < zlo) zlo = f.zmin[i]; }
     f.ripTau = 0;
     if (!real) return false;
     // the same wood and load with nothing severed (what it is like a little way above the cut)
-    let ref = REF.get(f.N); if (!ref) REF.set(f.N, ref = makeBundle(f.N));
+    let ref = REF.get(f.N * 1000 + f.G); if (!ref) REF.set(f.N * 1000 + f.G, ref = makeBundle(f.N, f.G));
     ref.ncut = 0;
     for (let i = 0; i < n; i++) { const g = isGone(f, i); ref.state[i] = g ? CUT : INTACT; ref.zmin[i] = f.zmin[i]; ref.zmax[i] = f.zmax[i]; if (g) ref.ncut++; }
     if (ref.sgn) ref.sgn.fill(0);
@@ -180,7 +180,7 @@ export class Structure {
     const T = fibreForces(f, R, _T), Tr = fibreForces(ref, R, _Tr);
     for (let i = 0; i < n; i++) _DT[i] = T[i] - Tr[i];
     // (a kerf whose faces bear carries its squeeze across the cut like wood: it counts as whole, D168)
-    const { best, big, bc, bs, bd, bA } = worstChord(f.N, R, (i) => isGone(f, i), (i) => f.state[i] === INTACT || f.act[i], shearOf(s));
+    const { best, big, side } = worstSplit(f.N, f.G, R, (i) => isGone(f, i), (i) => f.state[i] === INTACT || f.act[i], shearOf(s));
     f.ripTau = best;
     if (!big) return false;
     const sim = this.sim, w = sim.world, L = segLen(s);
@@ -191,7 +191,7 @@ export class Structure {
     }
     // the side that is severed right across comes away
     const h = [];
-    for (let i = 0; i < n; i++) if (!isGone(f, i) && (X[i] * bc + Y[i] * bs > bd) === bA) h.push(i);
+    for (let i = 0; i < n; i++) if (!isGone(f, i) && side(i)) h.push(i);
     // the stem carries on above this segment into its biggest child that starts at its top
     let cont = -1, cr = 0;
     for (const k of w.kids(s.id)) {
@@ -217,7 +217,7 @@ export class Structure {
     if (!r || !ps || !w.pieces.has(ps.piece)) return false;
     const f = r.f, n = f.n, ax = segAxis(r), { u, v } = bundleBasis(ax);
     const j = {
-      parent: ps.piece, parentSeg, rootSeg, O: r.a.slice(), n: ax, u, v, R: r.r0, N: f.N, count: n,
+      parent: ps.piece, parentSeg, rootSeg, O: r.a.slice(), n: ax, u, v, R: r.r0, N: f.N, G: f.G, count: n,
       st: Uint8Array.from({ length: n }, (_, i) => (forces && forces[i] === -128 ? BROKEN : f.state[i] === CUT ? CONTACT : ELASTIC)),
       gap: Float32Array.from({ length: n }, (_, i) => (f.state[i] === CUT ? gapOf(f, i) : 0)),
       p: new Float32Array(n), cr: new Float32Array(n), force: new Float32Array(n), angle: 0, age: 2, settle: true,
@@ -238,11 +238,11 @@ export class Structure {
     if (at < 0.03) at = s.parent >= 0 ? 0 : 0.03;
     if (at > 0.97) at = 0.97;
     const ax = segAxis(s), { u, v } = bundleBasis(ax), O = lerp3(s.a, s.b, at), R = segRadius(s, at);
-    const L = layout(f.N), n = f.n;
+    const L = layout(f.N, f.G), n = f.n;
     const parent = s.piece, parentSeg = at > 0 ? s.id : s.parent;
     const newPiece = w.newId(), newSeg = at > 0 ? w.newId() : s.id;
     const j = live ? {
-      parent, parentSeg, rootSeg: newSeg, O, n: ax, u, v, R, N: f.N, count: n,
+      parent, parentSeg, rootSeg: newSeg, O, n: ax, u, v, R, N: f.N, G: f.G, count: n,
       st: Uint8Array.from(f.state, (x) => (x === CUT ? CONTACT : ELASTIC)),
       gap: Float32Array.from({ length: n }, (_, i) => (f.state[i] === CUT ? gapOf(f, i) : 0)),
       p: new Float32Array(n), cr: new Float32Array(n), force: new Float32Array(n), angle: 0, age: 0,
@@ -262,7 +262,9 @@ export class Structure {
     }
     const fr = this.bentPose(s, at, O, at > 0 ? this.flex.at(s.id, at) : this.flex.joint(s.id));
     sim.partFrame = fr ? { q: fr.q.slice(), t: fr.t.slice() } : null;      // where this wood is right now, bend included
+    sim.partLive = !!j;      // (the wood is still held by its fibres: awards waits for it to part, D176)
     sim.emit({ t: 'split', seg: s.id, at, newSeg, newPiece });
+    sim.partLive = false;
     this.findInside(newPiece, parent, newSeg, parentSeg, !!j);
     if (!j) return;
     // the standing wood goes on carrying what the wood beyond it put on it (the joint's own pull, j.rf, is smoothed
@@ -287,9 +289,9 @@ export class Structure {
     const w = this.sim.world, L = segLen(s), reach = Math.max(0.15, CFG.PATCH_REACH * 2 * j.R);
     const f = s.f, n = j.count, lo = new Float32Array(n).fill(Infinity), hi = new Float32Array(n).fill(-Infinity);
     for (let i = 0; i < n; i++) if (f.state[i] === CUT && !isGone(f, i)) { lo[i] = f.zmin[i] - at * L; hi[i] = f.zmax[i] - at * L; }
-    const win = [], LJ = layout(j.N);
+    const win = [], LJ = layout(j.N, j.G);
     const visit = (g, off) => {
-      const gf = g.f, Lg = layout(gf.N), { u, v } = bundleBasis(segAxis(g)), map = new Int16Array(gf.n);
+      const gf = g.f, Lg = layout(gf.N, gf.G), { u, v } = bundleBasis(segAxis(g)), map = new Int16Array(gf.n);
       for (let k = 0; k < gf.n; k++) {
         // the same line of wood: its offset across the stem in the patch's own (u, v)
         const ox = u[0] * Lg.X[k] + v[0] * Lg.Y[k], oy = u[1] * Lg.X[k] + v[1] * Lg.Y[k], oz = u[2] * Lg.X[k] + v[2] * Lg.Y[k];
@@ -392,6 +394,7 @@ export class Structure {
   // judged by the colliders themselves: while they are merely touching (a butt lying on its stump) they
   // must collide, or the wood falls through.
   endJoint(id, j) {
+    this.sim.awards.parted(id);
     unforce(this.sim, id, j);
     this.live.delete(id);
     this.parting.push({ id, j });
@@ -487,7 +490,7 @@ export class Structure {
     if (!B || !P) { this.endJoint(id, j); return; }
     unforce(sim, id, j);
     j.age++;
-    const L = layout(j.N), n = L.n, R = j.R, X = L.X, Y = L.Y;
+    const L = layout(j.N, j.G), n = L.n, R = j.R, X = L.X, Y = L.Y;
     const A = L.dA * R * R, h = L.cs * R;
     // a fibre reaches MOR having stretched TENS_STRAIN of its length, and COMP having shortened COMP_STRAIN of it
     // a branch union (j.str) is stronger or weaker than plain wood, not stiffer: strengths and strains scale together
@@ -528,8 +531,9 @@ export class Structure {
     // Fibres are bonded to their neighbours (the wood between them). A bonded strip folds as one piece, so a
     // fibre's fold strain grows with its distance from the middle of its strip, not just its own thickness:
     // thick hinges are quicker to tear, thin strips still fold far (D49).
-    const nb = neighbours(j.N), bond = j.bond || (j.bond = new Uint8Array(2 * n).fill(1));
-    const grp = groupStrips(n, nb, bond, j.st);
+    // (bonds run round each growth ring and, weaker, across from one ring to the next, D176)
+    const gr = ringGraph(j.N, j.G), bond = j.bond && j.bond.length === gr.E ? j.bond : (j.bond = new Uint8Array(gr.E).fill(1));
+    const grp = groupStrips(n, gr, bond, j.st);
     // fold direction across the face: a fibre at s = r . (n x axis) > 0 is on the stretched side of the fold
     let fu = 0, fv = 0;
     if (bend > 1e-9) {
@@ -572,22 +576,20 @@ export class Structure {
     // (Its pull is shared between the neighbours it was bonded to: one snaps only if that share on top of what it
     // already carries is more than it can hold. Snapping any neighbour in tension, however lightly loaded, let one
     // fibre's failure run right across a hinge that was carrying a few per cent of its strength, D163.)
-    const cap = CFG.SHEAR * h * CFG.BOND_LEN;
+    // (the wood from one growth ring to the next holds RING_BOND of what wood along a ring does, D176)
+    const cap = CFG.SHEAR * h * CFG.BOND_LEN, capRing = cap * CFG.RING_BOND;
     for (let q = 0; q < nSnap; q++) {
       const i = snapped[q], Fi = Math.max(0, (j.force[i] || 0) * Ft);
-      let nb4 = 0;
-      for (let e = 0; e < 4; e++) {
-        const k = e === 0 ? nb.px[i] : e === 1 ? nb.py[i] : e === 2 ? nb.mx[i] : nb.my[i];
-        const bi = e === 0 ? 2 * i : e === 1 ? 2 * i + 1 : e === 2 ? 2 * k : 2 * k + 1;
-        if (k >= 0 && bond[bi] && j.st[k] === ELASTIC) nb4++;
+      let held = 0;
+      for (let t = gr.off[i]; t < gr.off[i + 1]; t++) {
+        const e = gr.adj[t], k = gr.a[e] === i ? gr.b[e] : gr.a[e];
+        if (bond[e] && j.st[k] === ELASTIC) held++;
       }
-      for (let e = 0; e < 4; e++) {
-        const k = e === 0 ? nb.px[i] : e === 1 ? nb.py[i] : e === 2 ? nb.mx[i] : nb.my[i];
-        if (k < 0) continue;
-        const bi = e === 0 ? 2 * i : e === 1 ? 2 * i + 1 : e === 2 ? 2 * k : 2 * k + 1;
-        if (!bond[bi]) continue;
-        if (j.st[k] !== ELASTIC || Fi > cap) { bond[bi] = 0; continue; }
-        if ((j.force[k] || 0) > 0 && (j.force[k] || 0) * Ft + Fi / Math.max(1, nb4) > Ft) { j.st[k] = BROKEN; snapped[nSnap++] = k; }
+      for (let t = gr.off[i]; t < gr.off[i + 1]; t++) {
+        const e = gr.adj[t], k = gr.a[e] === i ? gr.b[e] : gr.a[e];
+        if (!bond[e]) continue;
+        if (j.st[k] !== ELASTIC || Fi > (gr.across[e] ? capRing : cap)) { bond[e] = 0; continue; }
+        if ((j.force[k] || 0) > 0 && (j.force[k] || 0) * Ft + Fi / Math.max(1, held) > Ft) { j.st[k] = BROKEN; snapped[nSnap++] = k; }
       }
     }
     j.settle = false; j.carry = null;
@@ -805,6 +807,7 @@ export class Structure {
   onRejoin(ev, info) {
     const j = this.live.get(ev.piece);
     if (j) { unforce(this.sim, ev.piece, j); this.live.delete(ev.piece); this.unfilter(ev.piece, j); }
+    this.sim.awards.held.delete(ev.piece);
     this.parting = this.parting.filter((x) => x.id !== ev.piece);
     for (const id of info.moved) { this.flex.drop(id); this.beam.delete(id); }
   }
@@ -819,9 +822,9 @@ export class Structure {
     const sim = this.sim, w = sim.world;
     // the crack front: the zone's root segment, then each segment up the stem it has run into
     const s = w.segs.get(j.ripSeg ?? j.rootSeg);
-    if (!s || s.piece !== id || s.f.N !== j.N) return false;
+    if (!s || s.piece !== id || s.f.N !== j.N || s.f.G !== j.G) return false;
     const root = s.id === j.rootSeg, f = s.f;
-    const n = j.count, L = layout(j.N), R = root ? j.R : s.r0, gone = j.gone || (j.gone = new Uint8Array(n));
+    const n = j.count, L = layout(j.N, j.G), R = root ? j.R : s.r0, gone = j.gone || (j.gone = new Uint8Array(n));
     const present = root ? (i) => !gone[i] && !isGone(f, i) : (i) => !isGone(f, i);
     // what is left of this segment's own wood: past the zone, a fibre the crack has cut off at its base
     // a kerf whose faces bear (on each other, or on the bar lying in it) carries its squeeze straight across the
@@ -834,18 +837,18 @@ export class Structure {
       if (present(i) && !intact(i)) cut++;
     }
     if (!cut) return false;
-    let ref = REF.get(j.N); if (!ref) REF.set(j.N, ref = makeBundle(j.N));
+    let ref = REF.get(j.N * 1000 + j.G); if (!ref) REF.set(j.N * 1000 + j.G, ref = makeBundle(j.N, j.G));
     ref.ncut = 0;
     for (let i = 0; i < n; i++) { const g = !present(i); ref.state[i] = g ? CUT : INTACT; ref.zmin[i] = g ? -1e3 : 0; ref.zmax[i] = g ? 1e3 : 0; if (g) ref.ncut++; }
     if (ref.sgn) ref.sgn.fill(0);
     if (!analyse(ref, R, Nax, Mu, Mv)) return false;
     const Tr = fibreForces(ref, R, _Tr);
     for (let i = 0; i < n; i++) _DT[i] = _T[i] - Tr[i];
-    const r = worstChord(j.N, R, (i) => !present(i), intact, shearOf(s));
+    const r = worstSplit(j.N, j.G, R, (i) => !present(i), intact, shearOf(s));
     j.ripTau = r.best;
     if (!r.big) return false;
     const h = [];
-    for (let i = 0; i < n; i++) if (present(i) && (L.X[i] * r.bc + L.Y[i] * r.bs > r.bd) === r.bA) h.push(i);
+    for (let i = 0; i < n; i++) if (present(i) && r.side(i)) h.push(i);
     if (!h.length || h.length >= n) return false;
     let cont = -1, cr = 0;
     for (const k of w.kids(s.id)) {
@@ -888,7 +891,7 @@ export class Structure {
         if (!f.ncut || f.ncut === f.n || out.length >= 8 * 8) continue;
         let real = 0; for (let i = 0; i < f.n; i++) if (f.state[i] === CUT && !isGone(f, i)) { real++; break; }
         if (!real) continue;
-        const R = segRadius(s, f.at), T = fibreForces(f, R, _T), Ly = layout(f.N);
+        const R = segRadius(s, f.at), T = fibreForces(f, R, _T), Ly = layout(f.N, f.G);
         let kerf = 0, wood = 0, gap = Infinity;
         for (let i = 0; i < f.n; i++) {
           if (f.state[i] === INTACT) { wood += T[i]; continue; }
@@ -992,7 +995,7 @@ export function markBar(j, k, tick) {
 }
 function soft(x, len) { return CFG.PULL_OUT > 0 ? Math.max(0.02, 1 - CFG.PULL_OUT * Math.max(0, x) / len) : 1; }
 function setGauge(j) {
-  const L = layout(j.N), n = j.count;
+  const L = layout(j.N, j.G), n = j.count;
   let best = Infinity;
   for (let a = 0; a < 12; a++) {
     const c = Math.cos(a * Math.PI / 12), sn = Math.sin(a * Math.PI / 12);
@@ -1054,34 +1057,73 @@ function solve6(A, b) {
 }
 
 /**
- * The lengthwise plane through a bundle most likely to split (D50): over chords in 8 directions between every
- * pair of fibre rows, the shear tau = |sum on one side of _DT| / (chord length x BOND_LEN), where _DT[i] is how
- * much more fibre i carries than it would with nothing severed. Wood can only come away on a side that is
- * severed right across. Of the chords past SHEAR, the one that frees the most load.
+ * The lengthwise surface through a bundle most likely to split (D50, D176). _DT[i] is how much more fibre i carries
+ * than it would with nothing severed; the load that a piece of the section has over and above that must cross its
+ * boundary as shear, tau = |sum of _DT inside| / (boundary length x BOND_LEN). The fibres lie in growth rings, and
+ * wood splits round a ring (between one ring and the next, where the bond is only RING_BOND as strong) or straight
+ * out from the pith (between the fibres of a ring), so the pieces tried are made of those two: every run of the
+ * section round the bundle (in SPLIT_BINS steps) from some ring out to the bark (a wedge from the pith, an arc of
+ * the outer rings, the outer rings all round), its boundary arcs counted at RING_BOND. Wood can only come away on
+ * a side that is severed right across. Of the pieces past SHEAR, the one that frees the most load.
+ * Returns {best (worst tau), big (load freed; 0 = no split), side(i) (true: fibre i is in the half that comes away)}.
  */
-function worstChord(N, R, gone, intact, shear = CFG.SHEAR) {
-  const Ly = layout(N), n = Ly.n, X = Ly.X, Y = Ly.Y, cs = Ly.cs;
-  let best = 0, big = 0, bc = 0, bs = 0, bd = 0, bA = true;
-  for (let o = 0; o < 8; o++) {
-    const c = Math.cos(o * Math.PI / 8), sn = Math.sin(o * Math.PI / 8);
-    for (let k = 1; k < N; k++) {
-      const d = -1 + cs * k;
-      let dA = 0, nA = 0, nB = 0, on = 0, iA = 0, iB = 0;
-      for (let i = 0; i < n; i++) {
-        if (gone(i)) continue;
-        const p = X[i] * c + Y[i] * sn, it = intact(i);
-        if (p > d) { dA += _DT[i]; nA++; if (it) iA++; } else { nB++; if (it) iB++; }
-        if (Math.abs(p - d) < cs / 2) on++;            // fibres along the plane: about one per fibre pitch of its width
+const SPLIT_BINS = 16, BINS = new Map();
+function binsOf(Ly) {
+  const key = Ly.N * 1000 + Ly.G;
+  let b = BINS.get(key);
+  if (b) return b;
+  const B = SPLIT_BINS, of = new Uint8Array(Ly.n), tot = new Int32Array(Ly.M * B);
+  for (let i = 0; i < Ly.n; i++) {
+    const th = (Math.atan2(Ly.Y[i], Ly.X[i]) + 2 * Math.PI) % (2 * Math.PI);
+    of[i] = Math.min(B - 1, Math.floor(th / (2 * Math.PI) * B));
+    tot[Ly.ring[i] * B + of[i]]++;
+  }
+  BINS.set(key, b = { of, tot });
+  return b;
+}
+const _sufP = new Int32Array(SPLIT_BINS), _sufT = new Int32Array(SPLIT_BINS), _sDT = new Float64Array(64 * SPLIT_BINS), _sP = new Int32Array(64 * SPLIT_BINS), _sI = new Int32Array(64 * SPLIT_BINS);
+function worstSplit(N, G, R, gone, intact, shear = CFG.SHEAR) {
+  const Ly = layout(N, G), n = Ly.n, M = Ly.M, B = SPLIT_BINS, { of, tot } = binsOf(Ly), ring = Ly.ring;
+  const sDT = _sDT, sP = _sP, sI = _sI;
+  sDT.fill(0, 0, M * B); sP.fill(0, 0, M * B); sI.fill(0, 0, M * B);
+  let nP = 0, nI = 0;
+  for (let i = 0; i < n; i++) {
+    if (gone(i)) continue;
+    const c = ring[i] * B + of[i];
+    sDT[c] += _DT[i]; sP[c]++; nP++;
+    if (intact(i)) { sI[c]++; nI++; }
+  }
+  const ringBond = CFG.RING_BOND, span = 2 * Math.PI / B, sufP = _sufP, sufT = _sufT;
+  let best = 0, big = 0, bk = 0, b0 = 0, bw = 0, bA = true;
+  for (let k = 0; k < M; k++) {
+    const r0 = Ly.edge[k];
+    // how much of the wood a boundary runs through is there (present / all): out from the pith along the edge
+    // between bins b - 1 and b, in rings k and out
+    for (let b = 0; b < B; b++) { let p = 0, t = 0; for (let r = k; r < M; r++) { p += sP[r * B + b]; t += tot[r * B + b]; } sufP[b] = p; sufT[b] = t; }
+    const radial = (b) => { const a = (b + B - 1) % B, t = sufT[a] + sufT[b]; return t ? (sufP[a] + sufP[b]) / t : 1; };   // (no fibre centre there: wood all the same)
+    for (let s0 = 0; s0 < B; s0++) {
+      let dA = 0, nA = 0, iA = 0, aP = 0, aT = 0;
+      for (let w = 1; w <= B; w++) {
+        const bb = (s0 + w - 1) % B;
+        for (let r = k; r < M; r++) { const c = r * B + bb; dA += sDT[c]; nA += sP[c]; iA += sI[c]; }
+        if (k > 0) { aP += sP[(k - 1) * B + bb] + sP[k * B + bb]; aT += tot[(k - 1) * B + bb] + tot[k * B + bb]; }
+        if (w === B && (k === 0 || s0 > 0)) break;     // all round: only from a ring out, and only once
+        const nB = nP - nA, iB = nI - iA;
+        if (!nA || !nB) continue;
+        // wood held at both ends by intact fibres can crack between them, but nothing moves
+        if (iA && iB) continue;
+        let len = 0;
+        if (k > 0) len += r0 * span * w * (aT ? aP / aT : 1) * ringBond;                          // round a ring
+        if (w < B) len += (1 - r0) * (radial(s0) + radial((s0 + w) % B));                       // out from the pith
+        if (!(len > 1e-6)) continue;
+        const tau = Math.abs(dA) / (len * R * CFG.BOND_LEN);
+        if (tau > best) best = tau;
+        if (tau > shear && Math.abs(dA) > big) { big = Math.abs(dA); bk = k; b0 = s0; bw = w; bA = !iA; }
       }
-      if (!nA || !nB || !on) continue;
-      // wood held at both ends by intact fibres can crack between them, but nothing moves
-      if (iA && iB) continue;
-      const tau = Math.abs(dA) / (on * cs * R * CFG.BOND_LEN);
-      if (tau > best) best = tau;
-      if (tau > shear && Math.abs(dA) > big) { big = Math.abs(dA); bc = c; bs = sn; bd = d; bA = !iA; }
     }
   }
-  return { best, big, bc, bs, bd, bA };
+  const side = (i) => (ring[i] >= bk && (of[i] - b0 + B) % B < bw) === bA;
+  return { best, big, side, k: bk, b0, w: bw };
 }
 
 /** What it takes to split segment s along the grain: less where a branch's knot runs across its grain (D159). */
@@ -1104,32 +1146,14 @@ const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 const _O = new THREE.Vector3(), _n = new THREE.Vector3(), _u = new THREE.Vector3(), _v = new THREE.Vector3();
 const _Ob = new THREE.Vector3(), _ub = new THREE.Vector3(), _vb = new THREE.Vector3();
 
-/** Grid neighbours of each fibre in an N-across bundle: +x, +y, -x, -y (index or -1). */
-const NBRS = new Map();
-function neighbours(N) {
-  let r = NBRS.get(N);
-  if (r) return r;
-  const L = layout(N), n = L.n, at = new Map(), key = (x, y) => Math.round((x + 1) * N / 2 - 0.5) + ',' + Math.round((y + 1) * N / 2 - 0.5);
-  for (let i = 0; i < n; i++) at.set(key(L.X[i], L.Y[i]), i);
-  r = { px: new Int32Array(n), py: new Int32Array(n), mx: new Int32Array(n), my: new Int32Array(n) };
-  for (let i = 0; i < n; i++) {
-    const gx = Math.round((L.X[i] + 1) * N / 2 - 0.5), gy = Math.round((L.Y[i] + 1) * N / 2 - 0.5), g = (a, b) => at.get(a + ',' + b) ?? -1;
-    r.px[i] = g(gx + 1, gy); r.py[i] = g(gx, gy + 1); r.mx[i] = g(gx - 1, gy); r.my[i] = g(gx, gy - 1);
-  }
-  NBRS.set(N, r);
-  return r;
-}
-
-/** Strips of intact fibres still bonded together: of[i] = strip index (-1 for a broken or cut fibre). */
-function groupStrips(n, nb, bond, st) {
+/** Strips of intact fibres still bonded together (gr: ringGraph): of[i] = strip index (-1 for a broken or cut fibre). */
+function groupStrips(n, gr, bond, st) {
   const uf = _UF, of = _GID;
   const find = (a) => { while (uf[a] !== a) { uf[a] = uf[uf[a]]; a = uf[a]; } return a; };
   for (let i = 0; i < n; i++) uf[i] = i;
-  for (let i = 0; i < n; i++) {
-    if (st[i] !== 0) continue;
-    const a = nb.px[i], b = nb.py[i];
-    if (a >= 0 && bond[2 * i] && st[a] === 0) uf[find(a)] = find(i);
-    if (b >= 0 && bond[2 * i + 1] && st[b] === 0) uf[find(b)] = find(i);
+  for (let e = 0; e < gr.E; e++) {
+    const a = gr.a[e], b = gr.b[e];
+    if (bond[e] && st[a] === 0 && st[b] === 0) uf[find(a)] = find(b);
   }
   let count = 0;
   const root = _ROOT;

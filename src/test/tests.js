@@ -166,7 +166,7 @@ async function fell(env, p, o = {}) {
     await ctx.run(HANG_WAIT, () => m.top().p.y < 1.5);
     const live = ctx.sim.structure.live.get(m.topPiece());
     if (m.top().p.y >= 1.5 && live) {
-      const id = m.topPiece(), A = layout(live.N).dA * live.R * live.R;
+      const id = m.topPiece(), A = layout(live.N, live.G).dA * live.R * live.R;
       let budget = 0;
       const act = () => {
         const j = ctx.sim.structure.live.get(id);
@@ -454,7 +454,7 @@ export const TESTS = [
       const J = ctx.allJoints()[0];
       let first = null, rho = null, n = 0;
       if (J && J.snapped.length) {
-        const lay = layout(J.j.N), R = J.j.R, up = (i) => (J.j.u[1] * lay.X[i] + J.j.v[1] * lay.Y[i]) * R;
+        const lay = layout(J.j.N, J.j.G), R = J.j.R, up = (i) => (J.j.u[1] * lay.X[i] + J.j.v[1] * lay.Y[i]) * R;
         first = +up(J.snapped[0].i).toFixed(4); n = J.snapped.length;
         if (n >= 3) rho = spearman(J.snapped.map((s) => s.tick), J.snapped.map((s) => -up(s.i)));
       }
@@ -549,12 +549,12 @@ export const TESTS = [
       let pinchMax = 0, depthPinch = null, depthLive = null;
       const depth = () => (back.count ? R - (-back.list[back.count - 1].k) * R : 0);
       ctx.hooks.push((c) => {
-        const s = m.segAt(p.hc).s, f = s.f, lay = layout(f.N), r = m.R(p.hc), Ek = CFG.KERF_CONTACT * Ec();
+        const s = m.segAt(p.hc).s, f = s.f, lay = layout(f.N, f.G), r = m.R(p.hc), Ek = CFG.KERF_CONTACT * Ec();
         let pinch = 0;
         for (let i = 0; i < f.n; i++) if (f.act[i]) pinch += Math.max(0, -Ek * kerfStrain(f, i, f.e0 + f.e1 * lay.X[i] * r + f.e2 * lay.Y[i] * r)) * lay.dA * r * r;
         // a deep cut is a fibre zone (D159): its kerf faces bear on each other as the wood above sags onto them
         for (const j of c.sim.structure.live.values()) {
-          const Lj = layout(j.N);
+          const Lj = layout(j.N, j.G);
           for (let i = 0; i < j.count; i++) if (j.st[i] === 1 && j.force[i] < 0) pinch -= j.force[i] * CFG.MOR * (j.str || 1) * Lj.dA * j.R * j.R;
         }
         pinchMax = Math.max(pinchMax, pinch);
@@ -1296,7 +1296,7 @@ export const TESTS = [
         const sk = skin(x.l, true); if (!sk || Math.abs(sk.d) > 0.02) continue;
         const s = sk.s, L = segLen(s), ax = segAxis(s), { u, v } = bundleBasis(ax), c = lerp3(s.a, s.b, sk.t);
         const e = [sk.l[0] - c[0], sk.l[1] - c[1], sk.l[2] - c[2]], ex = e[0] * u[0] + e[1] * u[1] + e[2] * u[2], ey = e[0] * v[0] + e[1] * v[1] + e[2] * v[2], el = Math.hypot(ex, ey) || 1;
-        const Ly = layout(s.f.N), own = ownerOf(Ly, ex / el, ey / el), Rf = s.r0 + (s.r1 - s.r0) * sk.t, Rs = 1.075 * Rf;
+        const Ly = layout(s.f.N, s.f.G), own = ownerOf(Ly, ex / el, ey / el), Rf = s.r0 + (s.r1 - s.r0) * sk.t, Rs = 1.075 * Rf;
         const down = [], up = [];
         for (let q = s; down.length < 4;) { const pq = q.parent >= 0 ? w.segs.get(q.parent) : null; if (!pq || pq.piece !== s.piece || w.stemNext(pq.id) !== q.id) break; down.push(q = pq); }
         for (let q = s; up.length < 4;) { const nq = w.segs.get(w.stemNext(q.id)); if (!nq) break; up.push(q = nq); }

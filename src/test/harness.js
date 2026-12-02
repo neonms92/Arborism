@@ -82,7 +82,7 @@ export class Member {
    * stem: o = unit-radius offset (world-local direction), r = radius there.
    */
   fibresAt(hRef) {
-    const e = this.segAt(hRef), s = e.s, lay = layout(s.f.N), { u, v } = bundleBasis(segAxis(s)), r = this.R(hRef), out = [];
+    const e = this.segAt(hRef), s = e.s, lay = layout(s.f.N, s.f.G), { u, v } = bundleBasis(segAxis(s)), r = this.R(hRef), out = [];
     for (let i = 0; i < s.f.n; i++) {
       const X = lay.X[i], Y = lay.Y[i];
       out.push({ i, N: s.f.N, o: [u[0] * X + v[0] * Y, u[1] * X + v[1] * Y, u[2] * X + v[2] * Y], r, A: lay.dA * r * r, cs: lay.cs * r });
@@ -102,7 +102,7 @@ export class Member {
     for (let attempt = 0; attempt < 6; attempt++) {
       let divided = false;
       for (const e of this.segs()) {
-        const s = e.s, f = s.f, lay = layout(f.N), { u, v } = bundleBasis(segAxis(s)), idx = [], z = [];
+        const s = e.s, f = s.f, lay = layout(f.N, f.G), { u, v } = bundleBasis(segAxis(s)), idx = [], z = [];
         for (let i = 0; i < f.n; i++) {
           const X = lay.X[i], Y = lay.Y[i], o = [u[0] * X + v[0] * Y, u[1] * X + v[1] * Y, u[2] * X + v[2] * Y];
           const iv = region(o, this.R(e.h0 + e.L / 2), i, f.N); if (!iv) continue;
@@ -591,7 +591,7 @@ export class Ctx {
  * term (including each fibre's own width). Returns an error string or null.
  */
 export function equilibriumError(f) {
-  const [R, Nax, Mu, Mv] = f.load, L = layout(f.N), n = L.n, X = L.X, Y = L.Y, dA = L.dA * R * R;
+  const [R, Nax, Mu, Mv] = f.load, L = layout(f.N, f.G), n = L.n, X = L.X, Y = L.Y, dA = L.dA * R * R;
   const Et = CFG.MOR / CFG.TENS_STRAIN, Ec = CFG.COMP / CFG.COMP_STRAIN, Ek = CFG.KERF_CONTACT * Ec, half = L.cs * R / 2;
   let N = 0, MU = 0, MX = 0, A = 0;
   for (let c = 0; c < n; c++) {

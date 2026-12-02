@@ -168,6 +168,7 @@ export const CFG = {
   FIBRE_SLIP: 0.03,        // m, sideways slip at which a fibre shears off
   PART_OVERLAP: 0.01,      // m: two pieces that were joined start colliding once they overlap by less than this
   BOND_LEN: 0.05,          // m, length along the grain over which neighbouring fibres are bonded (SHEAR acts over it)
+  RING_BOND: 0.5,          // wood bonding one growth ring to the next holds this fraction of SHEAR (splits run round rings readily, D176)
   FIBRE_DAMP: 0.01,        // s, stiffness-proportional damping of a live bundle
   BEND_MAX: 3.14,          // rad, no fibre survives being folded further than this (3.14 = folded right over)
   LIVE_COMP_X: 1,          // how many times COMP a live fibre bears in compression before it crushes (D54)
@@ -267,6 +268,7 @@ export const CFG = {
   STICKER_T2: 0.9,         // ... yellow tree / silver chipper
   STICKER_T3: 0.99,        // ... green tree / gold chipper
   STICKER_BIN: 0.99,       // share of the job tree chucked (chips in bins, logs on the truck) for the 100% sticker
+  STICKER_TIMBER_TIP: 0.35,  // rad: sawn-through job wood its fibres still hold counts as felled (Timber!) once it has tipped this far (D176)
   STICKER_SALADS: 3,       // tube salads a player eats in a job for the salad sticker
   STICKER_LOWER_KG: 600,   // kg: the piece let down on the rope for the "lower" sticker (owner)
   STICKER_LOWER_T: 10,     // s after it touches down with nothing damaged (owner)

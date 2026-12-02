@@ -4,7 +4,7 @@
 // move or bend. A tree that comes to life leaves these meshes and is drawn as an ordinary piece (view.js).
 
 import * as THREE from 'three';
-import { makeBundle } from '../model/fibres.js';
+import { makeBundle, ringsOf } from '../model/fibres.js';
 import { standSegs } from '../model/stands.js';
 import { woodInto, barkMaterial } from './wood.js';
 
@@ -32,7 +32,7 @@ export class StandsView {
       if (!g) {
         let n = 0;
         const segs = standSegs(st, s, () => ++n);
-        for (const sg of segs) sg.f = makeBundle(sg.N);
+        for (const sg of segs) sg.f = makeBundle(sg.N, ringsOf(sg));
         const w = woodInto(segs, null, 1);
         this.cache.set(i, g = { pos: w.pos, col: w.col, nrm: w.nrm, grn: w.grn, lpos: w.lpos });
       }

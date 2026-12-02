@@ -204,7 +204,7 @@ function probe(sim, c0, c1, fd) {
       const nn = [bd[1] * fv[2] - bd[2] * fv[1], bd[2] * fv[0] - bd[0] * fv[2], bd[0] * fv[1] - bd[1] * fv[0]], nl = Math.hypot(nn[0], nn[1], nn[2]);
       if (nl > 1e-9) pn = { n: [nn[0] / nl, nn[1] / nl, nn[2] / nl], o: l0 };
     }
-    const f = s.f, L = segLen(s), Ly = layout(f.N), ax = segAxis(s), { u, v } = bundleBasis(ax);
+    const f = s.f, L = segLen(s), Ly = layout(f.N, f.G), ax = segAxis(s), { u, v } = bundleBasis(ax);
     const lv = liveAt.get(s.id);
     const liveSameAxis = lv && (lv[2] || Math.abs(ax[0] * lv[1].n[0] + ax[1] * lv[1].n[1] + ax[2] * lv[1].n[2]) > 0.99);
     const zone = Math.max(0.05, 0.6 * s.r0), fa = Ly.dA * s.r0 * s.r0;
@@ -263,16 +263,21 @@ function probe(sim, c0, c1, fd) {
         continue;
       }
       // a patch takes in the stem either side of its face (D163): the saw cuts its fibres there
+      // (a joint fibre already severed stands for its wood only where it was severed: the saw's mark on this fibre, or
+      // the kerf its ends were trimmed back to. Anywhere else the wood is whole and the bar cuts it as wood of its own;
+      // before, the bar slid through it untouched, D176)
+      const sk = f.sk && f.sk[2 * i] === f.sk[2 * i], kw = 2 * CFG.KERF_WIDTH;
+      const elsewhere = !ends && !(sk && z2 > f.sk[2 * i] - kw && z < f.sk[2 * i + 1] + kw);
       const wf = lv ? null : sim.structure.windowFibre(s.id, i, z);
-      if (wf) {
+      if (wf && !(wf[1].st[wf[2]] !== 0 && elsewhere)) {
         const J = wf[1], k = wf[2];
         if (J.st[k] === 0) { if (!ends) block.push({ seg: s.id, i: k, si: i, z, z2, A: fa, live: wf[0], g }); }
         else { if (J.st[k] === 1) markBar(J, k, sim.tick); }
-        if (J.st[k] !== 0 && J.force[k] < 0) pinch -= J.force[k] * CFG.MOR * (J.str || 1) * layout(J.N).dA * J.R * J.R;
+        if (J.st[k] !== 0 && J.force[k] < 0) pinch -= J.force[k] * CFG.MOR * (J.str || 1) * layout(J.N, J.G).dA * J.R * J.R;
         continue;
       }
       // the last fibres of a live bundle are cut where the two bodies meet
-      if (liveSameAxis && (lv[2] ? z < zone : z > L - zone)) {
+      if (liveSameAxis && (lv[2] ? z < zone : z > L - zone) && !(lv[1].st[i] !== 0 && elsewhere && (lv[2] ? z : L - z) > kw)) {
         const J = lv[1];
         if (J.st[i] === 0) { if (!ends) block.push({ seg: s.id, i, si: i, z, z2, A: fa, live: lv[0], g }); }
         else if (J.st[i] === 1) markBar(J, i, sim.tick);

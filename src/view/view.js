@@ -269,7 +269,7 @@ export class View {
     const ends = [];              // per instance: its two ends (unbent, piece-local), where along the segment they are, its width
     let k = 0;
     for (const s of segs) {
-      const f = s.f, Ly = layout(f.N), L = segLen(s), ax = segAxis(s), { u, v } = bundleBasis(ax);
+      const f = s.f, Ly = layout(f.N, f.G), L = segLen(s), ax = segAxis(s), { u, v } = bundleBasis(ax);
       // box Y runs along the grain. (v, axis, u) is right-handed; (u, axis, v) is a mirror and is NOT a rotation.
       _bx.set(v[0], v[1], v[2]); _by.set(ax[0], ax[1], ax[2]); _bz.set(u[0], u[1], u[2]);
       _m.makeBasis(_bx, _by, _bz); _q.setFromRotationMatrix(_m);
@@ -337,7 +337,7 @@ export class View {
         } else if (f.state[i] !== CUT) {
           const o = fs.get(s.id);
           if (o !== undefined) {
-            const Ly = layout(f.N), R = s.r0 + (s.r1 - s.r0) * f.at;
+            const Ly = layout(f.N, f.G), R = s.r0 + (s.r1 - s.r0) * f.at;
             const eps = (aux.fs[o + 1] + aux.fs[o + 2] * Ly.X[i] * R + aux.fs[o + 3] * Ly.Y[i] * R) * 1e-7;    // this fibre's strain
             t = eps >= 0 ? eps / CFG.TENS_STRAIN : eps / CFG.COMP_STRAIN;
           }

@@ -31,7 +31,7 @@
 //   fulfilled  fed a G.O.E. into a chipper (D169)
 //   perch    sawed free the wood you are lanyarded to; perchother: wood someone else is lanyarded to
 //   timber   sawed through the standing job tree's stem (its trunk, the way it carries on from the base), so the
-//            wood above parted from it (a hinge of fibres may still hold it for a while); the player's saw was there
+//            wood above parted from it: once the last fibres holding it let go (D176); the player's saw was there
 //   stump, grabman, grablog   driving the loader: ripped out a stump; picked up a person (not a G.O.E.) in the
 //            claw; took loose wood in the claw to carry (not wood too light to stay in it, nor wood too long, pinned)
 // All but the tree and chipper tiers come once per player per job; cutother and perchother carry once: 1, and a
@@ -48,6 +48,7 @@ export class Awards {
     this.by = new Map();          // loose piece id -> player id
     this.chipBy = new Map();      // chipper k -> player id
     this.sawn = new Map();        // seg id -> player id who last sawed fibres of it
+    this.held = new Map();        // piece id -> sawyer: sawn through the stem, still held by its fibres (Timber! when it parts or tips)
     this.lastSaw = -1;            // whoever sawed job wood last
     this.lastSawT = -1e9;         // ... at this tick
     this.yardSaw = new Map();     // yard tree (stand index) -> player who last sawed it
@@ -59,7 +60,7 @@ export class Awards {
   /** A new job (a tree has just grown): nothing handed out yet. */
   begin() {
     this.owed = { chop: {}, chip: {}, bin: {} }; this.any = false;
-    this.by.clear(); this.chipBy.clear(); this.sawn.clear(); this.lastSaw = -1; this.lowered.clear(); this.landing = null; this.yardSaw.clear(); this.paving.clear();
+    this.by.clear(); this.chipBy.clear(); this.sawn.clear(); this.held.clear(); this.lastSaw = -1; this.lowered.clear(); this.landing = null; this.yardSaw.clear(); this.paving.clear();
     this.sim.emit({ t: 'job', id: Math.random().toString(36).slice(2, 10) });
   }
 
@@ -91,7 +92,9 @@ export class Awards {
     if (cutter === undefined && sim.tick - this.lastSawT < 3 / CFG.TICK) cutter = this.lastSaw;
     const p = cutter === undefined ? null : sim.players.list.get(cutter);
     if (!p) return;
-    if (this.sawn.get(info.cutSeg) === p.id && this.throughStem(info)) this.give('timber', 0, [p.id]);   // (their own saw there, not the 3 s fallback)
+    // (their own saw there, not the 3 s fallback; wood its fibres still hold has not come down yet: it counts once
+    // the last of them lets go, and not at all if it settles back, D176)
+    if (this.sawn.get(info.cutSeg) === p.id && this.throughStem(info)) { if (sim.partLive) this.held.set(ev.newPiece, p.id); else this.give('timber', 0, [p.id]); }
     const r = w.rope;
     if (p.mode === MODE.CLIMB && r.state === 2 && r.anchor.seg !== undefined && moved.has(r.anchor.seg)) this.give('rigcut', 0, [p.id]);
     for (const q of sim.players.list.values()) {
@@ -102,6 +105,8 @@ export class Awards {
       if (q === p) this.give('perch', 0, [p.id]); else this.give('perchother', 0, [p.id], true);
     }
   }
+  /** The last fibres holding piece id to the stem let go (structure.endJoint): Timber! if it was felled wood. */
+  parted(id) { const p = this.held.get(id); if (p === undefined) return; this.held.delete(id); this.give('timber', 0, [p]); }
   /** Did this split go through the standing job tree's stem (the trunk, from its base up the way it carries on:
    *  model/world.js stemNext), so that all of it above the cut came off? The split has been made already. */
   throughStem(info) {
@@ -210,6 +215,12 @@ export class Awards {
   /** Every half second or so: the work done since last time into the model, then how far the job has got. */
   check() {
     const sim = this.sim, w = sim.world, A = w.awards, P = w.prog;
+    // sawn-through stem still held by its fibres: Timber! once it has tipped over far enough to be coming down
+    for (const [id, p] of this.held) {
+      const j = sim.structure.live.get(id);
+      if (!j || !w.pieces.has(id)) this.held.delete(id);
+      else if (j.angle > CFG.STICKER_TIMBER_TIP) this.parted(id);
+    }
     if (!(P.M > 0)) return;
     const cut = this.cut();
     if (Math.abs(cut - (P.cut || 0)) > 1e-4 * P.M || (cut === 0) !== !(P.cut > 0)) sim.emit({ t: 'chopped', kg: cut });

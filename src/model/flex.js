@@ -204,7 +204,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export function bendStiffness(s) {
   const f = s.f; if (!f) return 0;
   if (f._ei !== undefined && f._eiCut === f.ncut && f._eiR === s.r0 + s.r1) return f._ei;
-  const Ly = layout(f.N), R = (s.r0 + s.r1) / 2, dA = Ly.dA * R * R, E = (CFG.MOR / CFG.TENS_STRAIN + CFG.COMP / CFG.COMP_STRAIN) / 2;
+  const Ly = layout(f.N, f.G), R = (s.r0 + s.r1) / 2, dA = Ly.dA * R * R, E = (CFG.MOR / CFG.TENS_STRAIN + CFG.COMP / CFG.COMP_STRAIN) / 2;
   let A = 0, Sx = 0, Sy = 0;
   for (let i = 0; i < Ly.n; i++) if (f.state[i] === INTACT) { A += 1; Sx += Ly.X[i]; Sy += Ly.Y[i]; }
   let I = 0;
