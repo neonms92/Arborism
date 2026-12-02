@@ -83,7 +83,7 @@ export class PrinterView {
       for (const m of [].concat(o.material)) { m.clippingPlanes = [this.plane]; m.clipShadows = true; }
     });
     // always drawn, cut away to nothing while idle (IDLE_CUT), so its clipped shaders are built when the truck is
-    // first seen, not when the button is pressed (D172)
+    // first seen, not when the button is pressed (D174)
     this.plane.constant = IDLE_CUT;
     av.group.position.set(...T.PRINT_AT); av.group.rotation.y = Math.PI; g.add(av.group);
     this.g = g; this.t = -1; this.park();

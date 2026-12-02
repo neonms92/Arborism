@@ -123,11 +123,22 @@ export class Avatar {
     this.tag = tag; this.tagAt = bot ? Math.PI : tagAt;   // the stage (stage.js) zooms in on it
     this.stickers = new THREE.Group(); headG.add(this.stickers);
     if (!bot) { this.remote = remoteMesh(this.shirtTex); group.add(this.remote); }   // the camera drone's remote (setRemote)
+    if (!bot) { this.phone = phoneMesh(this.shirtTex); group.add(this.phone); }      // a phone, for typing in the chat (setPhone)
     this.eyeState = ''; this.blinkT = 1 + Math.random() * CFG.BLINK_GAP; this.lookKey = ''; this.stKey = '';
   }
 
   /** Flying the camera drone: arms out, the remote in both hands in front of the chest, its screen lit. */
   setRemote(on) { if (this.remote) this.remote.visible = !!on; }
+
+  /** Typing in the chat box (D172): a phone held upright in both hands at the chest, both thumbs tapping (t: seconds). */
+  setPhone(on, t = 0) {
+    const ph = this.phone; if (!ph) return;
+    ph.visible = !!on;
+    if (!on) return;
+    const [l, r] = ph.userData.thumbs;
+    l.position.z = 0.012 + 0.006 * Math.max(0, Math.sin(t * 13));
+    r.position.z = 0.012 + 0.006 * Math.max(0, Math.sin(t * 13 + 2.4));
+  }
 
   /** Nod the head to look up (+) or down (-) by pitch rad, kept within CFG.HEAD_PITCH so it stays on the shoulders. */
   setPitch(pitch) {
@@ -239,6 +250,47 @@ function remoteMesh(shirtTex) {
     arm.position.copy(a).add(b).multiplyScalar(0.5);
     arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
     arm.castShadow = true; g.add(arm);
+  }
+  g.traverse((o) => { if (o.isMesh && o !== glass) o.castShadow = true; });
+  return g;
+}
+
+/**
+ * A phone in portrait held in both hands in front of the chest (body frame: the player faces -z), its lit screen
+ * tipped up toward the eyes, a hand round each side of its lower half with the thumbs over the screen, and two
+ * sleeved forearms reaching it from the sides of the torso. Hidden until setPhone.
+ */
+function phoneMesh(shirtTex) {
+  const g = new THREE.Group(); g.visible = false;
+  const dark = new THREE.MeshLambertMaterial({ color: 0x1c1e22, flatShading: true }), skin = new THREE.MeshLambertMaterial({ color: 0xe9c29a, flatShading: true });
+  // the phone's own frame: x across, y along its length (top away from the player), +z out of the screen
+  const ph = new THREE.Group(); ph.position.set(0, -0.03, -0.38); ph.rotation.x = -1.15; g.add(ph);
+  ph.add(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.15, 0.01), dark));
+  const cv = document.createElement('canvas'); cv.width = 32; cv.height = 64;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#eef2f6'; c.fillRect(0, 0, 32, 64);
+  const bubble = (x, y, w, col) => { c.fillStyle = col; c.beginPath(); c.roundRect ? c.roundRect(x, y, w, 7, 3) : c.rect(x, y, w, 7); c.fill(); };
+  bubble(3, 5, 18, '#c9d0d8'); bubble(11, 15, 18, '#5aa9f0'); bubble(3, 25, 14, '#c9d0d8'); bubble(9, 35, 20, '#5aa9f0');   // a conversation
+  c.fillStyle = '#ffffff'; c.fillRect(2, 49, 28, 13); c.strokeStyle = '#9aa4ae'; c.lineWidth = 1; c.strokeRect(2.5, 49.5, 27, 12);   // the keyboard's box
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.135), new THREE.MeshBasicMaterial({ map: tex }));
+  glass.position.z = 0.0052; ph.add(glass);
+  const thumbs = [];
+  for (const sx of [-1, 1]) {
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), skin); hand.scale.set(0.8, 1.25, 1); hand.position.set(sx * 0.046, -0.035, -0.006); ph.add(hand);
+    const th = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), skin); th.scale.set(1, 1.7, 0.8); th.position.set(sx * 0.017, -0.03, 0.012); th.rotation.z = sx * 0.5; ph.add(th);
+    thumbs.push(th);
+  }
+  g.userData.thumbs = thumbs;
+  // the forearms: from the sides of the torso to the hands, in the shirt
+  ph.updateMatrix();
+  const sleeve = new THREE.MeshLambertMaterial({ map: shirtTex, flatShading: true });
+  for (const sx of [-1, 1]) {
+    const a = new THREE.Vector3(sx * 0.23, 0.08, -0.1), b = new THREE.Vector3(sx * 0.05, -0.045, -0.01).applyMatrix4(ph.matrix);
+    const L = a.distanceTo(b), arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, L, 8), sleeve);
+    arm.position.copy(a).add(b).multiplyScalar(0.5);
+    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    g.add(arm);
   }
   g.traverse((o) => { if (o.isMesh && o !== glass) o.castShadow = true; });
   return g;

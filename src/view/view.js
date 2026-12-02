@@ -504,7 +504,8 @@ export class View {
       pm.av.setPitch(a.of || a.inj === INJ.DOWN ? 0 : a.pt);   // the head nods with where they look
       pm.av.setPower(a.of !== 1, a.inj === INJ.DOWN, performance.now() / 1000);   // (of 2: limp but on, D151, D152; down: red flashing eyes)
       pm.group.visible = a.id !== me || !!this.droneCam;   // first person: you do not see your own body (but you do from your drone)
-      pm.av.setRemote(!!a.dr && !a.dk);               // flying a drone: the remote in both hands (parked, it is put away)
+      pm.av.setRemote(!!a.dr && !a.dk && !a.tx);       // flying a drone: the remote in both hands (parked, it is put away)
+      pm.av.setPhone(!!a.tx && a.inj !== INJ.DOWN && !a.of, performance.now() / 1000);   // typing in the chat box (D172)
       pm.salad.visible = !!a.hd;
       this.setLook(pm);
       if (pm.group.visible) this.poseFace(pm, a, dt);
@@ -572,7 +573,7 @@ export class View {
   }
 
   /**
-   * Build the shaders a G.O.E. and a player are drawn with before one first appears (D172): a G.O.E. printed or a
+   * Build the shaders a G.O.E. and a player are drawn with before one first appears (D174): a G.O.E. printed or a
    * player joining otherwise had the GPU compile them on the spot, a visible hitch. A shader is built for the
    * number of lights in the scene, so this looks once a second and builds them again whenever that number
    * changed (a chipper's floodlights coming, say).
@@ -596,7 +597,7 @@ export class View {
   }
 
   /**
-   * Headlamps (D172): a fixed pool of CFG.HEADLAMP_LIGHTS SpotLights (HEADLAMP_LIGHTS_PHONE on a phone) on the lit
+   * Headlamps (D174): a fixed pool of CFG.HEADLAMP_LIGHTS SpotLights (HEADLAMP_LIGHTS_PHONE on a phone) on the lit
    * headlamps, yours first, then the nearest. The number of lights in the scene never changes when a player or a
    * G.O.E. comes or goes: three.js rebuilds every lit shader when it does, which froze the game for about a second.
    * Every headlamp's little lamp still glows; only these shine.
