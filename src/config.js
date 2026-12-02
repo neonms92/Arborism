@@ -244,7 +244,6 @@ export const CFG = {
   GOE_BUTTON_R: 0.15,      // m: looking this close to it (across his front, back or side) is looking at the button
   GOE_MAX: 4,              // G.O.E.s out at once, at most: the truck's printer refuses past this (D167; 16 at most, GOE_SLOTS)
   GOE_PRINT_T: 6,          // s: the printer, from its button being pressed to the plunger pushing the new G.O.E. off the truck (owner)
-  GOE_EJECT_V: 3.0,        // m/s: the plunger sends him off the side of the truck this fast (he slides 0.8 m and drops 1.1 m)
 
   // --- player ---
   P_MASS: 85, P_RADIUS: 0.28, P_HALF: 0.6,
@@ -333,7 +332,10 @@ export const CFG = {
   LOADER_TIP: 0.35,        // rad the loader tips forward, trying to lift wood too long, before it gives up
   LOADER_TIP_HOLD: 0.8,    // s it stays tipped before the claw lets go and it comes back down
   TRUCK_TAKE_T: 1.5,       // s loose wood lies still in the log truck's bed before it is hauled away
-  TRUCK_REST_V: 0.5,       // m/s: wood slower than this is lying still
+  TRUCK_REST_V: 0.5,
+  CHIP_BOT_R: 1.6,         // m: a G.O.E. held with his middle this near a chipper's infeed can be fed in (D169)
+  CHIP_GRAY_T: 2.5,        // s of gray flakes out of the chute after a G.O.E. goes in
+  CHIP_HAT_V: 3,           // m/s: his hard hat flies out of the chute this fast (and 1 m/s up), then lies as debris       // m/s: wood slower than this is lying still
   // --- chip bins (sim/bin.js): 96 gal wheeled bins with no bottom; chips in them are gone ---
   BIN_MASS: 15,            // kg, the bin without its lid
   BIN_LID_MASS: 2,         // kg
@@ -461,4 +463,4 @@ export const DRONE_BITS = [
 ];
 export const INJ = { OK: 0, SHAKEN: 1, HURT: 2, DOWN: 3 };
 export const INJ_NAME = ['ok', 'shaken', 'HURT', 'DOWN'];
-export const MODE = { GROUND: 0, CLIMB: 1, ROPE: 2, DRIVE: 3, CLAW: 4 };   // DRIVE: on the grapple loader's platform; CLAW: held in its claw (sim/loader.js)
+export const MODE = { GROUND: 0, CLIMB: 1, ROPE: 2, DRIVE: 3, CLAW: 4, SEAT: 5 };   // SEAT: on the stool on the log truck (sim/goe.js, D170)   // DRIVE: on the grapple loader's platform; CLAW: held in its claw (sim/loader.js)

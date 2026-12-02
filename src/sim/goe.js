@@ -24,10 +24,11 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE } from '../config.js';
 import { segRadius } from '../model/world.js';
 import { SHAPE } from '../model/chipper.js';
-import { TRUCK, GOE_ID0, GOE_SLOTS, GOE_NAME, GOE_COLOR, frameToWorld, worldToFrame } from '../model/loader.js';
+import { TRUCK, GOE_ID0, GOE_SLOTS, GOE_NAME, GOE_COLOR, frameToWorld, platePose, plateAngle, printMade } from '../model/loader.js';
 import { blankInput } from './players.js';
+import { sawOff } from './saw.js';
 
-const _o = new THREE.Vector3(), _d = new THREE.Vector3();
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);          // yaw 0 looks toward -z; forward = (-sin, 0, -cos)
 
 /** All the G.O.E.s: the printer on the truck (colliders on its body) and the ones it has made (a Goe each). */
@@ -35,19 +36,35 @@ export class Goes {
   constructor(sim) {
     this.sim = sim;
     this.bots = new Map();        // player id -> Goe
-    this.printCols = new Set();   // collider handles of the printer (its deck and pedestal): looking at one is looking at it
-    this.print = null;            // the print under way: {t: s since the button, by: who pressed it, slot, side: +-1 truck z, made}
+    this.printCols = new Set();   // collider handles of the printer (its deck half, pedestal and plate): looking at one is looking at it
+    this.cabCols = new Map();     // collider handle -> 'stool' | 'panel', on the driver's side of the bay (D170)
+    this.plate = null;            // the print plate: a kinematic body hinged on its outer edge (D170)
+    this.print = null;            // the print under way: {t: s since the button, by: who pressed it, slot, made}
   }
 
-  /** The truck was parked (sim/loader.js build): the printer's deck and pedestal. */
+  /** The truck was parked (sim/loader.js build): the bay's deck, wall, the printer's pedestal and plate, the stool and panel. */
   onTruck(body) {
-    const R = this.sim.R, T = TRUCK; this.printCols.clear(); this.truck = body; this.print = null;
-    for (const x of [T.PRINT_DECK, T.PRINT_BASE]) {
-      this.printCols.add(this.sim.rapier.createCollider(R.ColliderDesc.cuboid(x.h[0], x.h[1], x.h[2]).setTranslation(...x.c).setFriction(0.7), body).handle);
-    }
+    const sim = this.sim, R = sim.R, T = TRUCK, L = sim.loader.truck;
+    this.offTruck(); this.truck = body;
+    const box = (x, set, v) => { const h = sim.rapier.createCollider(R.ColliderDesc.cuboid(x.h[0], x.h[1], x.h[2]).setTranslation(...x.c).setFriction(0.7), body).handle; if (set) set instanceof Map ? set.set(h, v) : set.add(h); };
+    box(T.DECK_P, this.printCols); box(T.PRINT_BASE, this.printCols); box(T.DECK_D); box(T.WALL);
+    box(T.PANEL, this.cabCols, 'panel');
+    const S = T.STOOL, post = (S.top - 0.04) - T.DECK_D.c[1] - T.DECK_D.h[1];
+    this.cabCols.set(sim.rapier.createCollider(R.ColliderDesc.cylinder(post / 2, S.r).setTranslation(S.c[0], T.DECK_D.c[1] + T.DECK_D.h[1] + post / 2, S.c[2]), body).handle, 'stool');
+    this.cabCols.set(sim.rapier.createCollider(R.ColliderDesc.cylinder(0.04, S.seat).setTranslation(S.c[0], S.top - 0.04, S.c[2]).setFriction(0.7), body).handle, 'stool');
+    // the plate: kinematic, posed each step (stepPlate)
+    const P = T.PRINT_PLATE, c = frameToWorld(L.p, L.q, P.c);
+    this.plate = sim.rapier.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(c[0], c[1], c[2]).setRotation({ x: L.q[0], y: L.q[1], z: L.q[2], w: L.q[3] }));
+    this.printCols.add(sim.rapier.createCollider(R.ColliderDesc.cuboid(P.h[0], P.h[1], P.h[2]).setFriction(0.6), this.plate).handle);
+    this.plateA = 0;
   }
-  /** The truck went (its colliders with it), and a print under way with it. */
-  offTruck() { this.printCols.clear(); this.truck = null; this.print = null; }
+  /** The truck went (its colliders with it), and a print under way with it; anyone on the stool gets down. */
+  offTruck() {
+    const sim = this.sim;
+    for (const p of sim.players.list.values()) if (p.mode === MODE.SEAT) sim.players.toGround(p);
+    if (this.plate) sim.rapier.removeRigidBody(this.plate);
+    this.plate = null; this.printCols.clear(); this.cabCols.clear(); this.truck = null; this.print = null;
+  }
 
   /** The slot the next G.O.E. is printed into (the lowest not out), or -1 with GOE_MAX already out. */
   freeSlot() {
@@ -55,54 +72,94 @@ export class Goes {
     return -1;
   }
 
-  /** Is player p looking at the printer, within reach? */
-  aimPrinter(p) {
-    if (!this.printCols.size) return false;
+  /** The collider player p looks at within reach, or null. */
+  aimCol(p) {
     const sim = this.sim, { o, d } = sim.eye(p);
     const hit = sim.rapier.castRay(new sim.R.Ray(o, d), CFG.REACH, true, undefined, undefined, undefined, p.body);
-    return !!hit && this.printCols.has(hit.collider.handle);
+    return hit ? hit.collider.handle : null;
   }
+  /** Is player p looking at the printer, within reach? */
+  aimPrinter(p) { return this.printCols.size > 0 && this.printCols.has(this.aimCol(p)); }
+  /** 'stool' or 'panel' when p looks at one of them within reach, else null. */
+  aimCab(p) { return this.cabCols.size ? this.cabCols.get(this.aimCol(p)) || null : null; }
   /** What {interact} on the printer does now, for the prompt: 'print', 'busy' or 'full'. */
   printerState() { return this.print ? 'busy' : this.freeSlot() < 0 ? 'full' : 'print'; }
 
-  /** Player by pressed the print button: a G.O.E. starts printing, to be pushed out on their side of the truck. */
+  /** Player by pressed the print button: a G.O.E. starts printing. */
   press(by) {
-    const sim = this.sim, L = sim.loader.truck; if (!L || this.printerState() !== 'print') return;
-    const at = by.body.translation(), l = worldToFrame(L.p, L.q, [at.x, at.y, at.z]);
-    this.print = { t: 0, by: by.id, slot: this.freeSlot(), side: l[2] >= 0 ? 1 : -1, made: false };
+    if (!this.sim.loader.truck || this.printerState() !== 'print') return;
+    this.print = { t: 0, by: by.id, slot: this.freeSlot(), made: false };
   }
 
-  /** The print goes on; at GOE_PRINT_T the plunger pushes him off, and a little after it is back home. */
+  /** The print goes on: he is made on the plate when the arm is done with him, then the plate tips him off the side
+   *  (up by GOE_PRINT_T) and comes back down. */
   stepPrint(dt) {
-    const P = this.print; if (!P) return;
-    P.t += dt;
-    if (!P.made && P.t >= CFG.GOE_PRINT_T) { P.made = true; this.eject(P); }
-    if (P.t >= CFG.GOE_PRINT_T + 0.6) this.print = null;
+    const P = this.print;
+    if (P) {
+      P.t += dt;
+      if (!P.made && P.t >= printMade(CFG.GOE_PRINT_T)) { P.made = true; this.make(P); }
+      if (P.t >= CFG.GOE_PRINT_T + 0.8) this.print = null;
+    }
+    this.stepPlate(P ? plateAngle(P.t + dt, CFG.GOE_PRINT_T) : 0);
+  }
+  /** The plate to angle a (kinematic: where it will be at the end of this step). */
+  stepPlate(a) {
+    const L = this.sim.loader.truck; if (!this.plate || !L) return;
+    if (a === this.plateA && a === 0) return;
+    this.plateA = a;
+    const pp = platePose(a), c = frameToWorld(L.p, L.q, pp.c), q = _q.set(...L.q).multiply(_q2.set(...pp.q));
+    this.plate.setNextKinematicTranslation({ x: c[0], y: c[1], z: c[2] });
+    this.plate.setNextKinematicRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
   }
 
-  /** The printed G.O.E. becomes a player on the plate, switched off, and goes off the side of the truck. */
-  eject(P) {
+  /** The printed G.O.E. becomes a player standing on the plate, switched off, facing the side he will go out. */
+  make(P) {
     const sim = this.sim, L = sim.loader.truck, id = GOE_ID0 - P.slot;
     if (!L || sim.players.list.has(id)) return;
-    const c = frameToWorld(L.p, L.q, TRUCK.PRINT_AT), f = frameToWorld([0, 0, 0], L.q, [0, 0, P.side]);
+    const c = frameToWorld(L.p, L.q, TRUCK.PRINT_AT), f = frameToWorld([0, 0, 0], L.q, [0, 0, 1]);
     const owner = sim.players.list.has(P.by) ? P.by : 0;
     const g = new Goe(sim, P.slot, owner);
     const p = g.spawn([c[0], c[2]]);
-    p.body.setTranslation({ x: c[0], y: c[1] + 0.01, z: c[2] }, true);
+    p.body.setTranslation({ x: c[0], y: c[1] + 0.01, z: c[2] }, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     p.input.yaw = g.inp.yaw = yawTo(f[0], f[2]);
     sim.players.setPower(p, false);
-    // the plunger's pad takes him at the shins: off he goes, feet first, tipping back
-    const v = CFG.GOE_EJECT_V, w = frameToWorld([0, 0, 0], L.q, [-P.side * 2.0, 0, 0]);
-    p.body.setLinvel({ x: f[0] * v, y: 0.8, z: f[2] * v }, true);
-    p.body.setAngvel({ x: w[0], y: w[1], z: w[2] }, true);
-    p.softT = sim.tick + Math.round(3 / CFG.TICK);       // the drop off the truck does him no harm
+    p.softT = sim.tick + Math.round((CFG.GOE_PRINT_T - printMade(CFG.GOE_PRINT_T) + 3) / CFG.TICK);   // tipped off the truck: no harm from it
     this.bots.set(p.id, g);
     if (owner) sim.awards.give('print', 0, [owner]);
     sim.toast(`${sim.players.name(P.by)} printed a ${GOE_NAME}: the red button on his shoulder switches him on`);
   }
 
-  /** For the view: the print under way [s since the button, GOE_PRINT_T, side, slot], or 0. */
-  aux() { const P = this.print; return P ? [+P.t.toFixed(3), CFG.GOE_PRINT_T, P.side, P.slot] : 0; }
+  /** For the view: the print under way [s since the button, GOE_PRINT_T, side (+1: the passenger side), slot], or 0. */
+  aux() { const P = this.print; return P ? [+P.t.toFixed(3), CFG.GOE_PRINT_T, 1, P.slot] : 0; }
+
+  // ---- the stool on the driver's side of the bay (D170): sit on it; what the panel controls comes later ----
+  /** Player p sits down on the stool, facing the panel. */
+  sit(p) {
+    const sim = this.sim, L = sim.loader.truck; if (!L) return;
+    if ([...sim.players.list.values()].some((o) => o.mode === MODE.SEAT)) { sim.players.say(p, 'Someone is on the stool'); return; }
+    sawOff(sim, p); p.grab = null; p.cl = null; p.lan = false; p.ride = null;
+    p.mode = MODE.SEAT;
+    p.body.setBodyType(sim.R.RigidBodyType.KinematicPositionBased, true);
+    p.col.setSensor(true);
+    const s = frameToWorld(L.p, L.q, TRUCK.SEAT_AT), f = frameToWorld([0, 0, 0], L.q, [1, 0, 0]);
+    p.body.setTranslation({ x: s[0], y: s[1], z: s[2] }, true);
+    p.input.yaw = yawTo(f[0], f[2]);
+    sim.toast('On the printer stool: {jump} gets up', p.id);
+  }
+  /** Each step while p sits: {jump} (or getting hurt) gets them up and down off the truck on the driver's side. */
+  seated(p, pressed) {
+    const sim = this.sim, L = sim.loader.truck;
+    p.prompt = 'On the printer stool   {jump}: get up';
+    if (!L) { sim.players.toGround(p); return; }
+    const s = frameToWorld(L.p, L.q, TRUCK.SEAT_AT);
+    p.body.setNextKinematicTranslation({ x: s[0], y: s[1], z: s[2] });
+    if (pressed.jump || p.inj >= INJ.HURT) {
+      const out = frameToWorld([0, 0, 0], L.q, [0, 0, -1]);
+      const at = sim.players.safeSpot(p, s[0], s[2], Math.atan2(out[2], out[0]), 2.0);
+      sim.players.toGround(p);
+      if (at) p.body.setTranslation({ x: at[0], y: at[1], z: at[2] }, true);
+    }
+  }
 
   /** Host handover (resume.js): a G.O.E. that was a player on the old host, as the world has him. */
   restore(m) {

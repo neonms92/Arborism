@@ -475,7 +475,7 @@ export class Loader {
     if (t.kind === 'player') {
       const p = sim.players.list.get(t.key);
       sawOff(sim, p); p.grab = null; p.walk = null;
-      p.mode = MODE.CLAW;
+      p.mode = MODE.CLAW; p.movedBy = by.id;       // (a G.O.E. that goes on the truck: whose sticker, D169)
       fixQ = qP.clone();
       sim.toast(`${sim.players.name(by.id)} picked you up in the loader's claw`, p.id);
       if (!p.bot) sim.awards.claw('grabman', by.id);
@@ -806,7 +806,7 @@ export class Loader {
     if (sim.tick % 10 === 0) this.haulCheck(10 * dt);
   }
 
-  /** Loose wood lying still in the truck's bed for TRUCK_TAKE_T is hauled away. */
+  /** Loose wood lying still in the truck's bed for TRUCK_TAKE_T is hauled away (and a switched-off G.O.E., D169). */
   haulCheck(dt) {
     const sim = this.sim, w = sim.world, T = this.truck; if (!T) return;
     const seen = new Set();
@@ -825,6 +825,22 @@ export class Loader {
       sim.awards.hauled(id);
       sim.emit({ t: 'haul', piece: id });
       sim.toast(`A log went on the truck: {mass:${Math.round(kg)}}`);
+    }
+    // a switched-off G.O.E. lying still in the bed is taken away too (D169): he is gone from the game
+    for (const p of [...sim.players.list.values()]) {
+      if (!p.bot || !p.off || p.mode === MODE.CLAW) continue;
+      if ([...sim.players.list.values()].some((o) => o.grab && o.grab.bot === p.id)) continue;
+      const c = p.body.translation(), l = worldToFrame(T.p, T.q, [c.x, c.y, c.z]);
+      if (!inBed(l)) continue;
+      const v = p.body.linvel(); if (Math.hypot(v.x, v.y, v.z) > CFG.TRUCK_REST_V) continue;
+      const key = 'bot' + p.id; seen.add(key);
+      const t = (this.rest.get(key) || 0) + dt;
+      if (t < CFG.TRUCK_TAKE_T) { this.rest.set(key, t); continue; }
+      this.rest.delete(key);
+      const by = sim.players.list.has(p.movedBy) ? p.movedBy : sim.goe.bots.get(p.id)?.owner;
+      sim.players.remove(p.id);
+      if (sim.players.list.has(by)) sim.awards.give('prince', 0, [by]);
+      sim.toast('A switched-off G.O.E. went away on the truck');
     }
     for (const id of [...this.rest.keys()]) if (!seen.has(id)) this.rest.delete(id);
   }
