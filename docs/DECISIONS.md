@@ -3224,3 +3224,27 @@ the pieces preserve their momentum."
 
 FM-62: a drone flown at 6 – 15 m/s into a parked one; the momentum per kg of both drones' pieces 0.1 s on is half
 the flier's speed within 2 m/s (the random burst), 21 / 21 must in three runs; 0 / 21 with the velocity left out.
+
+## D174 — No shader builds mid-game: a fixed pool of headlamp lights, shaders built ahead (2026-12-02)
+
+**Owner's report:** "Getting a one second hang when pushing the printer button and when GOE becomes real."
+
+**Cause.** Both were the GPU compiling shaders on the spot. Pressing the button showed the printed figure, whose
+materials carry the print's clipping plane, for the first time: new shaders for each of them. A real G.O.E. added
+his headlamp, a SpotLight of his own; three.js builds each lit shader for the number of lights in the scene, so one
+more light rebuilt every lit shader in view (13 at once). A player joining did the same.
+
+**Built.**
+- view.js `headLights`: a fixed pool of CFG.HEADLAMP_LIGHTS (4; HEADLAMP_LIGHTS_PHONE 2) SpotLights put on the lit
+  headlamps, yours first, then the nearest to the camera. Players and G.O.E.s no longer own a light, so the number of
+  lights does not change when they come or go. Every helmet's lamp still glows. (Tab menu rows.)
+- view.js `warmShaders`: a G.O.E. and a player avatar are compiled (compileAsync, off to the side) after the first
+  frame and again whenever the number of lights in the scene changes (checked once a second), so the first one seen
+  draws with shaders already built.
+- view/printer.js: the printed figure is always drawn, cut away to nothing while idle, so its clipped shaders are
+  built when the truck is first seen.
+- Checked: no shader is built from the press until he lies on the ground (was 5 at the press and 13 when he became
+  real).
+
+**My calls (unreviewed):** four headlamp lights (two on a phone): with more players or G.O.E.s lit than that, the
+farthest only glow; the once-a-second check.

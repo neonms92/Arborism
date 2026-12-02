@@ -78,6 +78,8 @@ export const ROWS = [
   ['HEADLAMPS', 'Headlamps come on at night'],
   ['HEADLAMP', 'Headlamp brightness (candela)', 0, 100, 1, 1],
   ['HEADLAMP_ANGLE', 'Headlamp beam half-width (degrees)', 5, 80, 1, Math.PI / 180],
+  ['HEADLAMP_LIGHTS', 'Headlamps near you that shine real light', 0, 12, 1],
+  ['HEADLAMP_LIGHTS_PHONE', 'The same on a phone', 0, 12, 1],
   ['FLOOD', 'Chipper floodlights: brightness (candela)', 0, 400, 5, 1],
   ['FLOOD_ANGLE', 'Chipper floodlights: beam half-width (degrees)', 5, 85, 1, Math.PI / 180],
   ['FLOOD_DIM', 'Chipper floodlights: share of light kept while chipping', 0, 1, 0.05, 1],
