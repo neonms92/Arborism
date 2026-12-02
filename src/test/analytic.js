@@ -55,3 +55,39 @@ export function yieldMoment(R, Et, Ec, S) {
 }
 /** Symmetric-section edge stress M c / I for a solid circle. */
 export function edgeStress(M, R) { return M * R / (Math.PI * R ** 4 / 4); }
+
+/**
+ * Fully plastic moment of a solid circle radius R: the tension side all at St, the compression side all at Sc
+ * (the neutral axis where the two forces balance). The most a section can carry, however its fibres share it.
+ */
+export function plasticMoment(R, St, Sc, n = 400) {
+  const strips = [];
+  for (let k = 0; k < n; k++) {
+    const y = -R + (k + 0.5) * 2 * R / n, w = 2 * Math.sqrt(Math.max(0, R * R - y * y));
+    strips.push([y, w * 2 * R / n]);
+  }
+  const net = (c) => { let s = 0; for (const [y, a] of strips) s += (y > c ? St : -Sc) * a; return s; };
+  let lo = -R, hi = R;
+  for (let it = 0; it < 60; it++) { const m = (lo + hi) / 2; if (net(m) > 0) lo = m; else hi = m; }
+  const c = (lo + hi) / 2;
+  let M = 0; for (const [y, a] of strips) M += (y > c ? St : Sc) * Math.abs(y - c) * a;
+  return M;
+}
+
+/**
+ * The tip load at which the worst section of a horizontal tapered cantilever (self-weight included) reaches
+ * cap(r) (N·m, the moment its section of radius r carries), and where along it that section is (m from the root).
+ * A tapered limb is not most stressed at its root: with taper 0.4 a tip load stresses it most about two thirds out.
+ */
+export function criticalTipLoad({ L, D, taper = 0.4, rho, g, cap, n = 300 }) {
+  const r = (x) => D / 2 * (1 - (1 - taper) * x / L), dx = L / n;
+  let best = Infinity, at = 0;
+  for (let k = 0; k < n; k++) {
+    const x = k * dx;
+    let ms = 0;
+    for (let q = k; q < n; q++) { const xm = (q + 0.5) * dx; ms += rho * g * Math.PI * r(xm) ** 2 * dx * (xm - x); }
+    const P = (cap(r(x)) - ms) / (L - x);
+    if (P < best) { best = P; at = x; }
+  }
+  return { P: best, at };
+}

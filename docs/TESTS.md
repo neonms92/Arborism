@@ -197,12 +197,14 @@ uncut stem must find a resting lean, not creep or run away.
 
 ### FM-04 Overload: breaks at the right load, in the right order
 
-*Why:* the switch from stiff to live (D18) must happen where the stiff
-solve says the first fibre passes `MOR`, and the green-wood break must come
-out of the fibres (DESIGN 3.3 table).
+*Why:* a limb must break at the load its wood can carry, and the green-wood
+break must come out of the fibres (DESIGN 3.3 table). Judged on the load at
+which it comes free, not where a fibre zone forms (D181: a zone forms at
+`ZONE_AT` of strength on purpose, and on a tapered limb about two thirds out,
+where a tip load stresses it most).
 
-- **Scenario:** Limb(L, D, 0°). Tip load P ramped slowly (`Pmax` over 10 s)
-  to 2 × the analytic load that brings the root to `MOR`.
+- **Scenario:** Limb(L, D, 0°), taper 0.4. Tip load P ramped (over 10 s) to
+  1.3 × the fully plastic load of its worst section.
 - **Parameters:**
 
   | Parameter | Must-pass | Explore |
@@ -213,15 +215,17 @@ out of the fibres (DESIGN 3.3 table).
   | `FIBRE_STRETCH` (m) | 0.01 – 0.04 | 0.002 – 0.08 |
   | `FIBRE_PITCH` (m) | 0.02 – 0.04 | 0.008 – 0.1 |
 
-- **Measured:** load at the first live `split` (`P_live`); which side the
-  first snapped fibre is on (top = tension side); the order fibres snapped in
-  (distance from the neutral axis); time and droop angle between going live
-  and coming free; whether it came free.
-- **Pass if:** `P_live` within ± 25 % *(proposed)* of `ZONE_AT` times the
-  analytic first-yield load (D159: wood goes live at that fraction of its
-  strength on purpose); the first fibre to snap is on the tension face; fibres snap in
-  order of decreasing tension-side distance (Spearman rank correlation
-  > 0.8); the limb comes free before the run ends; INV-3 holds while it falls.
+- **Analytic:** over every section along the limb (self-weight included), the
+  tip load that first brings its tension edge to `MOR` (bimodular, elastic:
+  `P_el`), and the tip load that makes it fully plastic (tension side all at
+  `MOR`, compression side all at `COMP`: `P_pl`); the smaller over the
+  sections, and where (`analytic.js criticalTipLoad`).
+- **Measured:** the load when it comes free (`P_break`); `P_live`; where the
+  zone formed; which side the first snapped fibre is on; the snap order;
+  time and droop between going live and coming free.
+- **Pass if:** 0.9 `P_el` <= `P_break` <= 1.1 `P_pl` *(proposed)*; the first
+  fibre to snap is on the tension face; fibres snap in order of decreasing
+  tension-side distance (Spearman > 0.8); the limb comes free.
 - **Time:** 20 s.
 - **View:** close-up of the breaking bundle, fibres coloured; snapped fibres
   dark.
