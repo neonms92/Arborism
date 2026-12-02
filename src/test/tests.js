@@ -1405,8 +1405,9 @@ export const TESTS = [
   },
   {
     id: 'FM-63', title: 'Handed to any G.O.E., wood and G.O.E.s go into the chipper and a downed person is set down by it and helped', time: 60,
-    params: { WHAT: P(list(0, 1, 2), list(0, 1, 2), 0) },
+    params: { WHAT: P(list(0, 1, 2), list(0, 1, 2), 0), KNOCK: P(list(0, 1), list(0, 1), 0) },
     async run(env, p) {
+      // KNOCK 1: 1 s after he takes it, it is torn out of his hands and thrown 2 m aside; he must pick it up again (D179).
       // A chipper at the origin; player 2's G.O.E. stands 8 m out from its mouth, player 2 beside him. Player 1
       // (not his owner) stands 1.5 m further out holding WHAT (0: a loose round, 1: a switched-off G.O.E., 2: a person
       // DOWN), looks at him and presses {interact}. Every press goes through the input, as a client's would.
@@ -1462,6 +1463,14 @@ export const TESTS = [
       await ctx.run(0.2);
       m.took = !!b.grab && !me.grab;
       const t0 = ctx.t;
+      if (p.KNOCK && m.took) {
+        await ctx.run(1);
+        b.grab = null;
+        const bd = held ? held.body : sim.bodies.get(piece), v = bd.linvel();
+        bd.setLinvel({ x: v.x + side.x * 2.5, y: v.y + 1, z: v.z + side.z * 2.5 }, true);
+        m.knocked = true;
+        m.regrabbed = await ctx.run(15, () => !!b.grab);
+      }
       const R = u.toWorld(CHIP_SHAPE.RACK.c, new THREE.Vector3());
       m.done = await ctx.run(45, () => {
         if (p.WHAT === 0) { if (u.feeding.has(piece)) m.fed = true; return (m.chipped = !w.pieces.has(piece)); }
@@ -1480,6 +1489,7 @@ export const TESTS = [
         is('...and gives them a salad: up again', m.healed, m.inj)]
         : [is(p.WHAT === 0 ? 'he feeds the round into the chipper' : 'he puts the G.O.E. on the chipper\'s winch', m.fed, m.fed),
           ...(p.WHAT === 0 ? [is('...and it is chipped', m.chipped, m.chipped)] : [])]),
+      ...(p.KNOCK ? [is('knocked out of his hands, he picked it up again', m.regrabbed, m.regrabbed)] : []),
       le('...within (s)', m.t, 40),
     ],
     view: () => ({ target: [-6, 1, 0], dist: 12, yaw: 0.9, pitch: 0.5 }),
