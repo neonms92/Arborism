@@ -3100,3 +3100,36 @@ minute." The owner expects both ways to free a slot under the GOE_MAX cap.
 nothing is paid or charged for him; a switched-on G.O.E. lying down in the truck is not taken (the ask says powered
 off); the sticker art (a sleeping box head in a nightcap; his yellow eyes peering out of a heap of gray flakes with
 his hard hat leaning on it, no banner); the hat's dome hull and its 3 m/s throw.
+
+## D170 — The printer reworked: real before he leaves, a tipping plate, a dividing wall, a stool and a panel (2026-12-02)
+
+**Owner's ask:** "Make the GOE real before ejecting him from the truck. Remove the plungers and have the print bed
+hinge over to 90 degrees instead." Then: "Have the 3d printer arm rest folded low and not clipping with the cab. Move
+the printer to the passenger side with a dividing wall. Place a pedestal stool and control panel on the driver's side
+of the wall. Let the player sit in the stool. We will implement what they're controlling later."
+
+**Built.**
+- **Bay** (model/loader.js TRUCK): the deck between bed and cab is split along the truck's middle by a wall (WALL,
+  1.2 m high, the full length of the bay). The printer is on the passenger side (+z): the plate (PRINT_PLATE), the
+  pedestal (PRINT_BASE, its red button on the outside face) and the arm. The plungers are gone (PLUNGER,
+  GOE_EJECT_V removed).
+- **Real, then tipped**: at `printMade(T)` = GOE_PRINT_T − 1.6 s the printed figure becomes the G.O.E. (a real body,
+  switched off, standing on the plate; no harm until 3 s after the tip). The arm folds away; over [T − 1, T − 0.2]
+  the plate hinges about its outer edge (PRINT_HINGE) up to PRINT_TIP (90°), a kinematic body in sim/goe.js
+  `stepPlate`, and he falls off the passenger side onto the ground; it comes back down over 0.8 s. The view tips
+  the same plate (`plateAngle`), so host and clients agree from the time alone.
+- **Folded arm** (PRINT_FOLD): the turret faces back along the wall, the upper arm level at about 1.5 m and the
+  forearm folded back over it, so at rest it stays below 1.7 m, behind the pedestal (x ≤ 2.45 m, the cab starts at
+  2.55 m) and off the plate's swing.
+- **Driver's side** (−z): a pedestal stool (STOOL) and a control panel (PANEL: a screen, four buttons, a stick).
+  Looking at the stool, "{interact}: sit" puts the player on it (MODE.SEAT: a kinematic body at SEAT_AT, facing the
+  panel; saw off, lanyard and grabs let go); one at a time. {jump}, or getting hurt, gets them up and down onto the
+  ground off the driver's side. The truck moving away (offTruck) also stands them down. Looking at the panel says
+  "Printer control panel (not wired up yet)".
+- FM-59 now has WAY 0 (print: made 1.6 s before the tip, on the ground off the passenger side) and WAY 1 (stool: sit,
+  get up, down on the driver's side).
+
+**My calls (unreviewed):** the wall runs the whole bay and is 1.2 m tall; the printer is pressed only from the
+passenger side (one button now, not one each side); he is made 1.6 s before the tip and the plate tips over 0.8 s;
+the stool's height and look, its seat faces the panel, getting up with {jump}; the panel's look (screen, four
+buttons, stick) and its placeholder prompt.
