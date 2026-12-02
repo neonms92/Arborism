@@ -18,6 +18,7 @@ import { DEG, Member, dot, sub, norm } from './harness.js';
 import { cantilever, yieldMoment, edgeStress, bimodularCircle } from './analytic.js';
 import { TRUCK, LOADER, worldToFrame, jawAt, cageAt } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
+import { SHAPE as CHIP_SHAPE, grayPile } from '../model/chipper.js';
 
 // ---------- criteria ----------
 const rel = (lim) => Math.abs(lim) || 1;
@@ -1312,7 +1313,7 @@ export const TESTS = [
     view: (p) => (p.WOOD === 'limb' ? { target: [1, 4.5, 0], dist: 2.5, yaw: -0.5, pitch: 0.3 } : { target: [0, 1.85, 0], dist: 2.5, yaw: 0.6, pitch: 0.2 }),
   },
   {
-    id: 'FM-60', title: 'A switched-off G.O.E. goes away on the truck, or into a chipper as gray flakes', time: 12,
+    id: 'FM-60', title: 'A switched-off G.O.E. goes away on the truck, or is winched into a chipper and chipped part by part onto a gray pile', time: 32,
     params: { WAY: P(list(0, 1), list(0, 1), 0) },
     async run(env, p) {
       // WAY 0: a switched-off G.O.E. dropped lying in the log truck's bed (the truck at (6, 0, 0)), last handled by
@@ -1352,11 +1353,32 @@ export const TESTS = [
       me.grab = { bot: b.id, p: pl.botLocal(b, bt), L0: 1.0, prev: 0 };
       await ctx.run(0.5);
       m.prompt = me.prompt || '';
+      // wood chips already lying where the chute blows: his gray chips must make a pile of their own beside them
+      const D = u.toWorld([CHIP_SHAPE.DISCHARGE[0], -CHIP_SHAPE.BODY_Y, CHIP_SHAPE.DISCHARGE[1]], new THREE.Vector3());
+      sim.emit({ t: 'chips', drop: [+D.x.toFixed(2), +D.z.toFixed(2), 0.3] });
       inp.c = { ...inp.c, interact: (inp.c.interact || 0) + 1 };
       const t0 = ctx.t;
-      m.gone = await ctx.run(1, () => !pl.list.has(b.id));
+      await ctx.run(0.3);
+      m.winch = !!u.bots.get(b.id)?.winch;
+      // on the winch his power button does nothing, and a person going down does not wake him to help (D175)
+      pl.setPower(b, true);
+      pl.add(2, 'Hurt', 0xe85a3a, [], false, [I.x + out.x * 4, I.z + out.z * 4 + 2]);
+      const p2 = pl.list.get(2); p2.inj = INJ.DOWN; pl.goLimp(p2);
+      const parts = [], emit = sim.emit.bind(sim);
+      sim.emit = (ev) => { if (ev.t === 'goechip') parts.push([ev.part, +(ctx.t - t0).toFixed(2)]); if (ev.t === 'goechip' && parts.length === 1) m.inAt = +(ctx.t - t0).toFixed(2); return emit(ev); };
+      m.gone = await ctx.run(25, () => {
+        if (m.rollAt === undefined && u.bots.get(b.id)?.entered) m.rollAt = +(ctx.t - t0).toFixed(2);
+        if (pl.list.has(b.id) && pl.isOn(b)) m.woke = true;
+        if (u.aux()?.gray) m.gray = true;
+        return !pl.list.has(b.id);
+      });
       m.t = +(ctx.t - t0).toFixed(2);
-      m.gray = !!(u.aux() && u.aux().gray);
+      sim.emit = emit;
+      m.parts = parts.map((x) => x[0]).join(' ');
+      m.apart = new Set(parts.map((x) => x[1])).size;
+      const piles = w.chipper.piles.filter((x) => x[2] > 1e-4);
+      m.grayV = +piles.filter((x) => grayPile(x)).reduce((v, x) => v + x[2], 0).toFixed(4);
+      m.woodV = +piles.filter((x) => !grayPile(x)).reduce((v, x) => v + x[2], 0).toFixed(4);
       m.sticker = w.awards.got.fulfilled ? w.awards.got.fulfilled[1] ?? null : null;
       m.freeAfter = sim.goe.freeSlot();
       await ctx.run(3);
@@ -1365,12 +1387,18 @@ export const TESTS = [
       return m;
     },
     judge: (m, p) => [
-      ...(p.WAY === 1 ? [is('the prompt offers {interact}: feed G.O.E.', /feed G\.O\.E\./.test(m.prompt), m.prompt), is('gray flakes out of the chute', m.gray, m.gray),
+      ...(p.WAY === 1 ? [is('the prompt offers {interact}: feed G.O.E.', /feed G\.O\.E\./.test(m.prompt), m.prompt),
+        is('the press puts him on the winch', m.winch === true, m.winch),
+        is('...where his power button and his rescue routine do nothing (he stays off)', !m.woke, !!m.woke),
+        is('his four parts are chipped (legs, torso, arms, head, either end first)', m.parts && m.parts.split(' ').length === 4, m.parts),
+        ge('...one at a time (distinct moments)', m.apart, 3),
+        is('gray flakes out of the chute', !!m.gray, !!m.gray),
+        ge('gray chips lie on a pile of their own (m3)', m.grayV, CFG.CHIP_BOT_V * 0.99), le('...apart from the wood chips there, which are just as they were (m3)', Math.abs(m.woodV - 0.3), 1e-4),
         le('his hard hat came out and lies on the ground (its middle above it, m)', m.hat ?? NaN, 0.3)] : []),
       is('with GOE_MAX out, the printer had no slot before', m.fullBefore === true, m.fullBefore),
       is('...and has his slot free after', m.freeAfter === 0, m.freeAfter),
       is('he is gone from the game', m.gone, m.gone),
-      p.WAY === 0 ? le('...after lying still in the bed TRUCK_TAKE_T (s, give or take)', m.t, CFG.TRUCK_TAKE_T + 1.5) : le('...at once (s)', m.t, 0.2),
+      p.WAY === 0 ? le('...after lying still in the bed TRUCK_TAKE_T (s, give or take)', m.t, CFG.TRUCK_TAKE_T + 1.5) : le('...winched in and chipped within (s)', m.t, 20),
       is(`player 1 got the ${p.WAY === 0 ? 'Good night, sweet prince' : 'Purpose Fulfilled'} sticker`, m.sticker === 0, m.sticker),
     ],
     view: (p) => (p.WAY === 0 ? { target: [4, 1.5, 0], dist: 9, yaw: 0.7, pitch: 0.4 } : { target: [0, 1, 0], dist: 7, yaw: 0.7, pitch: 0.35 }),

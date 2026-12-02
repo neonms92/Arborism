@@ -302,11 +302,16 @@ export class World {
       case 'chips':                 // a player took V m3 off pile i (take: [i, V]), or put V m3 down at (x, z) (drop: [x, z, V])
         if (!this.chipper) break;
         if (ev.take) { const pl = this.chipper.piles[ev.take[0]]; if (pl) pl[2] = Math.max(0, +(pl[2] - ev.take[1]).toFixed(5)); }
-        if (ev.drop) addChips(this.chipper, ev.drop[0], ev.drop[1], ev.drop[2]);
+        if (ev.drop) addChips(this.chipper, ev.drop[0], ev.drop[1], ev.drop[2], !!ev.drop[3]);   // [3]: gray chips (D175)
         if (ev.dump) this.prog.gone += ev.dump;        // a player tipped the chips they carried into a bin
         break;
       case 'bins': this.bins = ev.list.map(([p, q]) => ({ p, q })); break;   // put down fresh with a new tree
       case 'bin': this.bins.push({ p: ev.p, q: ev.q }); break;              // one more (bought)
+      case 'goechip': {             // a chipper took part ev.part of G.O.E. ev.id and blew V m3 of gray chips out at (x, z) (D175)
+        const p = this.players.get(ev.id); if (p) p.gone = [...(p.gone || []), ev.part];
+        if (this.chipper && ev.V > 0) addChips(this.chipper, ev.x, ev.z, ev.V, true);
+        break;
+      }
       case 'chip': {                // the chipper took in segments segs[] and blew V m3 of chips out at (x, z)
         const gone = new Set(ev.segs), touched = new Set();
         for (const id of ev.segs) {
@@ -344,7 +349,7 @@ export class World {
         break;
       case 'player':
         // joining, or changing name / outfit colours (the same event again): name and color are already cleaned by the host
-        if (ev.leave) { this.players.delete(ev.id); this.drones.delete(ev.id); } else this.players.set(ev.id, { id: ev.id, name: ev.name, color: ev.color, wear: cleanWear(ev.wear), st: cleanStickers(ev.st), ...(ev.bot ? { bot: 1, owner: ev.owner || 0 } : {}) });   // bot: G.O.E. (sim/goe.js); owner: who took him off the truck
+        if (ev.leave) { this.players.delete(ev.id); this.drones.delete(ev.id); } else this.players.set(ev.id, { id: ev.id, name: ev.name, color: ev.color, wear: cleanWear(ev.wear), st: cleanStickers(ev.st), ...(ev.bot ? { bot: 1, owner: ev.owner || 0 } : {}), ...(this.players.get(ev.id)?.gone ? { gone: this.players.get(ev.id).gone } : {}) });   // gone: G.O.E.'s parts a chipper has taken (D175)   // bot: G.O.E. (sim/goe.js); owner: who took him off the truck
         break;
       case 'drone':                 // a camera drone out of its case (launched), or gone: off = 'dock' (back in its case) or 'crash' (sim/drones.js)
         if (ev.off) this.drones.delete(ev.id); else this.drones.set(ev.id, { n: ev.n, c: ev.c, ry: ev.ry, a: ev.a, g: ev.g ? 1 : 0 });

@@ -893,18 +893,25 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   Before the fix (main at PR #145, bark drawn as it was then): 9 / 100; a level cut 60 % through left the bark
   whole at every place the bar crossed it, and steep cuts left 20 – 50 % of the crossed bark standing.
 
-### FM-60 A switched-off G.O.E. goes away on the truck, or into a chipper as gray flakes
+### FM-60 A switched-off G.O.E. goes away on the truck, or is winched into a chipper and chipped part by part onto a gray pile
 
-*Why (owner, 2026-12-01, D169):* a way to get rid of G.O.E.s.
+*Why (owner, 2026-12-01, D169; reworked 2026-12-02, D175):* a way to get rid of G.O.E.s; chipping him works as
+chipping logs does.
 
 - **Scenario:** WAY 0: a switched-off G.O.E. dropped lying in the log truck's bed, last handled by player 1.
-  WAY 1: player 1 holds a switched-off G.O.E. by a chipper's mouth and presses {interact}. Three more G.O.E.s
-  stand far off, so GOE_MAX are out.
+  WAY 1: 0.3 m3 of wood chips lie where the chipper's chute blows; player 1 holds a switched-off G.O.E. standing
+  by the chipper's mouth and presses {interact}; once he is on the winch his power button is pressed and a second
+  player goes DOWN nearby. Three more G.O.E.s stand far off, so GOE_MAX are out.
 - **Parameters:** WAY 0 or 1.
-- **Pass if:** he is gone (WAY 0 within TRUCK_TAKE_T + 1.5 s; WAY 1 at once, after the prompt offered "feed
-  G.O.E." and with gray flakes out of the chute, and his hard hat then lying on the ground); player 1 got that
-  way's sticker; with GOE_MAX G.O.E.s out the printer had no free slot before, and has his after.
-- **Measured on 2026-12-01:** 19 / 19 must points.
+- **Pass if (WAY 0):** he is gone within TRUCK_TAKE_T + 1.5 s.
+- **Pass if (WAY 1):** the prompt offered "feed G.O.E."; the press put him on the winch; he never came on (button,
+  rescue routine); all four of his parts were chipped, at no fewer than 3 distinct moments; gray flakes came out;
+  CHIP_BOT_V of gray chips lie on a pile of their own and the wood chips are as they were; his hard hat lies on
+  the ground; he is gone within 20 s.
+- **Both:** player 1 got that way's sticker; with GOE_MAX G.O.E.s out the printer had no free slot before, and has
+  his after.
+- **Measured on 2026-12-02:** 19 / 19 must points (WAY 1: in the rollers 0.5 s after the press, head first; head,
+  arms, torso, legs chipped from 2.5 s; gone at 4.3 s).
 
 ### FM-59 G.O.E. printer: the button prints one, the plate tips him onto the ground switched off; the stool seats a player
 

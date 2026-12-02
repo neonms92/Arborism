@@ -331,6 +331,7 @@ export class Goe {
     if (this.wrapT > 0) this.wrapT -= dt;
     if (this.treeT > 0) this.treeT -= dt;
     sim.players.setInput(this.id, inp);
+    if (p.fed) { this.aid = null; return; }     // on a chipper's winch or in its rollers: nothing he does any more (D175)
     // his owner left the game: he switches himself off (switched on again by hand, he works for whoever did it)
     const own = sim.players.list.get(this.owner);
     if (!own || own.bot) {

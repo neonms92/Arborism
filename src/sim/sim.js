@@ -72,6 +72,7 @@ export class Sim {
     const noHit = (c1, c2) => {
       const s1 = this.colSeg.get(c1), s2 = this.colSeg.get(c2);
       if (this.chipper.noHit(c1, s2) || this.chipper.noHit(c2, s1)) return true;     // wood being fed passes into the chipper
+      if (this.chipper.noHitBot(c1, c2) || this.chipper.noHitBot(c2, c1)) return true;   // ...and so does a G.O.E. on its winch (D175)
       if (s1 === undefined || s2 === undefined) return false;
       if (this.structure.inside.get(s1)?.has(s2)) return true;     // one was inside the other when they came apart (D127)
       const a = this.world.segs.get(s1), b = this.world.segs.get(s2), nh = this.structure.noHit;

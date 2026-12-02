@@ -6,7 +6,7 @@
 // blows chips out to. The body origin sits BODY_Y above the ground at rest.
 // Wood and rope go in at INFEED along +x and are chipped once past DRUM_X.
 //
-// world.chipper = {piles: [[x, z, V], ...], units: [{p:[3], q:[4] where it was parked,
+// world.chipper = {piles: [[x, z, V(, 1: gray, a G.O.E.'s chips, D175)], ...], units: [{p:[3], q:[4] where it was parked,
 //                  wreck: null, or {at: {p, q} its pose when it crumpled, ids: [body id of each WRECK part]}}, ...]}
 // (V = m3 of loose chips). units[0] comes with every new tree; more are bought from the Tab menu
 // ("Buy a new chipper"), and unit k is body CHIPPER_BODY_ID + k in transform snapshots. A pile is a cone at the chips' angle of repose; a
@@ -93,6 +93,7 @@ export function frameParts() {
 
 export const REPOSE = 0.65;               // rad, slope of a chip pile
 const PILE_JOIN = 1.0;                    // m: chips landing this close to a pile's centre go on that pile
+const PILE_OFF = 0.35;                    // m: chips of the other kind (wood, or a G.O.E.'s gray, D175) land this far past a pile's foot
 
 /** Radius and height of a cone of V m3 at the angle of repose. */
 export function pileShape(V) {
@@ -100,15 +101,27 @@ export function pileShape(V) {
   return { r, h: r * tn };
 }
 
-/** Add V m3 of chips landing at world (x, z). Returns the index of the pile they went on. */
-export function addChips(ch, x, z, V) {
+/** Add V m3 of chips landing at world (x, z); gray: a G.O.E.'s gray chips (D175), which make piles of their own and
+ *  never go on a wood chip pile (a gray pile is [x, z, V, 1]). Returns the index of the pile they went on. */
+export function addChips(ch, x, z, V, gray = false) {
   const ps = ch.piles;
-  for (let i = ps.length - 1; i >= 0; i--) {
-    if (Math.hypot(ps[i][0] - x, ps[i][1] - z) < PILE_JOIN) { ps[i][2] += V; return i; }
+  // landing on a pile of the other kind, they slide off its side: the spot moves out from its middle to just past its
+  // foot (the same way each time, so the next ones land on the same pile)
+  for (const pl of ps) {
+    if (!!pl[3] === !!gray || pl[2] <= 0) continue;
+    const R = pileShape(pl[2]).r + PILE_OFF, dx = x - pl[0], dz = z - pl[1], d = Math.hypot(dx, dz);
+    if (d >= R) continue;
+    const ux = d > 1e-3 ? dx / d : 1, uz = d > 1e-3 ? dz / d : 0;
+    x = +(pl[0] + ux * R).toFixed(2); z = +(pl[1] + uz * R).toFixed(2);
   }
-  ps.push([x, z, V]);
+  for (let i = ps.length - 1; i >= 0; i--) {
+    if (!!ps[i][3] === !!gray && Math.hypot(ps[i][0] - x, ps[i][1] - z) < PILE_JOIN) { ps[i][2] += V; return i; }
+  }
+  ps.push(gray ? [x, z, V, 1] : [x, z, V]);
   return ps.length - 1;
 }
+/** Is pile pl ([x, z, V, gray?]) a G.O.E.'s gray chips? */
+export const grayPile = (pl) => !!(pl && pl[3]);
 
 /** A chipper-local point to world, given position p:[3] and quaternion q:[4]. */
 export function chipToWorld(p, q, l) {
