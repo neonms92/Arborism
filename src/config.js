@@ -55,6 +55,8 @@ export const CFG = {
   HEAD_PITCH: 0.8,        // rad: how far other players' heads nod up or down with where they look (the view itself goes to 1.5)
   HEADLAMP: 14,            // candela: brightness of a headlamp (lights a surface 1 m away with this, 3 m away with a ninth)
   HEADLAMP_ANGLE: 0.45,    // rad, half-width of a headlamp's beam
+  HEADLAMP_LIGHTS: 4,      // how many headlamps shine real light (yours first, then the nearest); a fixed number, so players coming and going never rebuild the shaders (D172)
+  HEADLAMP_LIGHTS_PHONE: 2, // the same on a phone or tablet
   FLOOD: 45,               // candela: each of the chipper's two floodlights (on at night, D120)
   FLOOD_ANGLE: 0.75,       // rad, half-width of a floodlight's beam
   FLOOD_DIM: 0.55,         // share of its light a floodlight keeps while the chipper is chipping (the engine bogs down)

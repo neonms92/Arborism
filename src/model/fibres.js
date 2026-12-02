@@ -61,8 +61,8 @@ export function makeBundle(N) {
     zmin: new Float32Array(n),          // for CUT fibres: axial extent of the wood removed (m from the segment base)
     zmax: new Float32Array(n),
     lo: null, hi: null,                 // per-fibre drawn extent (m) once a split has trimmed them; null = whole segment
-    sk: null,                           // per fibre [z0, z1]: where the saw went through it while a joint held the cut (D171), NaN = nowhere; null = none
-    cg: null,                           // per fibre the slopes of the planes the saw cut its kerf's two edges in (setSlope, D171); null = none
+    sk: null,                           // per fibre [z0, z1]: where the saw went through it while a joint held the cut (D172), NaN = nowhere; null = none
+    cg: null,                           // per fibre the slopes of the planes the saw cut its kerf's two edges in (setSlope, D172); null = none
     // host-only scratch from analyse():
     act: new Uint8Array(n), sgn: null, e0: 0, e1: 0, e2: 0, maxT: 0, minC: 0, closed: false,
   };
@@ -82,7 +82,7 @@ export function barIn(b, i, tick) {
 export function kerfStrain(b, c, eps) { return eps + gapOf(b, c) / b.Lf; }
 
 /** Sever fibres idx[] at axial positions z[] (m from the segment base). */
-/** The saw went through fibres idx at z (to z1, if given) of a bundle whose cut a fibre zone's joint took (D171).
+/** The saw went through fibres idx at z (to z1, if given) of a bundle whose cut a fibre zone's joint took (D172).
  *  A mark for drawing only (model/bark.js): the joint carries what it does to the wood. g: the cut's slope. */
 export function sawMark(b, idx, z, z1 = z, g = null) {
   if (!b.sk) b.sk = new Float32Array(2 * b.n).fill(NaN);
@@ -95,7 +95,7 @@ export function sawMark(b, idx, z, z1 = z, g = null) {
 }
 
 /**
- * The slope g = [dz/du, dz/dv] of the plane the saw cut fibre i in (D171), for the lower edge of its kerf (which
+ * The slope g = [dz/du, dz/dv] of the plane the saw cut fibre i in (D172), for the lower edge of its kerf (which
  * 0), the upper (1) or both (2): the kerf, the faces either side of it and the bark follow it. b.cg holds four per
  * fibre: lower u, v, upper u, v (NaN = not known).
  */

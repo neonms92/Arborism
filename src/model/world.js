@@ -242,7 +242,7 @@ export class World {
         cutFibres(s.f, ev.i, ev.z, ev.g);
         break;
       }
-      case 'kerf': {                // the saw cut fibres i[] at z[] of a segment whose cut a fibre zone's joint took (D171):
+      case 'kerf': {                // the saw cut fibres i[] at z[] of a segment whose cut a fibre zone's joint took (D172):
         const s = this.segs.get(ev.seg); if (!s) break;   // only a mark on the wood, for drawing (model/bark.js)
         sawMark(s.f, ev.i, ev.z, ev.z, ev.g);
         break;
@@ -400,7 +400,7 @@ export class World {
     for (let i = 0; i < n; i++) {
       P.lo[i] = old.lo ? old.lo[i] : 0; P.hi[i] = zc;
       D.lo[i] = 0; D.hi[i] = (old.hi ? old.hi[i] : L) - zc;
-      // the slopes the saw cut at, and its marks, go with the side they are on (D171)
+      // the slopes the saw cut at, and its marks, go with the side they are on (D172)
       // (parted: the stump's side ends at the kerf's lower edge, the far side starts at its upper edge)
       for (let w = 0; w < 2; w++) { const g = slopeOf(old, i, w); if (g) { if (!parting || w === 0) setSlope(P, i, g, parting ? 2 : w); if (!parting || w === 1) setSlope(D, i, g, parting ? 2 : w); } }
       const mk = old.sk && old.sk[2 * i] === old.sk[2 * i] ? [old.sk[2 * i], old.sk[2 * i + 1]] : null;
@@ -409,7 +409,7 @@ export class World {
       if (isGone(old, i)) { setGone(P, i); setGone(D, i); continue; }      // not in this wood on either side
       const mid = (old.zmin[i] + old.zmax[i]) / 2;
       // parted at a saw cut: each side ends half a kerf back from where the bar went, the wood the chain took out
-      // (D171; before, the two faces met, and the bark ran on unbroken over the kerf)
+      // (D172; before, the two faces met, and the bark ran on unbroken over the kerf)
       if (parting) { P.hi[i] = Math.max(P.lo[i], old.zmin[i] - kh); D.lo[i] = Math.min(D.hi[i], old.zmax[i] - zc + kh); }
       else if (mid < zc) { P.state[i] = CUT; P.zmin[i] = old.zmin[i]; P.zmax[i] = old.zmax[i]; P.ncut++; zp += mid; np++; }
       else { D.state[i] = CUT; D.zmin[i] = old.zmin[i] - zc; D.zmax[i] = old.zmax[i] - zc; D.ncut++; zd += mid - zc; nd++; }

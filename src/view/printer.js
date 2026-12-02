@@ -15,6 +15,7 @@ const H = 1.76 + 0.14;                     // how tall he is printed: his body a
 const APPROACH = 0.5, FOLD = 0.5;          // s: the arm unfolding to the plate, and folding back down
 const easeIO = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const IDLE_CUT = -1e4;                     // the clipping plane's height while nothing prints: all of him cut away
 
 export class PrinterView {
   /** Built into the truck's group g, with the truck's materials M. */
@@ -81,7 +82,10 @@ export class PrinterView {
       o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
       for (const m of [].concat(o.material)) { m.clippingPlanes = [this.plane]; m.clipShadows = true; }
     });
-    av.group.position.set(...T.PRINT_AT); av.group.rotation.y = Math.PI; av.group.visible = false; g.add(av.group);
+    // always drawn, cut away to nothing while idle (IDLE_CUT), so its clipped shaders are built when the truck is
+    // first seen, not when the button is pressed (D172)
+    this.plane.constant = IDLE_CUT;
+    av.group.position.set(...T.PRINT_AT); av.group.rotation.y = Math.PI; g.add(av.group);
     this.g = g; this.t = -1; this.park();
   }
 
@@ -111,7 +115,7 @@ export class PrinterView {
   /** gp: the host's aux.gp, or 0 with no print under way. */
   update(dt, gp) {
     if (!gp) {
-      if (this.t >= 0) { this.t = -1; this.av.group.visible = false; this.park(); }
+      if (this.t >= 0) { this.t = -1; this.plane.constant = IDLE_CUT; this.park(); }
       return;
     }
     const [t, T] = gp;
@@ -124,10 +128,9 @@ export class PrinterView {
     else if (u < pEnd) this.pose(this.anglesTo(this.layerAt(u, k * H)));
     else this.pose(this.between(this.anglesTo(this.layerAt(pEnd, H)), F, easeIO((u - pEnd) / FOLD)));
     // him, printed up to the layer, until the host's real one stands there
-    this.av.group.visible = u < pEnd;
     this.g.updateMatrixWorld();
     _w.set(0, A[1] - 0.88 + k * H, 0).applyMatrix4(_m.copy(this.g.matrixWorld));
-    this.plane.constant = _w.y;
+    this.plane.constant = u < pEnd ? _w.y : IDLE_CUT;
     // the plate tips him off (the host's plate does the pushing; this is where it is drawn)
     this.pivot.rotation.x = plateAngle(u, T);
   }

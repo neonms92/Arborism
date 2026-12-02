@@ -12,6 +12,7 @@
 //    notch is a missing wedge, and a stump ends where its fibres end.
 // CFG.BARK_OPACITY blends between them (the Tab menu).
 
+import { touchFirst } from '../touch.js';
 import * as THREE from 'three';
 import { segAxis, segLen, segParam, segRadius, lanyardLoop, playerName } from '../model/world.js';
 import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
@@ -35,6 +36,7 @@ import { ZonesView } from './zones.js';
 import { LampsView } from './lamps.js';
 import { WeedsView } from './weeds.js';
 import { Avatar, PLAYER_COLORS } from './avatar.js';
+import { GOE_NAME, GOE_COLOR } from '../model/loader.js';
 import { DroneView } from './drone.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
@@ -290,7 +292,7 @@ export class View {
         info.push(s, i); k++;
       };
       for (let i = 0; i < f.n; i++) {
-        for (const [a, b] of fibreSpans(s, i, L)) part(i, a, b);   // less its kerfs, as wide as the chain cut them, so a shut kerf reads shut (D159, D171)
+        for (const [a, b] of fibreSpans(s, i, L)) part(i, a, b);   // less its kerfs, as wide as the chain cut them, so a shut kerf reads shut (D159, D172)
       }
     }
     mesh.count = k;
@@ -427,9 +429,6 @@ export class View {
     const salad = new THREE.Mesh(this.saladGeo || (this.saladGeo = saladGeometry()), this.saladMat || (this.saladMat = new THREE.MeshLambertMaterial({ color: 0x3fae3a, flatShading: true })));
     salad.position.set(0.3, -0.12, -0.24); salad.rotation.x = 1.1; salad.castShadow = true; salad.visible = false;
     group.add(salad);
-    // headlamp: in the scene, not the body, so it still shines from your own head while your body is hidden
-    const lamp = new THREE.SpotLight(0xfff4e0, 0, 0, CFG.HEADLAMP_ANGLE, 0.55, 2);
-    this.scene.add(lamp, lamp.target);
     const saw = new THREE.Group();
     const engMat = new THREE.MeshLambertMaterial({ color: 0xe05a1a, flatShading: true });   // the shirt colour (setLook)
     const eng = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.1), engMat);
@@ -442,7 +441,7 @@ export class View {
     const grab = new THREE.Mesh(new THREE.BufferGeometry(), this.ropeMat);
     grab.frustumCulled = false; grab.visible = false;
     this.scene.add(group, saw, lanyard, grab);
-    p = { id, av, group, salad, saw, bar, eng, lanyard, grab, lamp, lampMat: av.lampMat, engMat };
+    p = { id, av, group, salad, saw, bar, eng, lanyard, grab, lampMat: av.lampMat, engMat };
     this.players.set(id, p);
     return p;
   }
@@ -514,7 +513,7 @@ export class View {
       this.poseLanyard(pm, a);
       this.poseGrab(pm, a);
     }
-    for (const [id, pm] of [...this.players]) if (!seen.has(id)) { this.scene.remove(pm.group, pm.saw, pm.lanyard, pm.grab, pm.lamp, pm.lamp.target); pm.lamp.dispose(); this.players.delete(id); }
+    for (const [id, pm] of [...this.players]) if (!seen.has(id)) { this.scene.remove(pm.group, pm.saw, pm.lanyard, pm.grab); this.players.delete(id); }
     this.updateRope(aux);
 
     this.droneView.update(dt, aux, this.droneCam ? me : -1, (id) => this.shirtOf(id), src);
@@ -561,7 +560,8 @@ export class View {
     this.sky.update(dt, aux, this.camera);
     this.scene.background.copy(this.sky.color); this.fog.color.copy(this.sky.color);
     this.lampsView.update(dt, this.camera);
-    if (aux) for (const a of aux.pl) this.poseLamp(this.players.get(a.id), a, a.id === me && !this.droneCam ? inp : null);
+    this.headLights(aux, me, inp);
+    if ((this.warmT = (this.warmT || 0) - dt) <= 0) this.warmShaders();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -571,11 +571,58 @@ export class View {
     m.visible = false; this.scene.add(m); return m;
   }
 
+  /**
+   * Build the shaders a G.O.E. and a player are drawn with before one first appears (D172): a G.O.E. printed or a
+   * player joining otherwise had the GPU compile them on the spot, a visible hitch. A shader is built for the
+   * number of lights in the scene, so this looks once a second and builds them again whenever that number
+   * changed (a chipper's floodlights coming, say).
+   */
+  warmShaders() {
+    this.warmT = 1;
+    let n = 0;
+    this.scene.traverse((o) => { if (o.isLight) n++; });
+    if (n === this.warmLights) return;
+    this.warmLights = n;
+    if (!this.warmSet) {
+      const g = new THREE.Group(), bot = new Avatar(true), man = new Avatar(false);
+      bot.setPower(false); bot.setLook(GOE_NAME, GOE_COLOR); bot.setBand(PLAYER_COLORS[0]);
+      man.setLook('Warm', PLAYER_COLORS[0]);
+      g.add(bot.group, man.group);
+      this.warmSet = g;
+    }
+    const done = () => {};
+    if (this.renderer.compileAsync) this.renderer.compileAsync(this.warmSet, this.camera, this.scene).then(done, done);
+    else this.renderer.compile(this.warmSet, this.camera, this.scene);
+  }
+
+  /**
+   * Headlamps (D172): a fixed pool of CFG.HEADLAMP_LIGHTS SpotLights (HEADLAMP_LIGHTS_PHONE on a phone) on the lit
+   * headlamps, yours first, then the nearest. The number of lights in the scene never changes when a player or a
+   * G.O.E. comes or goes: three.js rebuilds every lit shader when it does, which froze the game for about a second.
+   * Every headlamp's little lamp still glows; only these shine.
+   */
+  headLights(aux, me, inp) {
+    const want = Math.max(0, Math.round(touchFirst() ? CFG.HEADLAMP_LIGHTS_PHONE : CFG.HEADLAMP_LIGHTS)), pool = this.headPool || (this.headPool = []);
+    while (pool.length < want) { const L = new THREE.SpotLight(0xfff4e0, 0, 0, CFG.HEADLAMP_ANGLE, 0.55, 2); this.scene.add(L, L.target); pool.push(L); }
+    while (pool.length > want) { const L = pool.pop(); this.scene.remove(L, L.target); L.dispose(); }
+    const lit = [], eye = this.camera.position;
+    if (aux) for (const a of aux.pl) {
+      const pm = this.players.get(a.id); if (!pm) continue;
+      const on = a.of === 1 ? 0 : this.sky.lamps;      // switched off, G.O.E.'s lamp is too
+      pm.lampMat.color.setHex(on > 0.5 ? 0xfff6c8 : 0x555555);
+      if (on > 0) lit.push({ pm, a, on, mine: a.id === me && !this.droneCam, d: a.id === me ? -1 : pm.group.position.distanceToSquared(eye) });
+    }
+    lit.sort((x, y) => x.d - y.d);
+    pool.forEach((L, i) => {
+      const h = lit[i];
+      if (!h) { L.intensity = 0; return; }
+      this.poseLamp(L, h.pm, h.a, h.on, h.mine ? inp : null);
+    });
+  }
+
   // a headlamp shines where its wearer looks (your own from the camera, so it follows your view exactly)
-  poseLamp(pm, a, mine) {
-    const on = a.of === 1 ? 0 : this.sky.lamps, L = pm.lamp;      // switched off, G.O.E.'s lamp is too
+  poseLamp(L, pm, a, on, mine) {
     L.intensity = CFG.HEADLAMP * on; L.angle = CFG.HEADLAMP_ANGLE;
-    pm.lampMat.color.setHex(on > 0.5 ? 0xfff6c8 : 0x555555);
     if (mine) {
       L.position.copy(this.camera.position).addScaledVector(Y, 0.08);
       this.camera.getWorldDirection(_v);
