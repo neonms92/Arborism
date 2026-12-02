@@ -143,7 +143,17 @@ export const TRUCK = {
   STOOL: { c: [1.3, 1.42, -0.6], r: 0.05, seat: 0.2, top: 1.72 },   // post (c, r up from the deck), seat (radius, its top)
   PANEL: { c: [2.3, 1.62, -0.6], h: [0.14, 0.48, 0.4] },
   SEAT_AT: [1.3, 2.05, -0.6],              // a seated player's body centre
+  // Four radio boxes on the wall's printer face, high up, clear of the folded arm (D180). Each G.O.E. made gets the
+  // first one free: its status light comes on and its screen shows his owner's colour. {interact} on one, from the
+  // deck or the ground beside the truck, makes his owner whoever pressed. x of each box's middle; y; half sizes.
+  RADIO: { x: [0.95, 1.35, 1.75, 2.15], y: 2.0, h: [0.09, 0.11, 0.05], ANT: 0.32 },
 };
+
+/** Radio box k on the wall (D180): {c, h} in the truck's frame. */
+export function radioBox(k) {
+  const R = TRUCK.RADIO, W = TRUCK.WALL;
+  return { c: [R.x[k], R.y, W.c[2] + W.h[2] + R.h[2]], h: R.h };
+}
 
 /** The print plate tipped up by angle a about its hinge: its centre (truck frame) and its rotation about x. */
 export function platePose(a) {

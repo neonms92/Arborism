@@ -26,7 +26,7 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE } from '../config.js';
 import { segRadius } from '../model/world.js';
 import { SHAPE } from '../model/chipper.js';
-import { TRUCK, GOE_ID0, GOE_SLOTS, GOE_NAME, GOE_COLOR, frameToWorld, platePose, plateAngle, printMade } from '../model/loader.js';
+import { TRUCK, GOE_ID0, GOE_SLOTS, GOE_NAME, GOE_COLOR, frameToWorld, platePose, plateAngle, printMade, radioBox } from '../model/loader.js';
 import { blankInput } from './players.js';
 import { sawOff } from './saw.js';
 
@@ -40,6 +40,7 @@ export class Goes {
     this.bots = new Map();        // player id -> Goe
     this.printCols = new Set();   // collider handles of the printer (its deck half, pedestal and plate): looking at one is looking at it
     this.cabCols = new Map();     // collider handle -> 'stool' | 'panel', on the driver's side of the bay (D170)
+    this.radioCols = new Map();   // collider handle -> radio box k on the wall (D180)
     this.plate = null;            // the print plate: a kinematic body hinged on its outer edge (D170)
     this.print = null;            // the print under way: {t: s since the button, by: who pressed it, slot, made}
   }
@@ -51,6 +52,7 @@ export class Goes {
     const box = (x, set, v) => { const h = sim.rapier.createCollider(R.ColliderDesc.cuboid(x.h[0], x.h[1], x.h[2]).setTranslation(...x.c).setFriction(0.7), body).handle; if (set) set instanceof Map ? set.set(h, v) : set.add(h); };
     box(T.DECK_P, this.printCols); box(T.PRINT_BASE, this.printCols); box(T.DECK_D); box(T.WALL);
     box(T.PANEL, this.cabCols, 'panel');
+    for (let k = 0; k < T.RADIO.x.length; k++) box(radioBox(k), this.radioCols, k);
     const S = T.STOOL, post = (S.top - 0.04) - T.DECK_D.c[1] - T.DECK_D.h[1];
     this.cabCols.set(sim.rapier.createCollider(R.ColliderDesc.cylinder(post / 2, S.r).setTranslation(S.c[0], T.DECK_D.c[1] + T.DECK_D.h[1] + post / 2, S.c[2]), body).handle, 'stool');
     this.cabCols.set(sim.rapier.createCollider(R.ColliderDesc.cylinder(0.04, S.seat).setTranslation(S.c[0], S.top - 0.04, S.c[2]).setFriction(0.7), body).handle, 'stool');
@@ -65,7 +67,7 @@ export class Goes {
     const sim = this.sim;
     for (const p of sim.players.list.values()) if (p.mode === MODE.SEAT) sim.players.toGround(p);
     if (this.plate) sim.rapier.removeRigidBody(this.plate);
-    this.plate = null; this.printCols.clear(); this.cabCols.clear(); this.truck = null; this.print = null;
+    this.plate = null; this.printCols.clear(); this.cabCols.clear(); this.radioCols.clear(); this.truck = null; this.print = null;
   }
 
   /** The slot the next G.O.E. is printed into (the lowest not out), or -1 with GOE_MAX already out. */
@@ -84,6 +86,20 @@ export class Goes {
   aimPrinter(p) { return this.printCols.size > 0 && this.printCols.has(this.aimCol(p)); }
   /** 'stool' or 'panel' when p looks at one of them within reach, else null. */
   aimCab(p) { return this.cabCols.size ? this.cabCols.get(this.aimCol(p)) || null : null; }
+  /** The radio box k (D180) that p looks at within reach, or -1. */
+  aimRadio(p) { if (!this.radioCols.size) return -1; const k = this.radioCols.get(this.aimCol(p)); return k === undefined ? -1 : k; }
+  /** The G.O.E. on radio k, or null. */
+  radioBot(k) { for (const g of this.bots.values()) if (g.radio === k && this.sim.players.list.has(g.id)) return g; return null; }
+  /** The first radio no G.O.E. is on, or -1 (more than four out, GOE_MAX raised: the rest have none). */
+  freeRadio() { for (let k = 0; k < TRUCK.RADIO.x.length; k++) if (!this.radioBot(k)) return k; return -1; }
+  /** Player p pressed radio k: its G.O.E. works for them now. */
+  take(k, p) {
+    const g = this.radioBot(k), sim = this.sim; if (!g || g.owner === p.id) return;
+    const was = sim.players.list.get(g.owner);
+    g.setOwner(p.id); g.spot = null; g.path = null; g.following = false;
+    sim.toast(`${sim.players.name(p.id)} took over ${GOE_NAME} on radio ${k + 1}${was && !was.bot ? ` from ${sim.players.name(was.id)}` : ''}`);
+  }
+
   /** What {interact} on the printer does now, for the prompt: 'print', 'busy' or 'full'. */
   printerState() { return this.print ? 'busy' : this.freeSlot() < 0 ? 'full' : 'print'; }
 
@@ -121,7 +137,9 @@ export class Goes {
     const c = frameToWorld(L.p, L.q, TRUCK.PRINT_AT), f = frameToWorld([0, 0, 0], L.q, [0, 0, 1]);
     const owner = sim.players.list.has(P.by) ? P.by : 0;
     const g = new Goe(sim, P.slot, owner);
+    g.radio = this.freeRadio();            // (before he is in bots: the first one free)
     const p = g.spawn([c[0], c[2]]);
+    g.setOwner(owner);                     // the world hears of his radio (D180)
     p.body.setTranslation({ x: c[0], y: c[1] + 0.01, z: c[2] }, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     p.input.yaw = g.inp.yaw = yawTo(f[0], f[2]);
     sim.players.setPower(p, false);
@@ -167,8 +185,11 @@ export class Goes {
   restore(m) {
     const slot = GOE_ID0 - m.id; if (slot < 0 || slot >= GOE_SLOTS) return null;
     const g = new Goe(this.sim, slot, m.owner || 0);
+    g.radio = m.rd >= 0 && !this.radioBot(m.rd) ? m.rd : this.freeRadio();
     this.bots.set(m.id, g);
-    return g.spawn([0, 0]);
+    const p = g.spawn([0, 0]);
+    g.setOwner(g.owner);
+    return p;
   }
 
   step(dt) {
@@ -229,7 +250,7 @@ export class Goes {
 }
 
 export class Goe {
-  constructor(sim, slot, owner) { this.sim = sim; this.slot = slot; this.id = GOE_ID0 - slot; this.owner = owner; this.p = null; }
+  constructor(sim, slot, owner) { this.sim = sim; this.slot = slot; this.id = GOE_ID0 - slot; this.owner = owner; this.p = null; this.radio = -1; }
 
   /** Make him a player at (x, z). */
   spawn(at) {
@@ -247,7 +268,7 @@ export class Goe {
   /** A new owner: the world hears of it (his band, view/avatar.js). */
   setOwner(id) {
     this.owner = id;
-    this.sim.emit({ t: 'player', id: this.id, name: GOE_NAME, color: GOE_COLOR, st: [], bot: 1, owner: id });
+    this.sim.emit({ t: 'player', id: this.id, name: GOE_NAME, color: GOE_COLOR, st: [], bot: 1, owner: id, ...(this.radio >= 0 ? { rd: this.radio } : {}) });
   }
 
   // ---- where things are ----

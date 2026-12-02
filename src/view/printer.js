@@ -7,7 +7,7 @@
 //   - the plate tips up on its outer hinge to 90° and he goes off the side of the truck; it comes back down.
 
 import * as THREE from 'three';
-import { TRUCK, GOE_NAME, GOE_COLOR, plateAngle, printMade } from '../model/loader.js';
+import { TRUCK, GOE_NAME, GOE_COLOR, plateAngle, printMade, radioBox } from '../model/loader.js';
 import { Avatar } from './avatar.js';
 
 const _w = new THREE.Vector3(), _m = new THREE.Matrix4();
@@ -73,6 +73,22 @@ export class PrinterView {
       b.position.set(-0.01, -0.2, -0.24 + i * 0.16); face.add(b);
     }
     const stick = cyl(0.012, 0.14, [PN.c[0] - PN.h[0] - 0.08, PN.c[1] - 0.05, PN.c[2]], M.steel); stick.rotation.z = 0.5;
+    // the radio boxes on the wall's printer face (D180): a dark case, an antenna off its top, a status light and a
+    // screen on its front (+z). Lit and coloured each frame from the world's G.O.E.s (update)
+    this.radios = [];
+    for (let k = 0; k < T.RADIO.x.length; k++) {
+      const R = radioBox(k), front = R.c[2] + R.h[2] + 0.002;
+      box(R, M.dark);
+      box({ c: [R.c[0], R.c[1] - R.h[1] - 0.01, R.c[2] - 0.01], h: [R.h[0] * 0.6, 0.012, R.h[2] * 0.6] }, M.steel);   // its wall bracket
+      cyl(0.006, T.RADIO.ANT, [R.c[0] + R.h[0] * 0.6, R.c[1] + R.h[1] + T.RADIO.ANT / 2, R.c[2] - 0.01], M.dark, g, 6);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), M.dark); knob.position.set(R.c[0] + R.h[0] * 0.6, R.c[1] + R.h[1] + T.RADIO.ANT, R.c[2] - 0.01); g.add(knob);
+      const lightMat = new THREE.MeshBasicMaterial({ color: 0x1d2a20 }), screenMat = new THREE.MeshBasicMaterial({ color: 0x101214 });
+      const light = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), lightMat); light.position.set(R.c[0] - R.h[0] + 0.03, R.c[1] + R.h[1] - 0.03, front); g.add(light);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(R.h[0] * 1.6, R.h[1] * 1.1), screenMat); scr.position.set(R.c[0], R.c[1] - 0.02, front); g.add(scr);
+      // its number, in dots under the screen
+      for (let i = 0; i <= k; i++) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.006, 6), M.grey); d.position.set(R.c[0] - 0.03 * k / 2 + 0.03 * i, R.c[1] - R.h[1] + 0.018, front); g.add(d); }
+      this.radios.push({ lightMat, screenMat, on: null, col: null });
+    }
     for (const m of parts) { m.castShadow = true; m.receiveShadow = true; }
     // the G.O.E. being printed: cut off at the layer the head is on (a clipping plane in the world)
     this.plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
@@ -112,8 +128,22 @@ export class PrinterView {
     return [A[0] + rx * Math.cos(a), top + h + TRUCK.PRINT_HEAD, A[2] + rz * Math.sin(a)];
   }
 
-  /** gp: the host's aux.gp, or 0 with no print under way. */
-  update(dt, gp) {
+  /** Radio boxes (D180): radio k lit while a G.O.E. is on it, its screen his owner's colour (dim gray with nobody
+   *  to work for). From the world's players: a G.O.E.'s record carries rd, his radio. */
+  radioUpdate(world) {
+    const on = this.radios.map(() => null);
+    if (world) for (const m of world.players.values()) if (m.bot && m.rd >= 0 && m.rd < on.length) { const o = world.players.get(m.owner); on[m.rd] = o && !o.bot ? o.color : 0x3a3d40; }
+    on.forEach((c, k) => {
+      const r = this.radios[k]; if (r.col === c) return;
+      r.col = c;
+      r.lightMat.color.setHex(c === null ? 0x1d2a20 : 0x3cff5a);
+      r.screenMat.color.setHex(c === null ? 0x101214 : c);
+    });
+  }
+
+  /** gp: the host's aux.gp, or 0 with no print under way. world: for the radio boxes. */
+  update(dt, gp, world) {
+    this.radioUpdate(world);
     if (!gp) {
       if (this.t >= 0) { this.t = -1; this.plane.constant = IDLE_CUT; this.park(); }
       return;
