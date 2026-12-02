@@ -172,7 +172,7 @@ export class LoaderView {
   }
 
   update(dt, src, aux) {
-    if (this.printer && this.truck) this.printer.update(dt, aux && aux.gp);
+    if (this.printer && this.truck) this.printer.update(dt, aux && aux.gp, this.world);
     const u = this.loader; if (!u) return;
     const pb = src.pose(LOADER_BODY_ID), ld = aux && aux.ld, L = LOADER;
     if (pb) { u.g.position.set(pb.p.x, pb.p.y, pb.p.z); u.g.quaternion.set(pb.q.x, pb.q.y, pb.q.z, pb.q.w); }

@@ -349,7 +349,7 @@ export class World {
         break;
       case 'player':
         // joining, or changing name / outfit colours (the same event again): name and color are already cleaned by the host
-        if (ev.leave) { this.players.delete(ev.id); this.drones.delete(ev.id); } else this.players.set(ev.id, { id: ev.id, name: ev.name, color: ev.color, wear: cleanWear(ev.wear), st: cleanStickers(ev.st), ...(ev.bot ? { bot: 1, owner: ev.owner || 0 } : {}), ...(this.players.get(ev.id)?.gone ? { gone: this.players.get(ev.id).gone } : {}) });   // gone: G.O.E.'s parts a chipper has taken (D175)   // bot: G.O.E. (sim/goe.js); owner: who took him off the truck
+        if (ev.leave) { this.players.delete(ev.id); this.drones.delete(ev.id); } else this.players.set(ev.id, { id: ev.id, name: ev.name, color: ev.color, wear: cleanWear(ev.wear), st: cleanStickers(ev.st), ...(ev.bot ? { bot: 1, owner: ev.owner || 0, ...(ev.rd >= 0 ? { rd: ev.rd } : {}) } : {}), ...(this.players.get(ev.id)?.gone ? { gone: this.players.get(ev.id).gone } : {}) });   // gone: G.O.E.'s parts a chipper has taken (D175)   // bot: G.O.E. (sim/goe.js); owner: who took him off the truck
         break;
       case 'drone':                 // a camera drone out of its case (launched), or gone: off = 'dock' (back in its case) or 'crash' (sim/drones.js)
         if (ev.off) this.drones.delete(ev.id); else this.drones.set(ev.id, { n: ev.n, c: ev.c, ry: ev.ry, a: ev.a, g: ev.g ? 1 : 0 });

@@ -893,6 +893,18 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   Before the fix (main at PR #145, bark drawn as it was then): 9 / 100; a level cut 60 % through left the bark
   whole at every place the bar crossed it, and steep cuts left 20 – 50 % of the crossed bark standing.
 
+### FM-64 G.O.E. radio boxes: each new G.O.E. gets one; {interact} on it from the ground takes him over
+
+*Why (owner, 2026-12-02, D180):* radio boxes on the printer wall show who owns each G.O.E. and let anyone take him
+over, reachable from street level.
+
+- **Scenario:** the truck at (6, 0, 0). Player 2 has two G.O.E.s made on the printer. Player 1 stands on the ground
+  on the passenger side, D from the truck's middle, level with radio K, looks at it and presses {interact}.
+- **Parameters:** D 1.6 – 2.4 m (explore 1.5 – 2.8), K radio 1 or 2.
+- **Pass if:** the G.O.E.s are on radios 1 and 2 in the order made; the prompt offered to take over the one on radio
+  K; the press made player 1 his owner and left the other player 2's; the radio then said he works for them.
+- **Measured on 2026-12-02:** 21 / 21 must points.
+
 ### FM-63 Handed to any G.O.E., wood and G.O.E.s go into the chipper and a downed person is set down by it and helped
 
 *Why (owner, 2026-12-02, D178):* "let me pass it to an active GOE, even one not owned by me, who takes it and walks

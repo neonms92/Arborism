@@ -3406,3 +3406,27 @@ must points; each of round, G.O.E. and person picked up again and delivered.
 **My calls (unreviewed):** no limit on the number of tries within GOE_CARRY_MAX; he grabs the wood at the middle of
 its nearest segment and a body at its middle (via the look ray: wherever the ray meets it).
 
+## D180 — Radio boxes on the printer wall: one per G.O.E., owner's colour, {interact} takes him over (2026-12-02)
+
+**Owner's ask:** "Add four radio boxes to the wall behind the GOE printer. Each one has an antenna, a status light, and
+a screen. When a GOE becomes real, he gets assigned to a radio box: the status light comes on, and the screen shows the
+color of the player that owns him. Interacting with a radio box (make sure player interactions can reach them from the
+street level) causes that GOE's ownership to switch to the current player."
+
+**Built.** `TRUCK.RADIO` (model/loader.js, `radioBox(k)`): four dark boxes (18 x 22 x 10 cm) high on the wall's
+printer (passenger) face at y 2.0 m, clear of the folded arm, each with an antenna off its top, a status light, a
+screen and its number in dots. Each has a collider on the truck (`Goes.radioCols`). A G.O.E. made on the printer
+(or restored on a host handover) takes the first radio no G.O.E. is on (`Goe.radio`); it travels to everyone as `rd`
+on his player record (`world.apply('player')`), so clients draw it: light green and the screen in his owner's shirt
+colour (dim gray with no owner in the game); dark when nobody is on it (he left: chipped, taken by the truck).
+{interact} on a radio (`players.act`, `Goes.take`) makes the presser his owner (his band and following change with
+it, D134); prompts: "take over G.O.E. on radio N (works for X)", "he works for you", "no G.O.E. on it".
+
+**Reach.** From the ground beside the passenger side the radios are 1.6-2.4 m from a player's eyes (the eye is
+1.53 m up, the radios 2.0 m): within REACH (2.6 m) and above the plate, so nothing new was needed. Tested at 1.6 and
+2.4 m from the truck's middle (FM-64).
+
+**My calls (unreviewed):** sizes, height and spacing; the passenger face only (the driver's side reaches the wall's
+back, not the radios); green light; a G.O.E. past the fourth (GOE_MAX raised) has no radio; taking him over does not
+switch him on or off.
+

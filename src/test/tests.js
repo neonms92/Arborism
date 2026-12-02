@@ -16,7 +16,7 @@ import { trunkOf } from '../model/stands.js';
 import { frameApply } from '../model/flex.js';
 import { DEG, Member, dot, sub, norm } from './harness.js';
 import { cantilever, yieldMoment, edgeStress, bimodularCircle } from './analytic.js';
-import { TRUCK, LOADER, worldToFrame, jawAt, cageAt } from '../model/loader.js';
+import { TRUCK, LOADER, worldToFrame, jawAt, cageAt, radioBox } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
 import { SHAPE as CHIP_SHAPE, grayPile } from '../model/chipper.js';
 
@@ -1223,6 +1223,48 @@ export const TESTS = [
       is('the presser got the Fresh print sticker', m.sticker === 0, m.sticker),
     ],
     view: () => ({ target: [7.3, 1.9, 0], dist: 6, yaw: 0.7, pitch: 0.3 }),
+  },
+  {
+    id: 'FM-64', title: 'G.O.E. radio boxes: each new G.O.E. gets one; {interact} on it from the ground takes him over', time: 8,
+    params: { D: P([1.6, 2.4], [1.5, 2.8], 1.8, 'm'), K: P(list(0, 1), list(0, 1), 1) },
+    async run(env, p) {
+      // the truck at (6, 0, 0) facing +x. Player 2 has two G.O.E.s made on the printer (the second once the first is
+      // off the plate). Player 1 stands on the ground on the passenger side, D from the truck's middle, level with
+      // radio K, looks at it and presses {interact}
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, X = 6;
+      sim.emit({ t: 'loader', p: [-6, 0.75, -6], q: [0, 0, 0, 1], truck: { p: [X, 0, 0], q: [0, 0, 0, 1] } });
+      sim.players.add(2, 'Owner', 0xe8c83a, [], false, [X - 3, -4]);
+      await ctx.run(0.3);
+      const bots = [];
+      for (let i = 0; i < 2; i++) {
+        sim.goe.make({ slot: sim.goe.freeSlot(), by: 2 });
+        const b = [...sim.players.list.values()].filter((q) => q.bot).pop(); bots.push(b);
+        b.body.setTranslation({ x: X - 2 - 2 * i, y: 1.2, z: 4 }, true);      // off the plate, out of the way
+        await ctx.run(0.2);
+      }
+      const m = { rd: bots.map((b) => w.players.get(b.id)?.rd ?? null), prompt: '', owners: null };
+      const Rx = X + TRUCK.RADIO.x[p.K];
+      sim.players.add(1, 'Tester', 0x3a9be8, [], false, [Rx, p.D]);
+      const me = sim.players.list.get(1);
+      await ctx.run(0.5);
+      const R = radioBox(p.K), e = me.body.translation(), dy = R.c[1] - (e.y + CFG.EYE), dz = R.c[2] + R.h[2] - e.z, dx = X + R.c[0] - e.x;
+      const inp = { mx: 0, my: 0, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...me.input.c } };
+      ctx.actions.push(() => sim.players.setInput(1, { ...inp, c: { ...inp.c } }));
+      await ctx.run(0.3);
+      m.prompt = me.prompt || '';
+      inp.c = { ...inp.c, interact: (inp.c.interact || 0) + 1 };
+      await ctx.run(0.3);
+      m.owners = bots.map((b) => w.players.get(b.id)?.owner ?? null);
+      m.after = me.prompt || '';
+      return m;
+    },
+    judge: (m, p) => [
+      is('the first G.O.E. made is on radio 1, the second on radio 2', m.rd[0] === 0 && m.rd[1] === 1, m.rd.join(' ')),
+      is(`from the ground the prompt offers to take over the G.O.E. on radio ${p.K + 1}`, new RegExp(`take over G\\.O\\.E\\. on radio ${p.K + 1}`).test(m.prompt), m.prompt),
+      is('the press makes player 1 his owner, and the other G.O.E. stays player 2\'s', m.owners[p.K] === 1 && m.owners[1 - p.K] === 2, m.owners.join(' ')),
+      is('...and the radio then says he works for them', /works for you/.test(m.after), m.after),
+    ],
+    view: (p) => ({ target: [6 + TRUCK.RADIO.x[1], 2, 0.5], dist: 4, yaw: 0.3, pitch: 0.2 }),
   },
   {
     id: 'FM-61', title: 'The saw cuts the bark where the bar goes through it, at any angle', time: 20,

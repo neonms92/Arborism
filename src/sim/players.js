@@ -790,6 +790,8 @@ export class Players {
     // the G.O.E. printer on the log truck (D167): {interact} on it prints one, pushed off the truck toward you, switched off
     const printer = !p.grab && !p.chips && !p.bot && !bot && sim.goe.aimPrinter(p);
     const cab = !printer && !p.grab && !p.chips && !p.bot && !bot ? sim.goe.aimCab(p) : null;
+    // the radio boxes on the bay's wall (D180): {interact} on one takes over the G.O.E. on it
+    const radio = !printer && !cab && !p.grab && !p.chips && !p.bot && !bot ? sim.goe.aimRadio(p) : -1;
     // holding loose wood or a limp body, looking at a G.O.E. who is up and about (anyone's): {interact} hands it to him (D178)
     const hand = p.grab && !p.bot ? sim.goe.aimHand(p) : null;
     if (printer) {
@@ -800,6 +802,11 @@ export class Players {
       // the driver's side of the printer bay (D170): the stool sits you down; the control panel does nothing yet
       if (pressed.interact && cab === 'stool') { p.chLock.add('lanyard'); sim.goe.sit(p); }
       first = cab === 'stool' ? '{interact}: sit' : 'Printer control panel (not wired up yet)';
+    } else if (radio >= 0) {
+      const g = sim.goe.radioBot(radio), own = g && this.list.get(g.owner);
+      if (pressed.interact) { p.chLock.add('lanyard'); sim.goe.take(radio, p); }
+      first = !g ? `G.O.E. radio ${radio + 1}: no G.O.E. on it` : g.owner === p.id ? `G.O.E. radio ${radio + 1}: he works for you`
+        : `{interact}: take over G.O.E. on radio ${radio + 1}` + (own && !own.bot ? ` (works for ${this.name(own.id)})` : '');
     } else if (bot && bot.o.fed) {
       first = `${this.name(bot.o.id)} is going into the chipper`;      // (D175: his button does nothing now)
     } else if (bot && (bot.button || (bot.o.box && !bot.o.rise))) {
