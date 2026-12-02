@@ -3385,3 +3385,24 @@ its middle; the stand spots at the hopper; letting go of a person by the rack ra
 on the rope tail, helping someone, or already holding something refuses; carry beats following and rope work (his
 owner climbing waits until the hand-off is done).
 
+## D179 — A G.O.E. picks up again what is forced out of his hands (2026-12-02)
+
+**Owner's ask:** "If GOE is carrying something and it is forced out of his hands, he needs to pick it up and try again."
+
+**Built (sim/goe.js `carryStep`, `regrab`).** The carry (D178) now remembers what it is (the wood's piece, or the
+body's player id). When his hands come up empty, he is done only if it went where he meant it to (fed: in a chipper's
+feed or on its winch; a person let go by the rack: `carry.released`), it is gone, it is standing wood again, or the body
+is up and about (healed, switched on). Otherwise it was forced out (pulled out of his hands, knocked off, he went down
+and got up again): a toast says so, he walks back to it (A*, within reach of the middle of its nearest segment or of
+the body), looks at it and presses {interact}, which grabs it as anyone's press does, and carries on. Still bounded by
+`GOE_CARRY_MAX` from the hand-off. Switched off by hand, he drops the job.
+
+**Rule change:** a G.O.E.'s {interact} may now grab a limp body (players.act's `aimBot` was for people only); he never
+presses another G.O.E.'s power button.
+
+**Test.** FM-63 gains KNOCK (0, 1): 1 s after he takes it, it is torn from his hands and thrown 2.5 m/s aside. 21 / 21
+must points; each of round, G.O.E. and person picked up again and delivered.
+
+**My calls (unreviewed):** no limit on the number of tries within GOE_CARRY_MAX; he grabs the wood at the middle of
+its nearest segment and a body at its middle (via the look ray: wherever the ray meets it).
+

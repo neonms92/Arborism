@@ -784,7 +784,8 @@ export class Players {
     const sal = this.salad(p, inp, pressed);
     // G.O.E. (D118): {interact} on the red button on his right shoulder switches him off or on; switched off, anywhere else grabs him
     // {rig} takes the tail; {interact} keeps doing whatever it does here (the take-tail hint rides alongside)
-    const bot = !p.grab && !p.chips && !p.bot ? this.aimBot(p) : null;
+    // (a G.O.E. can grab a limp body, to pick up what was knocked out of his hands, D179; never presses a button)
+    const bot0 = !p.grab && !p.chips ? this.aimBot(p) : null, bot = bot0 && !(p.bot && bot0.button) ? bot0 : null;
     const ld = !p.grab && !p.chips ? sim.loader.aim(p) : null;
     // the G.O.E. printer on the log truck (D167): {interact} on it prints one, pushed off the truck toward you, switched off
     const printer = !p.grab && !p.chips && !p.bot && !bot && sim.goe.aimPrinter(p);

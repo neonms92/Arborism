@@ -902,11 +902,12 @@ it to the chipper. GOE drops players nearby, but attempts to feed other objects 
   beside him. Player 1 stands 1.5 m further out holding WHAT, looks at the G.O.E. and presses {interact}, all
   through the input. Wood in anyone's hands is judged by INV-3 as from 0.5 m above where it is (as in the loader's
   tests: a walk's jerk on a light round).
-- **Parameters:** WHAT 0 (a loose round, 0.3 m x 1 m), 1 (a switched-off G.O.E.), 2 (a person DOWN).
+- **Parameters:** WHAT 0 (a loose round, 0.3 m x 1 m), 1 (a switched-off G.O.E.), 2 (a person DOWN). KNOCK 0 or 1:
+  1 s after he takes it, it is torn out of his hands and thrown 2.5 m/s aside (D179).
 - **Pass if:** the prompt offered "hand to G.O.E."; the press put it in his hands and out of player 1's; WHAT 0: he
   fed it and it was chipped; WHAT 1: he put the G.O.E. on the winch; WHAT 2: he let go of them within 3 m of the
-  chipper's salad rack and they were healed; all within 40 s.
-- **Measured on 2026-12-02:** 19 / 19 must points (chipped 3.6 s after the press; on the winch at 2.3 s; set down
+  chipper's salad rack and they were healed; KNOCK 1: he picked it up again; all within 40 s.
+- **Measured on 2026-12-02:** 21 / 21 must points (chipped 3.6 s after the press, 4.9 s knocked; on the winch at 2.3 s; set down
   1.9 m from the rack and up again at 5.1 s).
 
 ### FM-60 A switched-off G.O.E. goes away on the truck, or is winched into a chipper and chipped part by part onto a gray pile

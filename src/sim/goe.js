@@ -219,7 +219,7 @@ export class Goes {
       p.grab = { seg: s.id, p: gr.p.slice(), L0: Math.max(0.2, h.distanceTo(w)), prev: 0 };
       sim.awards.touch(s.piece, by.id);
       what = 'the wood';
-      g.carry = { by: by.id, t: 0, person: false };
+      g.carry = { by: by.id, t: 0, person: false, piece: s.piece };
     }
     g.path = null; g.goalKey = ''; g.carryT = 0.5;
     sim.toast(`${sim.players.name(by.id)} handed ${what} to ${GOE_NAME}: ${g.carry.person ? 'he takes them to the chipper' : 'he takes it to the chipper'}`);
@@ -402,7 +402,7 @@ export class Goe {
     // carrying something handed to him (D178): a person he brings to the chipper first (its salads are there);
     // anything else he puts down when someone is down, and goes to help
     if (this.carry) {
-      if (this.aid && !this.carry.person && p.grab) {
+      if (this.aid && !this.carry.person) {
         p.grab = null; this.carry = null; this.path = null;
         sim.toast(`${GOE_NAME} put down what he was carrying to help ${sim.players.name(this.aid.id)}`);
       } else if (this.carryStep(dt)) return;
@@ -501,7 +501,7 @@ export class Goe {
     if (p !== this.p) return;
     const on = this.sim.players.isOn(p);
     if (!on && this.aid) { this.passed.add(this.aid.id); this.aid = null; }
-    if (!on) this.path = null;
+    if (!on) { this.path = null; this.carry = null; }
     // switched on with nobody to work for: he works for whoever did it (D134)
     const own = this.sim.players.list.get(this.owner);
     if (on && (!own || own.bot) && by && !by.bot) { this.setOwner(by.id); this.sim.toast(`${GOE_NAME} works for ${this.sim.players.name(by.id)} now`); }
@@ -554,9 +554,19 @@ export class Goe {
    *  anyone presses there), a person is set down beside it, by its salads. true while that is what he is doing. */
   carryStep(dt) {
     const sim = this.sim, p = this.p, inp = this.inp, c = this.carry, g = p.grab;
-    if (!g) { this.carry = null; this.path = null; return false; }      // fed, set down, or pulled out of his hands
     if (this.carryT > 0) this.carryT -= dt;
     c.t += dt;
+    if (!g) {
+      // empty hands: fed in, set down where he meant to, gone, or up and about again: done. Forced out of his hands
+      // (pulled away, knocked off): he goes back to it, picks it up and tries again (owner, D179)
+      const o = c.id !== undefined ? sim.players.list.get(c.id) : null;
+      const done = c.released || (c.id !== undefined ? !o || o.fed || !o.box || o.rise
+        : !sim.world.pieces.has(c.piece) || sim.world.pieces.get(c.piece).fixed || sim.chipper.units.some((u) => u.feeding.has(c.piece)));
+      if (done || c.t > CFG.GOE_CARRY_MAX) { this.carry = null; this.path = null; return false; }
+      if (!c.lost) { c.lost = true; sim.toast(`${GOE_NAME} lost his hold: he goes back to pick ${o && !o.bot ? 'them' : 'it'} up`); }
+      return this.regrab(dt, o);
+    }
+    if (c.lost) { c.lost = false; this.path = null; }
     const drop = (msg) => { p.grab = null; this.carry = null; this.path = null; if (msg) sim.toast(msg); return false; };
     const t = p.body.translation();
     let u = null, bd = Infinity;
@@ -575,7 +585,7 @@ export class Goe {
       // a person: set down beside the chipper, by its salad rack (then his first aid takes over, D118)
       const R = u.toWorld(SHAPE.RACK.c, _d), rx = R.x, rz = R.z;
       const goal = (x, z) => Math.hypot(x - rx, z - rz) < CFG.REACH - 1.0 && this.free(x, z);
-      if (this.walkTo('carry', rx, rz, goal, dt)) { this.look(_d.set(rx, R.y, rz)); press(); }   // {interact} lets go
+      if (this.walkTo('carry', rx, rz, goal, dt)) { this.look(_d.set(rx, R.y, rz)); if (this.carryT <= 0) c.released = true; press(); }   // {interact} lets go
       return true;
     }
     // a G.O.E. goes in once his middle is near enough the mouth, wherever he is on the way (players.act, D169)
@@ -599,6 +609,33 @@ export class Goe {
       // a G.O.E. still too far from the mouth: step in toward it (his arms bring him along)
       const I = u.infeed(_d); inp.yaw = yawTo(I.x - t.x, I.z - t.z); inp.my = 0.5;
     }
+    return true;
+  }
+
+  /** Walk back to what was forced out of his hands (body o, or the wood of this.carry.piece), look at it and take
+   *  hold again with {interact}, as anyone grabs it (players.act). true: that is what he is doing. */
+  regrab(dt, o) {
+    const sim = this.sim, p = this.p, c = this.carry, t = p.body.translation();
+    let q = null;
+    if (o) { const b = o.body.translation(); q = _o.set(b.x, b.y, b.z); }
+    else {
+      // the middle of its segment nearest him
+      let bd = Infinity;
+      for (const s of sim.world.segsOf(c.piece)) {
+        const w = sim.segToWorld(s, [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, (s.a[2] + s.b[2]) / 2], _d), d = Math.hypot(w.x - t.x, w.z - t.z);
+        if (d < bd) { bd = d; q = _o.copy(w); }
+      }
+      if (!q) { this.carry = null; return false; }
+    }
+    const qx = q.x, qz = q.z;
+    const goal = (x, z) => { const d = Math.hypot(x - qx, z - qz); return d < CFG.REACH - 1.0 && d > 0.5 && this.free(x, z); };
+    if (!this.walkTo('regrab', qx, qz, goal, dt)) return true;
+    this.look(q);
+    if (this.carryT > 0) return true;
+    let ok = false;
+    if (o) { const a = sim.players.aimBot(p); ok = !!a && a.o === o && !a.button; }
+    else { const a = sim.aim(p); ok = !!a && a.dist < CFG.REACH && sim.world.segs.get(a.seg)?.piece === c.piece; }
+    if (ok) { this.inp.c.interact++; this.carryT = 0.5; }
     return true;
   }
 
