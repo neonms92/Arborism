@@ -8,8 +8,9 @@
 //   - its own case, once it has been away from it: it goes back in, and both are put away ('drone' off: 'dock')
 // The drone is not a Rapier body: it pushes nothing. Its path since the last check is swept with a flat disc DRONE_R
 // round and 2 DRONE_HH thick (D155), so a fast drone does not pass through a branch between two inputs, and it fits
-// through the gaps a fence's rails and the chipper's and loader's roll cages leave. A cage's collider is a solid dome
-// (D91, D160), so for a drone it is the frame or bars as drawn instead (sim/chipper.js and sim/loader.js frameHit, D165). Runs in a worker: no DOM.
+// through the gaps a fence's rails and the chipper's roll cage leave. The chipper's cage collider is a solid dome
+// (D91), so for a drone it is the frame as drawn instead (sim/chipper.js frameHit, D155); the loader's arch is its
+// own collider (D181). Runs in a worker: no DOM.
 //
 // A broken drone falls apart (D147): its pieces (DRONE_BITS) are loose Rapier bodies that tumble and clatter like any
 // other debris, in snapshots like the rest, and DEBRIS_FREEZE seconds later, once they have come to rest, a
@@ -66,14 +67,13 @@ export class Drones {
   /** The first thing solid but the ground within r of point c (a collider handle), or null. The pilot counts only
    *  with pilot = true. Players count however they are (a climber on moving wood is a sensor), standing or limp. */
   blocked(p, c, r, pilot = false, shape = new this.sim.R.Ball(r)) {
-    const sim = this.sim, ch = sim.chipper, ld = sim.loader, at = { x: c[0], y: c[1], z: c[2] }, I = { x: 0, y: 0, z: 0, w: 1 };
+    const sim = this.sim, ch = sim.chipper, at = { x: c[0], y: c[1], z: c[2] }, I = { x: 0, y: 0, z: 0, w: 1 };
     let hit = null;
     sim.rapier.intersectionsWithShape(at, I, shape, (col) => { hit = col.handle; return false; },
       undefined, undefined, undefined, pilot ? undefined : p.body,
-      (col) => (!col.isSensor() || sim.colPlayer.has(col.handle)) && col.handle !== sim.groundCol.handle && !ch.isCage(col.handle) && !(ld && ld.isCage(col.handle)));
+      (col) => (!col.isSensor() || sim.colPlayer.has(col.handle)) && col.handle !== sim.groundCol.handle && !ch.isCage(col.handle));
     if (hit !== null) return hit;
-    hit = ch.frameHit(shape, at, I);
-    return hit !== null || !ld ? hit : ld.frameHit(shape, at, I);
+    return ch.frameHit(shape, at, I);
   }
 
   /** The drone's own shape for touching things: a disc about y (D155). */

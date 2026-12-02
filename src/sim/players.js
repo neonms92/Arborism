@@ -822,9 +822,11 @@ export class Players {
       if (pressed.interact && !hand.busy) { p.chLock.add('lanyard'); sim.goe.hand(hand, p); }
       first = hand.busy ? `${nm} ${hand.busy}` : `{interact}: hand to ${nm}`;
     } else if (ld && !p.chips && !p.grab) {
-      // the grapple loader: {interact} anywhere on it steps up onto its platform and takes the controls
-      if (pressed.interact) { sim.loader.mount(p); p.chLock.add('lanyard'); }
-      first = '{interact}: drive loader';
+      // the grapple loader: {interact} anywhere on it steps up onto its platform and takes the controls; over past 45°
+      // it runs its arms up and down twice instead, to rock it free (D181)
+      const ldr = sim.loader, rk = ldr.rocking(), tl = !rk && ldr.tilted();
+      if (pressed.interact && !rk) { if (tl) ldr.rock(p); else sim.loader.mount(p); p.chLock.add('lanyard'); }
+      first = rk ? 'The loader is rocking its arms...' : tl ? '{interact}: rock the arms to free the loader' : '{interact}: drive loader';
     } else if (p.chips > 0 && !p.grab) {
       // hands full of chips: {interact} takes more off the pile looked at, while there is room, or puts them all down
       // At a chip bin: open, they are tipped in (and gone: it has no bottom); shut, the press opens its lid first.

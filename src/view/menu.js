@@ -167,6 +167,7 @@ export const ROWS = [
   ['LOADER_TURN', 'Loader: turning (fraction of top speed each side)', 0.1, 1, 0.05, 1, true],
   ['LOADER_SKID', 'Loader: sideways tyre grip (fraction of weight)', 0.05, 1.5, 0.05, 1, true],
   ['LOADER_LIFT_T', 'Loader: arms up or down (s)', 0.5, 8, 0.1, 1, true],
+  ['LOADER_ROCK_T', 'Loader: arms each way, rocking it free (s)', 0.3, 5, 0.1, 1, true],
   ['LOADER_CLOSE_T', 'Loader: claw closes or opens (s)', 0.1, 3, 0.05, 1, true],
   ['LOADER_MAX_LEN', 'Loader: longest wood it lifts (m; longer tips it forward)', 0.5, 8, 0.05, 1, true],
   ['LOADER_LIGHT', 'Loader: lightest it holds (x chipper limit; lighter slips through)', 0, 2, 0.05, 1, true],
