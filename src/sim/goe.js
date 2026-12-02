@@ -19,6 +19,8 @@
 // chipper's rack and gives it to them. A red button on his right shoulder switches him off (players.setPower):
 // then he is a box anyone can grab. Switched off when someone goes down, he switches himself on to help and
 // back off once they are up.
+// And (D178): anyone holding loose wood or a limp body can hand it to him ({interact}, Goes.hand); he carries it to the
+// nearest chipper and feeds it in, or sets a person down by its salads (and then helps them, as above).
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE } from '../config.js';
@@ -175,6 +177,55 @@ export class Goes {
   }
   /** Someone pressed a G.O.E.'s button (players.act). */
   switched(o, by) { const g = this.bots.get(o.id); if (g) g.switched(o, by); }
+
+  // ---- hand-offs (D178): what a person holds, handed to any G.O.E. who is up and about, goes to the chipper ----
+  /** The G.O.E. that player p, holding loose wood or a limp body, looks at within reach: {g, busy: '' or why he
+   *  cannot take it}, or null. Whose he is does not matter. The ray goes through what p holds. */
+  aimHand(p) {
+    const sim = this.sim, gr = p.grab;
+    if (!gr || p.bot || gr.chip || gr.bin !== undefined) return null;
+    let piece = null;
+    if (gr.bot === undefined) {
+      const s = sim.world.segs.get(gr.seg);
+      if (!s || sim.world.pieces.get(s.piece)?.fixed) return null;
+      piece = s.piece;
+    }
+    const { o, d } = sim.eye(p);
+    const hit = sim.rapier.castRay(new sim.R.Ray(o, d), CFG.REACH, true, undefined, undefined, undefined, p.body, (c) => {
+      if (gr.bot !== undefined) return sim.colPlayer.get(c.handle) !== gr.bot;
+      const s = sim.colSeg.get(c.handle); return s === undefined || sim.world.segs.get(s)?.piece !== piece;
+    });
+    const id = hit ? sim.colPlayer.get(hit.collider.handle) : undefined, g = id === undefined ? null : this.bots.get(id);
+    if (!g || !g.p || g.p.box || g.p.fed || !sim.players.isOn(g.p) || id === gr.bot) return null;
+    return { g, busy: g.busy(gr) };
+  }
+  /** Player by hands what they hold to the G.O.E. in a (from aimHand). He takes it where it is: wood at the point
+   *  they held, a body round its middle, his arms as long as the gap now (he draws it in as he goes, carryStep). */
+  hand(a, by) {
+    const sim = this.sim, gr = by.grab, g = a.g, p = g.p;
+    if (!gr || a.busy) return;
+    by.grab = null;
+    const h = sim.players.hands(p, new THREE.Vector3());
+    let what;
+    if (gr.bot !== undefined) {
+      const o = sim.players.list.get(gr.bot); if (!o) return;
+      const c = o.body.translation();
+      p.grab = { bot: o.id, p: [0, 0, 0], L0: Math.max(0.2, h.distanceTo(_o.set(c.x, c.y, c.z))), prev: 0 };
+      o.movedBy = by.id;
+      what = sim.players.name(o.id);
+      g.carry = { by: by.id, t: 0, person: !o.bot, id: o.id };
+    } else {
+      const s = sim.world.segs.get(gr.seg), w = sim.segToWorld(s, gr.p, new THREE.Vector3());
+      p.grab = { seg: s.id, p: gr.p.slice(), L0: Math.max(0.2, h.distanceTo(w)), prev: 0 };
+      sim.awards.touch(s.piece, by.id);
+      what = 'the wood';
+      g.carry = { by: by.id, t: 0, person: false };
+    }
+    g.path = null; g.goalKey = ''; g.carryT = 0.5;
+    sim.toast(`${sim.players.name(by.id)} handed ${what} to ${GOE_NAME}: ${g.carry.person ? 'he takes them to the chipper' : 'he takes it to the chipper'}`);
+  }
+  /** Who gets the credit (stickers, awards) for what G.O.E. p feeds in: whoever handed it to him, else him. */
+  credit(p) { const g = this.bots.get(p.id); return g && g.carry ? g.carry.by : p.id; }
 }
 
 export class Goe {
@@ -189,6 +240,7 @@ export class Goe {
     this.path = null; this.goalKey = ''; this.planT = 0; this.stuckT = 0; this.stuckN = 0; this.from = null;
     this.grip = 1; this.restT = 0; this.wrapT = 0; this.rigT = 0; this.lowering = false;
     this.aid = null; this.passed = new Set(); this.aidT = 0;
+    this.carry = null; this.carryT = 0;
     this.tree = null; this.treeT = 0; this.spot = null; this.following = false; this.fTo = null;
     return this.p;
   }
@@ -347,6 +399,14 @@ export class Goe {
     }
     if (p.box) return;                 // limp (off, down) or getting up first: players.riseStep
     if (p.inj >= INJ.DOWN || p.shakenT > 0) return;
+    // carrying something handed to him (D178): a person he brings to the chipper first (its salads are there);
+    // anything else he puts down when someone is down, and goes to help
+    if (this.carry) {
+      if (this.aid && !this.carry.person && p.grab) {
+        p.grab = null; this.carry = null; this.path = null;
+        sim.toast(`${GOE_NAME} put down what he was carrying to help ${sim.players.name(this.aid.id)}`);
+      } else if (this.carryStep(dt)) return;
+    }
     if (this.aid && this.aidStep(dt)) return;
 
     // the wood on the knot: is it off the tree, and lying still?
@@ -473,6 +533,71 @@ export class Goe {
     if (this.walkTo('aid' + o.id, b.x, b.z, goal, dt)) {
       this.look(_o.set(b.x, b.y, b.z));
       if (sim.players.aimPlayer(p) === o && this.aidT <= 0) { inp.c.interact++; this.aidT = 0.3; }
+    }
+    return true;
+  }
+
+  // ---- carrying what he was handed to the chipper (D178) ----
+  /** Why he cannot take gr (a player's grab) now ('' when he can), for the prompt of whoever holds it out to him. */
+  busy(gr) {
+    const sim = this.sim, p = this.p, o = gr && gr.bot !== undefined ? sim.players.list.get(gr.bot) : null;
+    if (this.aid && !(o && !o.bot)) return 'is busy helping someone';     // (a person down he takes: first aid is at the chipper)
+    if (p.grab) return 'has his hands full';
+    if (p.mode !== MODE.GROUND) return p.mode === MODE.ROPE ? 'is busy on the rope' : 'is busy';
+    if (p.inj >= INJ.DOWN || p.shakenT > 0) return 'is shaken';
+    const own = sim.players.list.get(this.owner);
+    if (!own || own.bot) return 'has nobody to work for';
+    if (!sim.chipper.units.some((u) => u.body)) return 'has no chipper to take it to';
+    return '';
+  }
+  /** One tick of taking what he holds to the nearest working chipper: wood and G.O.E.s go in (the same {interact}
+   *  anyone presses there), a person is set down beside it, by its salads. true while that is what he is doing. */
+  carryStep(dt) {
+    const sim = this.sim, p = this.p, inp = this.inp, c = this.carry, g = p.grab;
+    if (!g) { this.carry = null; this.path = null; return false; }      // fed, set down, or pulled out of his hands
+    if (this.carryT > 0) this.carryT -= dt;
+    c.t += dt;
+    const drop = (msg) => { p.grab = null; this.carry = null; this.path = null; if (msg) sim.toast(msg); return false; };
+    const t = p.body.translation();
+    let u = null, bd = Infinity;
+    for (const x of sim.chipper.units) {
+      if (!x.body) continue;
+      const I = x.infeed(_o), d = Math.hypot(I.x - t.x, I.z - t.z);
+      if (d < bd) { bd = d; u = x; }
+    }
+    if (!u) return drop(`${GOE_NAME} put it down: there is no chipper to take it to`);
+    if (c.t > CFG.GOE_CARRY_MAX) return drop(`${GOE_NAME} could not get it to the chipper and put it down`);
+    // his arms draw it in to a carrying length as he goes (the same arms as anyone's, players.grabStep)
+    g.L0 = Math.max(CFG.GOE_CARRY_L, g.L0 - CFG.GOE_REEL * dt);
+    const held = g.bot !== undefined ? sim.players.list.get(g.bot) : null;
+    const press = () => { if (this.carryT <= 0) { inp.c.interact++; this.carryT = 0.5; } };
+    if (c.person) {
+      // a person: set down beside the chipper, by its salad rack (then his first aid takes over, D118)
+      const R = u.toWorld(SHAPE.RACK.c, _d), rx = R.x, rz = R.z;
+      const goal = (x, z) => Math.hypot(x - rx, z - rz) < CFG.REACH - 1.0 && this.free(x, z);
+      if (this.walkTo('carry', rx, rz, goal, dt)) { this.look(_d.set(rx, R.y, rz)); press(); }   // {interact} lets go
+      return true;
+    }
+    // a G.O.E. goes in once his middle is near enough the mouth, wherever he is on the way (players.act, D169)
+    if (held && sim.chipper.mouthNear(held.body.translation(), CFG.CHIP_BOT_R) === u) { press(); return true; }
+    // a place to stand at the hopper: behind its mouth for a G.O.E. (he must come near it), beside it for wood
+    const spots = held ? [[-2.7, 0], [-2.75, 0.8], [-2.75, -0.8]] : [[-2.75, 0.8], [-2.75, -0.8], [-2.7, 0]];
+    let sp = null, sd = Infinity;
+    for (const [lx, lz] of spots) {
+      const q = u.toWorld([lx, -SHAPE.BODY_Y, lz], _d), d = Math.hypot(q.x - t.x, q.z - t.z);
+      if (d + (held ? 0 : 0.5) < sd && this.free(q.x, q.z)) { sd = d; sp = [q.x, q.z]; if (held) break; }
+    }
+    if (!sp) { const q = u.toWorld([-2.7, -SHAPE.BODY_Y, 0], _d); sp = [q.x, q.z]; sd = Math.hypot(q.x - t.x, q.z - t.z); }
+    const there = this.walkTo('carry', sp[0], sp[1], (x, z) => Math.hypot(x - sp[0], z - sp[1]) < 0.45, dt) || sd < 0.8;
+    if (there && !held) {
+      // wood: look into the hopper and {interact} feeds it, as for anyone
+      inp.my = 0; this.path = null;
+      this.look(u.toWorld([-1.9, 0.1, 0], _d));
+      const ca = sim.chipper.aim(p);
+      if (ca && ca.u === u && ca.dist < CFG.REACH) press();
+    } else if (there) {
+      // a G.O.E. still too far from the mouth: step in toward it (his arms bring him along)
+      const I = u.infeed(_d); inp.yaw = yawTo(I.x - t.x, I.z - t.z); inp.my = 0.5;
     }
     return true;
   }

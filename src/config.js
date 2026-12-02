@@ -246,6 +246,9 @@ export const CFG = {
   GOE_BUTTON: [0.28, 0.33],      // m: his power button, on top of his right shoulder ([right, up] from his middle)
   GOE_FOLLOW_FAR: 3.5,     // m: his owner further off than this and he walks after them (D134)...
   GOE_FOLLOW_NEAR: 2.0,    // m: ...until he is this close
+  GOE_CARRY_L: 0.8,        // m: handed something (D178), he draws it in to this far from his hands...
+  GOE_REEL: 0.5,           // m/s: ...this fast
+  GOE_CARRY_MAX: 90,       // s: not at the chipper with it by then, he puts it down
   GOE_BUTTON_R: 0.15,      // m: looking this close to it (across his front, back or side) is looking at the button
   GOE_MAX: 4,              // G.O.E.s out at once, at most: the truck's printer refuses past this (D167; 16 at most, GOE_SLOTS)
   GOE_PRINT_T: 6,          // s: the printer, from its button being pressed to the plunger pushing the new G.O.E. off the truck (owner)
