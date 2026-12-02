@@ -880,7 +880,6 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   Before the fix (main at PR #145, bark drawn as it was then): 9 / 100; a level cut 60 % through left the bark
   whole at every place the bar crossed it, and steep cuts left 20 – 50 % of the crossed bark standing.
 
-### FM-59 G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off
 ### FM-60 A switched-off G.O.E. goes away on the truck, or into a chipper as gray flakes
 
 *Why (owner, 2026-12-01, D169):* a way to get rid of G.O.E.s.

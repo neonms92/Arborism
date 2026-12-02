@@ -1309,6 +1309,8 @@ export const TESTS = [
       le('share of those places still under bark', m.share, 0.05),
     ],
     view: (p) => (p.WOOD === 'limb' ? { target: [1, 4.5, 0], dist: 2.5, yaw: -0.5, pitch: 0.3 } : { target: [0, 1.85, 0], dist: 2.5, yaw: 0.6, pitch: 0.2 }),
+  },
+  {
     id: 'FM-60', title: 'A switched-off G.O.E. goes away on the truck, or into a chipper as gray flakes', time: 12,
     params: { WAY: P(list(0, 1), list(0, 1), 0) },
     async run(env, p) {
