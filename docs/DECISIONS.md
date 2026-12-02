@@ -3347,3 +3347,41 @@ bouncing). A limb resting on the ground stays still.
 
 **My calls (unreviewed):** all four numbers; the push acts along the ground's normal at the slice's buried part;
 damping is body-wide by buried share; the spin cap.
+
+## D178 — Hand what you hold to any G.O.E.: wood and G.O.E.s go into the chipper, a person is set down by it (2026-12-02)
+
+**Owner's ask:** "If I'm holding a physical object like a log, downed player, or a GOE, let me pass it to an active
+GOE, even one not owned by me, who takes it and walks it to the chipper. GOE drops players nearby, but attempts to
+feed other objects to the chipper." And: do other players' G.O.E. rescues work on my player? (Asimov's first.)
+
+**Rescues: they already did.** `Goe.downed()` looks at every person, whoever owns the G.O.E.: any G.O.E. that is
+switched on (or off: he switches himself on to help) and whose owner is still in the game goes to anyone DOWN on the
+ground, as long as there is a working chipper to take a salad from. Unchanged.
+
+**Built.** Holding loose wood or a limp body (a person DOWN, a switched-off G.O.E.) and looking at a G.O.E. who is
+up and about, anyone's, within reach, the prompt is `{interact}: hand to G.O.E.` (`Goes.aimHand`: the look ray goes
+through what you hold). The press moves the hold to his hands (`Goes.hand`): wood at the point you held, a body round
+its middle, his arms as long as the gap was (no jerk). Then `Goe.carryStep`, each tick, before his rope work and
+following:
+- his arms draw it in to `GOE_CARRY_L` (0.8 m) at `GOE_REEL` (0.5 m/s): the same arms as anyone's (`grabStep`);
+- he walks (A*) to the nearest working chipper. Wood: to a spot beside its hopper mouth, looks into the hopper
+  and presses {interact}, which feeds it as a person's press does (winch, rollers). A G.O.E.: toward a spot behind the
+  mouth, and presses {interact} as soon as the G.O.E.'s middle is within `CHIP_BOT_R` of it (D175 takes over);
+- a person: to the chipper's salad rack, where {interact} lets go of them. His first aid (D118) then takes a salad
+  from the rack and gives it to them;
+- not there within `GOE_CARRY_MAX` (90 s), or no working chipper: he puts it down with a toast.
+Stickers and awards for what he feeds go to whoever handed it to him (`Goes.credit`).
+
+**Asimov.** Carrying wood or a G.O.E. when someone goes DOWN, he puts it down and goes to help. A person DOWN can be
+handed to him even while he is on his way to help someone (he carries them to the salads first). Otherwise he
+refuses with a reason on the prompt: helping someone, hands full, on the rope, shaken, nobody to work for, no chipper.
+
+**Test.** FM-63 (WHAT 0 round, 1 G.O.E., 2 person DOWN), player 1 handing to player 2's G.O.E.: 19 / 19 must points.
+Round chipped 3.6 s after the press, G.O.E. on the winch at 2.3 s, person set down 1.9 m from the rack and healed at
+5.1 s (from 8 m out).
+
+**My calls (unreviewed):** the three numbers; only loose wood (standing wood cannot be handed); he takes a body by
+its middle; the stand spots at the hopper; letting go of a person by the rack rather than elsewhere "nearby"; a G.O.E.
+on the rope tail, helping someone, or already holding something refuses; carry beats following and rope work (his
+owner climbing waits until the hand-off is done).
+

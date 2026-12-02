@@ -893,6 +893,22 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   Before the fix (main at PR #145, bark drawn as it was then): 9 / 100; a level cut 60 % through left the bark
   whole at every place the bar crossed it, and steep cuts left 20 – 50 % of the crossed bark standing.
 
+### FM-63 Handed to any G.O.E., wood and G.O.E.s go into the chipper and a downed person is set down by it and helped
+
+*Why (owner, 2026-12-02, D178):* "let me pass it to an active GOE, even one not owned by me, who takes it and walks
+it to the chipper. GOE drops players nearby, but attempts to feed other objects to the chipper."
+
+- **Scenario:** a chipper at the origin; player 2's G.O.E. (switched on) stands 8 m out from its mouth, player 2
+  beside him. Player 1 stands 1.5 m further out holding WHAT, looks at the G.O.E. and presses {interact}, all
+  through the input. Wood in anyone's hands is judged by INV-3 as from 0.5 m above where it is (as in the loader's
+  tests: a walk's jerk on a light round).
+- **Parameters:** WHAT 0 (a loose round, 0.3 m x 1 m), 1 (a switched-off G.O.E.), 2 (a person DOWN).
+- **Pass if:** the prompt offered "hand to G.O.E."; the press put it in his hands and out of player 1's; WHAT 0: he
+  fed it and it was chipped; WHAT 1: he put the G.O.E. on the winch; WHAT 2: he let go of them within 3 m of the
+  chipper's salad rack and they were healed; all within 40 s.
+- **Measured on 2026-12-02:** 19 / 19 must points (chipped 3.6 s after the press; on the winch at 2.3 s; set down
+  1.9 m from the rack and up again at 5.1 s).
+
 ### FM-60 A switched-off G.O.E. goes away on the truck, or is winched into a chipper and chipped part by part onto a gray pile
 
 *Why (owner, 2026-12-01, D169; reworked 2026-12-02, D175):* a way to get rid of G.O.E.s; chipping him works as

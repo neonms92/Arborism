@@ -1404,6 +1404,87 @@ export const TESTS = [
     view: (p) => (p.WAY === 0 ? { target: [4, 1.5, 0], dist: 9, yaw: 0.7, pitch: 0.4 } : { target: [0, 1, 0], dist: 7, yaw: 0.7, pitch: 0.35 }),
   },
   {
+    id: 'FM-63', title: 'Handed to any G.O.E., wood and G.O.E.s go into the chipper and a downed person is set down by it and helped', time: 60,
+    params: { WHAT: P(list(0, 1, 2), list(0, 1, 2), 0) },
+    async run(env, p) {
+      // A chipper at the origin; player 2's G.O.E. stands 8 m out from its mouth, player 2 beside him. Player 1
+      // (not his owner) stands 1.5 m further out holding WHAT (0: a loose round, 1: a switched-off G.O.E., 2: a person
+      // DOWN), looks at him and presses {interact}. Every press goes through the input, as a client's would.
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, pl = sim.players;
+      const pose = sim.chipper.pose({ x: 0, z: 0, yaw: 0 });
+      sim.emit({ t: 'chipper', p: pose.p, q: pose.q });
+      await ctx.run(0.5);
+      const u = sim.chipper.units[0], I = u.infeed(new THREE.Vector3()), c = u.body.translation();
+      const out = new THREE.Vector3(I.x - c.x, 0, I.z - c.z).normalize(), side = new THREE.Vector3(-out.z, 0, out.x);
+      const at = (d, s = 0) => [I.x + out.x * d + side.x * s, I.z + out.z * d + side.z * s];
+      pl.add(2, 'Owner', 0xe8c83a, [], false, at(8, 2.5));
+      const goe = (xz, slot, owner) => { const g = new Goe(sim, slot, owner), b = g.spawn(xz); sim.goe.bots.set(b.id, g); return { g, b }; };
+      const { g, b } = goe(at(8), 0, 2);
+      pl.add(1, 'Tester', 0x3a9be8, [], false, at(9.5));
+      const me = pl.list.get(1);
+      let held = null, piece = null;
+      if (p.WHAT === 0) {
+        const q = at(9.5, 1.0), R = 0.15, L = 1.0;
+        const [seg] = ctx.plant([{ parent: -1, a: [q[0] - side.x * L / 2, R + 0.01, q[1] - side.z * L / 2], b: [q[0] + side.x * L / 2, R + 0.01, q[1] + side.z * L / 2], r0: R, r1: R * 0.97 }]);
+        sim.emit({ t: 'split', seg, at: 0, newPiece: w.newId() });
+        piece = w.segs.get(seg).piece;
+        // INV-3 judges free fall: wood in someone's hands is moved by their arms (a walk's jerk on a light round), so
+        // while held it is judged as though it fell from 0.5 m above where it is (as in the loader's tests)
+        ctx.hooks.push(() => { const bd = sim.bodies.get(piece); if (bd && (me.grab || b.grab)) ctx.h0.set(piece, Math.max(ctx.h0.get(piece) || 0, bd.worldCom().y + 0.5)); });
+        await ctx.run(0.3);
+        const sp = w.segs.get(seg), wp = sim.segToWorld(sp, sp.a, new THREE.Vector3());
+        me.grab = { seg, p: [...sp.a], L0: Math.max(0.2, pl.hands(me, new THREE.Vector3()).distanceTo(wp)), prev: 0 };
+      } else if (p.WHAT === 1) {
+        held = goe(at(9.5, 1.2), 1, 2).b; pl.setPower(held, false);
+        await ctx.run(1.5);                                        // (toppled over by now)
+        const hc = held.body.translation();
+        me.grab = { bot: held.id, p: [0, 0, 0], L0: Math.max(0.2, pl.hands(me, new THREE.Vector3()).distanceTo(new THREE.Vector3(hc.x, hc.y, hc.z))), prev: 0 };
+      } else {
+        pl.add(3, 'Hurt', 0xe85a3a, [], false, at(9.5, 1.2));
+        held = pl.list.get(3); held.inj = INJ.DOWN; pl.goLimp(held);
+        await ctx.run(0.3);                                        // (before the G.O.E. has gone for a salad)
+        const hc = held.body.translation();
+        me.grab = { bot: held.id, p: [0, 0, 0], L0: Math.max(0.2, pl.hands(me, new THREE.Vector3()).distanceTo(new THREE.Vector3(hc.x, hc.y, hc.z))), prev: 0 };
+      }
+      // look at the G.O.E.'s chest
+      const m = { prompt: '', took: false, fed: false, t: NaN, setDown: NaN, healed: false, inj: null };
+      const look = () => {
+        const e = me.body.translation(), t = b.body.translation(), dx = t.x - e.x, dz = t.z - e.z;
+        return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(t.y + 0.2 - e.y - CFG.EYE, Math.hypot(dx, dz)) };
+      };
+      const inp = { mx: 0, my: 0, ...look(), sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...me.input.c } };
+      ctx.actions.push(() => pl.setInput(1, { ...inp, c: { ...inp.c } }));
+      await ctx.run(0.1);
+      Object.assign(inp, look());
+      await ctx.run(0.1);
+      m.prompt = me.prompt || '';
+      inp.c = { ...inp.c, interact: (inp.c.interact || 0) + 1 };
+      await ctx.run(0.2);
+      m.took = !!b.grab && !me.grab;
+      const t0 = ctx.t;
+      const R = u.toWorld(CHIP_SHAPE.RACK.c, new THREE.Vector3());
+      m.done = await ctx.run(45, () => {
+        if (p.WHAT === 0) { if (u.feeding.has(piece)) m.fed = true; return (m.chipped = !w.pieces.has(piece)); }
+        if (p.WHAT === 1) return (m.fed = !!u.bots.get(held.id));
+        if (Number.isNaN(m.setDown) && m.took && !b.grab) { const h = held.body.translation(); m.setDown = +Math.hypot(h.x - R.x, h.z - R.z).toFixed(2); }
+        return (m.healed = held.inj < INJ.DOWN);
+      });
+      m.t = +(ctx.t - t0).toFixed(2);
+      m.inj = held ? held.inj : null;
+      return m;
+    },
+    judge: (m, p) => [
+      is('the prompt offers {interact}: hand to G.O.E. (a G.O.E. that is not player 1\'s)', /hand to G\.O\.E\./.test(m.prompt), m.prompt),
+      is('the press puts it in his hands, out of player 1\'s', m.took, m.took),
+      ...(p.WHAT === 2 ? [le('he sets them down by the chipper\'s salad rack (m from it)', m.setDown, 3),
+        is('...and gives them a salad: up again', m.healed, m.inj)]
+        : [is(p.WHAT === 0 ? 'he feeds the round into the chipper' : 'he puts the G.O.E. on the chipper\'s winch', m.fed, m.fed),
+          ...(p.WHAT === 0 ? [is('...and it is chipped', m.chipped, m.chipped)] : [])]),
+      le('...within (s)', m.t, 40),
+    ],
+    view: () => ({ target: [-6, 1, 0], dist: 12, yaw: 0.9, pitch: 0.5 }),
+  },
+  {
     id: 'FM-62', title: 'A crashed drone\'s pieces carry on the way it was going', time: 4,
     params: { V: P([6, 15], [0, 30], 8, 'm/s'), DIR: P([0, 360], [0, 360], 30, '°') },
     async run(env, p) {

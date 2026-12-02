@@ -789,6 +789,8 @@ export class Players {
     // the G.O.E. printer on the log truck (D167): {interact} on it prints one, pushed off the truck toward you, switched off
     const printer = !p.grab && !p.chips && !p.bot && !bot && sim.goe.aimPrinter(p);
     const cab = !printer && !p.grab && !p.chips && !p.bot && !bot ? sim.goe.aimCab(p) : null;
+    // holding loose wood or a limp body, looking at a G.O.E. who is up and about (anyone's): {interact} hands it to him (D178)
+    const hand = p.grab && !p.bot ? sim.goe.aimHand(p) : null;
     if (printer) {
       const st = sim.goe.printerState();
       if (pressed.interact && st === 'print') { p.chLock.add('lanyard'); sim.goe.press(p); }
@@ -807,6 +809,10 @@ export class Players {
         else { p.grab = { bot: bot.o.id, p: bot.local, L0: Math.max(0.2, this.hands(p, _a).distanceTo(bot.point)), prev: 0 }; bot.o.movedBy = p.id; }
       }
       first = bot.button ? (!this.isOn(bot.o) ? `{interact}: switch ${nm} on` : `{interact}: switch ${nm} off`) : `{interact}: grab ${nm}`;
+    } else if (hand) {
+      const nm = this.name(hand.g.id);
+      if (pressed.interact && !hand.busy) { p.chLock.add('lanyard'); sim.goe.hand(hand, p); }
+      first = hand.busy ? `${nm} ${hand.busy}` : `{interact}: hand to ${nm}`;
     } else if (ld && !p.chips && !p.grab) {
       // the grapple loader: {interact} anywhere on it steps up onto its platform and takes the controls
       if (pressed.interact) { sim.loader.mount(p); p.chLock.add('lanyard'); }
@@ -838,9 +844,10 @@ export class Players {
       // a G.O.E. in hand held up to a chipper's mouth goes in (D169)
       const hb = p.grab && p.grab.bot !== undefined ? this.list.get(p.grab.bot) : null;
       const botMouth = hb && hb.bot && !hb.fed ? sim.chipper.mouthNear(hb.body.translation(), CFG.CHIP_BOT_R) : null;
-      if (pressed.interact && botMouth) { botMouth.feedBot(hb, p.grab.p, p.id); p.grab = null; p.chLock.add('lanyard'); }   // on the winch (D175)
+      const by = p.bot ? sim.goe.credit(p) : p.id;      // fed by a G.O.E. it was handed to: whoever handed it (D178)
+      if (pressed.interact && botMouth) { botMouth.feedBot(hb, p.grab.p, by); p.grab = null; p.chLock.add('lanyard'); }   // on the winch (D175)
       else if (pressed.interact && wood && atChip) {
-        if (loose) { ca.u.feed(wood.piece, wood.id, p.grab.p, p.id); sim.awards.touch(wood.piece, p.id); sim.awards.touchChipper(ca.u.k, p.id); p.grab = null; p.chLock.add('lanyard'); }
+        if (loose) { ca.u.feed(wood.piece, wood.id, p.grab.p, by); sim.awards.touch(wood.piece, by); sim.awards.touchChipper(ca.u.k, by); p.grab = null; p.chLock.add('lanyard'); }
         else this.say(p, 'Only loose wood can go in the chipper');
       } else if (pressed.interact && p.grab) { p.grab = null; p.chLock.add('lanyard'); }
       else if (pressed.interact && atRack) {
