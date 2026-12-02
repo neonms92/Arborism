@@ -1,4 +1,4 @@
-// DOM HUD: status line, prompt, toasts, rope panel, control hints.
+// DOM HUD: status line, prompt, rope panel, control hints; toasts go to the chat box (view/chat.js, D172).
 // Prompts and toasts arrive from the host with {tokens}; each player sees the
 // key or button name for the device they last touched.
 
@@ -19,6 +19,7 @@ const NAMES = {
   wraps: ['Up / Down arrows', 'D-pad up / down', 'Wrap + / −'],
   drone: ['Q', 'LB', 'Drone'],                    // the camera drone: launch, park, fly again (also the button top right)
   menu: ['Tab', 'Back', '⚙'],
+  chat: ['Enter', 'Start', 'the chat button'],   // the chat box (view/chat.js)
 };
 // on the rope tail the saw's buttons are not shown: the slider does their work
 const TOUCH_ROPE = { raise: 'Slider up', throttle: 'Slider down' };
@@ -64,7 +65,8 @@ export function describe(text, device, over) {
 export class Hud {
   constructor(world) {
     this.world = world;
-    this.status = $('status'); this.prompt = $('prompt'); this.toasts = $('toasts');
+    this.status = $('status'); this.prompt = $('prompt');
+    this.chat = null;            // the chat box (view/chat.js), set by main.js: toasts are its game lines
     this.ropeEl = $('rope'); this.keys = $('keys');
     this.ring = $('ringArc');   // channel progress round the reticle
     this.fps = 60; this.device = 'kb';
@@ -92,19 +94,16 @@ export class Hud {
     const tail = span('', 'rv rn', '14ch');
     return (this.ropeSlots = { fed, T, wraps, held, who, cap, tied, tail });
   }
-  /** With the touch controls up, the prompt, rope line, network box and toasts leave the bottom
+  /** With the touch controls up, the prompt, rope line, network box and chat box leave the bottom
    *  (it belongs to the thumbs) and join the top-left column under the status lines, in this order. */
   stack(on) {
     if (on === this.stacked) return;
     this.stacked = on;
-    for (const id of ['prompt', 'rope', 'net', 'toasts']) (on ? this.top : document.body).appendChild($(id));
+    for (const id of ['prompt', 'rope', 'net', 'chat']) { const e = $(id); if (e) (on ? this.top : document.body).appendChild(e); }
   }
 
-  toast(msg) {
-    const d = document.createElement('div'); d.textContent = describe(msg, this.device); this.toasts.appendChild(d);
-    setTimeout(() => d.remove(), 4000);
-    while (this.toasts.children.length > 5) this.toasts.firstChild.remove();
-  }
+  /** A game message: a line in the chat box, in this device's words for {tokens}. */
+  toast(msg) { if (this.chat) this.chat.game(describe(msg, this.device)); }
 
   /** How far the job has got: the job tree chopped, chipped and chucked (model/world.js jobShares). */
   progress() {
@@ -143,7 +142,7 @@ export class Hud {
     this.progress();
     this.prompt.textContent = a ? describe(a.pr, device, device === 'touch' ? (this.droneFly ? TOUCH_DRONE : a.m === MODE.ROPE ? TOUCH_ROPE : null) : null) : '';
     this.keys.style.display = device === 'touch' || this.droneFly ? 'none' : '';   // (flying the drone: the prompt has its keys)
-    this.keys.textContent = describe('{move} move   {look} look   {interact} lanyard (hold)   {rig} block / tie   {punch} punch   {raise} saw   {drop} let go (hold)   {drone} drone   {menu} settings', device);
+    this.keys.textContent = describe('{move} move   {look} look   {interact} lanyard (hold)   {rig} block / tie   {punch} punch   {raise} saw   {drop} let go (hold)   {drone} drone   {chat} chat   {menu} settings', device);
     const ch = a ? a.ch || 0 : 0;
     this.ring.style.display = ch > 0 ? '' : 'none';
     if (ch > 0) this.ring.setAttribute('stroke-dashoffset', String(100 * (1 - ch)));

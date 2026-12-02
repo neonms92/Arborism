@@ -505,7 +505,8 @@ export class View {
       pm.av.setPitch(a.of || a.inj === INJ.DOWN ? 0 : a.pt);   // the head nods with where they look
       pm.av.setPower(a.of !== 1, a.inj === INJ.DOWN, performance.now() / 1000);   // (of 2: limp but on, D151, D152; down: red flashing eyes)
       pm.group.visible = a.id !== me || !!this.droneCam;   // first person: you do not see your own body (but you do from your drone)
-      pm.av.setRemote(!!a.dr && !a.dk);               // flying a drone: the remote in both hands (parked, it is put away)
+      pm.av.setRemote(!!a.dr && !a.dk && !a.tx);       // flying a drone: the remote in both hands (parked, it is put away)
+      pm.av.setPhone(!!a.tx && a.inj !== INJ.DOWN && !a.of, performance.now() / 1000);   // typing in the chat box (D172)
       pm.salad.visible = !!a.hd;
       this.setLook(pm);
       if (pm.group.visible) this.poseFace(pm, a, dt);
