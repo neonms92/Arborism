@@ -251,6 +251,14 @@ export class Sim {
       if (!info.moved) return;
       if (ev.at > 0) this.structure.flex.trim(ev.seg, ev.at);       // the wood left below the cut keeps its own bend
       const old = this.bodies.get(info.oldPiece);
+      // wood that splits off moving wood moves as it did: each part's centre at the speed its point had (D182)
+      let v0 = null;
+      if (old.isDynamic()) { const lv = old.linvel(), av = old.angvel(), c = old.worldCom(); v0 = [lv.x, lv.y, lv.z, av.x, av.y, av.z, c.x, c.y, c.z]; }
+      const atCom = (b) => {
+        b.recomputeMassPropertiesFromColliders();
+        const c = b.worldCom(), rx = c.x - v0[6], ry = c.y - v0[7], rz = c.z - v0[8];
+        b.setLinvel({ x: v0[0] + v0[4] * rz - v0[5] * ry, y: v0[1] + v0[5] * rx - v0[3] * rz, z: v0[2] + v0[3] * ry - v0[4] * rx }, true);
+      };
       for (const id of info.moved) this.dropCollider(id);
       if (info.cutSeg !== info.root) { this.dropCollider(info.cutSeg); this.addCollider(this.world.segs.get(info.cutSeg), old); }
       // The new body starts where that wood actually was: the old body's pose, bent as its root segment was bent.
@@ -266,6 +274,7 @@ export class Sim {
       this.bodies.set(ev.newPiece, body);
       this.born.set(ev.newPiece, this.tick);
       for (const id of info.moved) this.addCollider(this.world.segs.get(id), body);
+      if (v0) { atCom(old); atCom(body); }
       this.players.onSplit(ev, info);
     } else if (ev.t === 'rejoin') {
       if (!info.moved) return;

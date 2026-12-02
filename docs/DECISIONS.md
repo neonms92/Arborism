@@ -3456,3 +3456,32 @@ fibres across) went unstable; (b) the weight as extra mass on the wood body itse
 P_el, beyond fully plastic, which the fibres cannot do. So the measured break load depends on how the test
 loads the limb, and neither load model is trustworthy yet. In game nothing hangs on joints from wood (players and
 ropes push with forces), so this is first a test-load problem. Left for the owner with the report.
+
+## D182 — Barber-chair slab as its own body; joints that share a body solved together (2026-12-02, stopped for the owner)
+
+**Owner's ask:** the slab PR must bring FM-19 to at least 14 / 33 with `RING_BOND` 0.5, and in game a back cut on a
+10°+ leaner with no notch should split up the trunk and leave the slab standing on the stump. If it can't, stop and
+say why.
+
+**Built (on the branch, not merged):**
+- `structure.slabOff`: when a crack has run up a moving stem from its zone and stops at segment s, the wood beside
+  it (zone up to s) becomes a body of its own, joined to the stem above by a new zone at s's base. s's fibres over
+  the split-off side meet no wood there and bear on nothing. Done at the start of the next step, before the solve
+  (this step's forces were found for the stem as one body: applied to the light slab they launched it at 32 m/s).
+- `structure.liveAll / liveSolve`: joints that pull on the same moving body are solved as one system (6 unknowns
+  per joint, coupled through each shared body's inverse mass, `crossMobility`), with the same active set. Solved
+  one at a time, the slab between its stump and the trunk was pulled apart by each joint in turn and its top zone
+  broke in 4 ticks. Each joint keeps its own working arrays. A joint alone is solved exactly as before.
+- `sim.js` split: wood that splits off moving wood starts at the speed its own centre had (each part's centre at
+  the old body's velocity at that point), not the old centre's speed.
+
+**Measured:** FM-19 6 / 33, unchanged. FM-10 105 / 113 (106 before), FM-11 79 / 81, FM-12 29 / 49, FM-14 20 / 81
+(all without step cost). Why the slab does not get FM-19 there:
+1. In 22 of the 27 misses the stem never splits at all: the worst shear reaches only 0.37-0.97 of `SHEAR` (thin and
+   short stems). A slab cannot help: it only exists once a crack has run.
+2. Where the crack runs a segment and stops (7 runs), the slab separates, but its bottom (the hinge, where the back
+   cut reaches past the split line) has fewer whole fibres than its top (104 vs 151 in one run), and the test goes on
+   sawing the hinge for 5 s after the split starts. The bottom folds, the slab goes with the trunk.
+3. Where FM-19 passes, the crack runs all the way up (up to 9.4 m, 17 segments) and never stops, so there is never
+   a slab to stand: the split plane stays the same fibres all the way and cannot turn out through the bark.
+Questions for the owner are in the report.

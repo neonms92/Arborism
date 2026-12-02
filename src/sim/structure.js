@@ -68,7 +68,7 @@ export class Structure {
 
   step(dt) {
     const w = this.sim.world;
-    for (const [id, j] of [...this.live]) this.liveStep(id, j, dt);
+    this.liveAll(dt);
     if (this.parting.length) this.checkParting();
     if (this.born.length && this.sim.tick % 3 === 0) this.checkInside();
     for (const piece of w.pieces.values()) {
@@ -232,9 +232,9 @@ export class Structure {
   }
 
   /** The wood beyond this bundle becomes its own body; live = still held by the bundle's fibres. */
-  separate(s, live, why = null) {
+  separate(s, live, why = null, moving = false) {
     const sim = this.sim, w = sim.world, f = s.f;
-    let at = f.at;
+    let at = moving ? 0 : f.at;
     if (at < 0.03) at = s.parent >= 0 ? 0 : 0.03;
     if (at > 0.97) at = 0.97;
     const ax = segAxis(s), { u, v } = bundleBasis(ax), O = lerp3(s.a, s.b, at), R = segRadius(s, at);
@@ -249,7 +249,8 @@ export class Structure {
       Lg: Math.max(0.15, segLen(s) * (1 - at)),      // length of grain the fibres strain over (setGauge sets it, D163)
       str: at > 0 || s.parent < 0 ? 1 : junctionStrength(w, s),      // a branch union's own strength
       // what each fibre carried in the static solve a tick ago (N): the first live step starts it there (D157)
-      carry: f.e0 || f.e1 || f.e2 ? this.carryNow(s, n) : null,
+      // (wood that is already moving has no static solve: its fibres start from the pose it is in, D182)
+      carry: !moving && (f.e0 || f.e1 || f.e2) ? this.carryNow(s, n) : null,
     } : null;
     // A patch is centred on the damage, not on a segment (D163): a notch or back cut that runs on past either end
     // of this segment cut the same fibres there, so they are severed here too, their gap the whole of the opening.
@@ -485,13 +486,102 @@ export class Structure {
   }
 
   // ---- one bundle in the live regime: every fibre is a spring between two bodies ----
-  liveStep(id, j, dt) {
+  /**
+   * Every live joint's step (D182): each one's fibres first (livePrep), then the joints that pull on the same
+   * moving body are solved together, so a light body between two joints (a barber chair's slab between its stump
+   * and the trunk) is held by both at once instead of each joint finding its own answer as if the other were not
+   * there; then each joint's forces and fibre states (post).
+   */
+  liveAll(dt) {
+    const cs = [];
+    for (const [id, j] of [...this.live]) { const c = this.livePrep(id, j, dt); if (c) cs.push(c); }
+    if (cs.length > 1) {
+      const root = cs.map((_, i) => i), find = (a) => { while (root[a] !== a) a = root[a] = root[root[a]]; return a; };
+      for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) if (shares(cs[a], cs[b])) root[find(a)] = find(b);
+      const groups = new Map();
+      for (let a = 0; a < cs.length; a++) { const r = find(a); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(cs[a]); }
+      for (const g of groups.values()) this.liveSolve(g);
+    } else for (const c of cs) this.liveSolve([c]);
+    for (const c of cs) if (!c.dead) c.post();
+  }
+
+  /** The fibres of a group of live joints over this step, by active set (see livePrep); several at once share bodies. */
+  liveSolve(g) {
+    const G = g.length;
+    if (G === 1) {
+      const c = g[0], W = c.W, D = c.D, uu = c.uu, wr = c.wr, ue = c.ue, dt = c.dt, Am = _A;
+      for (let iter = 0; iter < 12; iter++) {
+        c.build();
+        //   lambda = dt (w0 - D (u + W lambda))    =>   (I + dt D W) lambda = dt (w0 - D u),   D = (dt + damp) K
+        const rhs = [0, 0, 0, 0, 0, 0];
+        for (let a = 0; a < 6; a++) {
+          let du = 0;
+          for (let b = 0; b < 6; b++) {
+            du += D[a * 6 + b] * uu[b];
+            let acc = 0; for (let k = 0; k < 6; k++) acc += D[a * 6 + k] * W[k * 6 + b];
+            Am[a * 6 + b] = (a === b ? 1 : 0) + dt * acc;
+          }
+          rhs[a] = dt * (wr[a] - du);
+        }
+        const lam = solve6(Am, rhs);
+        if (!lam) { c.dead = true; this.endJoint(c.id, c.j); return; }
+        c.lam = lam;
+        for (let a = 0; a < 6; a++) { let acc = uu[a]; for (let b = 0; b < 6; b++) acc += W[a * 6 + b] * lam[b]; ue[a] = acc; }
+        if (!c.check()) break;
+      }
+      return;
+    }
+    // how an impulse at one joint moves the wood at another, through the bodies they share
+    const Xm = new Array(G * G).fill(null);
+    for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) Xm[a * G + b] = a === b ? g[a].W : crossMobility(g[a], g[b]);
+    const N = 6 * G, Am = new Float64Array(N * N), rhs = new Float64Array(N);
+    for (let iter = 0; iter < 12; iter++) {
+      for (const c of g) c.build();
+      Am.fill(0);
+      for (let a = 0; a < G; a++) {
+        const D = g[a].D, uu = g[a].uu, wr = g[a].wr, dt = g[a].dt;
+        for (let r = 0; r < 6; r++) {
+          let du = 0; for (let k = 0; k < 6; k++) du += D[r * 6 + k] * uu[k];
+          rhs[6 * a + r] = dt * (wr[r] - du);
+          Am[(6 * a + r) * N + 6 * a + r] = 1;
+        }
+        for (let b = 0; b < G; b++) {
+          const M = Xm[a * G + b]; if (!M) continue;
+          for (let r = 0; r < 6; r++) for (let q = 0; q < 6; q++) {
+            let acc = 0; for (let k = 0; k < 6; k++) acc += D[r * 6 + k] * M[k * 6 + q];
+            Am[(6 * a + r) * N + 6 * b + q] += dt * acc;
+          }
+        }
+      }
+      const lam = solveN(Am.slice(), rhs.slice(), N);
+      if (!lam) { for (const c of g) { c.dead = true; this.endJoint(c.id, c.j); } return; }
+      let changed = false;
+      for (let a = 0; a < G; a++) {
+        const c = g[a], ue = c.ue;
+        c.lam = Array.from(lam.subarray(6 * a, 6 * a + 6));
+        for (let r = 0; r < 6; r++) ue[r] = c.uu[r];
+        for (let b = 0; b < G; b++) {
+          const M = Xm[a * G + b]; if (!M) continue;
+          for (let r = 0; r < 6; r++) { let acc = 0; for (let q = 0; q < 6; q++) acc += M[r * 6 + q] * lam[6 * b + q]; ue[r] += acc; }
+        }
+        if (c.check()) changed = true;
+      }
+      if (!changed) break;
+    }
+  }
+
+  // One live joint's fibres up to the solve: which have snapped, each one's strain, and the system for the step.
+  // Returns the joint's step (its build, check and post), or null if it has ended.
+  livePrep(id, j, dt) {
     const sim = this.sim, B = sim.bodies.get(id), P = sim.bodies.get(j.parent);
-    if (!B || !P) { this.endJoint(id, j); return; }
+    if (!B || !P) { this.endJoint(id, j); return null; }
     unforce(sim, id, j);
+    if (j.slabAt !== undefined) { const s = sim.world.segs.get(j.slabAt); j.slabAt = undefined; if (s && s.piece === id) this.slabOff(id, j, s); }
     j.age++;
     const L = layout(j.N, j.G), n = L.n, R = j.R, X = L.X, Y = L.Y;
     const A = L.dA * R * R, h = L.cs * R;
+    // (each joint keeps its own working arrays: the joints that share a body are solved together, D182)
+    const bf = j._buf && j._buf.n === n ? j._buf : (j._buf = liveBuf(n));
     // a fibre reaches MOR having stretched TENS_STRAIN of its length, and COMP having shortened COMP_STRAIN of it
     // a branch union (j.str) is stronger or weaker than plain wood, not stiffer: strengths and strains scale together
     const ks0 = j.str || 1;
@@ -503,8 +593,8 @@ export class Structure {
     // frames: the bundle face on the parent (O, u, v, nrm) and the same face carried by the distal body
     // the parent's side of the bundle rides on the (possibly bent) segment it grows from
     const ps = sim.world.segs.get(j.parentSeg) || { id: -1, piece: j.parent };
-    const Ow = sim.segToWorld(ps, j.O, _O), nw = sim.segDirToWorld(ps, j.n, _n, 1), uw = sim.segDirToWorld(ps, j.u, _u, 1), vw = sim.segDirToWorld(ps, j.v, _v, 1);
-    const Ob = sim.toWorld(id, j.O, _Ob), ub = sim.dirToWorld(id, j.u, _ub), vb = sim.dirToWorld(id, j.v, _vb);
+    const Ow = sim.segToWorld(ps, j.O, bf.O), nw = sim.segDirToWorld(ps, j.n, bf.nn, 1), uw = sim.segDirToWorld(ps, j.u, bf.u, 1), vw = sim.segDirToWorld(ps, j.v, bf.v, 1);
+    const Ob = sim.toWorld(id, j.O, bf.Ob), ub = sim.dirToWorld(id, j.u, bf.ub), vb = sim.dirToWorld(id, j.v, bf.vb);
     // relative rotation of the distal body, as a rotation vector
     const qp = P.rotation(), qb = B.rotation();
     _qa.set(qb.x, qb.y, qb.z, qb.w).multiply(_qb.set(qp.x, qp.y, qp.z, qp.w).invert());
@@ -526,7 +616,8 @@ export class Structure {
     // of the step. The end-of-step motion depends on all the forces, so: assume every fibre is inside its
     // limits, solve the 6-DOF system, clamp the ones that are not, and repeat (active set).
     const dOx = Ob.x - Ow.x, dOy = Ob.y - Ow.y, dOz = Ob.z - Ow.z;
-    const E = _E, RX = _RX, RY = _RY, RZ = _RZ, SX = _SX, SY = _SY, SZ = _SZ, mode = _mode, capF = _capF;
+    const E = bf.E, RX = bf.RX, RY = bf.RY, RZ = bf.RZ, SX = bf.SX, SY = bf.SY, SZ = bf.SZ, mode = bf.mode, capF = bf.capF;
+    const DEL = bf.DEL, RATE = bf.RATE, KF = bf.KF, flips = bf.flips;
     let alive = 0, kOwn = 0, mOwn = 0, cFold = 0;
     // Fibres are bonded to their neighbours (the wood between them). A bonded strip folds as one piece, so a
     // fibre's fold strain grows with its distance from the middle of its strip, not just its own thickness:
@@ -624,9 +715,9 @@ export class Structure {
       mode[i] = j.st[i] === ELASTIC || E[i] <= 0 ? LIN : OFF;    // OFF = not touching
       KF[i] = j.st[i] === ELASTIC && E[i] > 0 ? kt : kc;      // stiffer or softer depending on which way it is strained
     }
-    if (!alive) { this.endJoint(id, j); if (j.age > 1) { const m = sim.weightOf(id); sim.toast(isFinite(m) ? `It came free: {mass:${Math.round(m)}}` : 'It came free'); } return; }
+    if (!alive) { this.endJoint(id, j); if (j.age > 1) { const m = sim.weightOf(id); sim.toast(isFinite(m) ? `It came free: {mass:${Math.round(m)}}` : 'It came free'); } return null; }
 
-    const W = _W; for (let a = 0; a < 36; a++) W[a] = 0;
+    const W = bf.W; for (let a = 0; a < 36; a++) W[a] = 0;
     addInvMass(W, B, Ow); addInvMass(W, P, Ow);
     // The fibres' pull is applied as a steady force over the step (below), so Rapier integrates it in each of its
     // substeps together with gravity. Over n substeps a steady acceleration moves a body (n+1)/2n of what it does
@@ -643,12 +734,14 @@ export class Structure {
       wB.x - wP.x, wB.y - wP.y, wB.z - wP.z,
     ];
     if (!P.isDynamic()) uu[1] -= csub * G * dt;          // gravity is about to act on the distal body only
-    const coef = dt + CFG.FIBRE_DAMP, K = _K, D = _D, Am = _A, ue = [0, 0, 0, 0, 0, 0];
+    const coef = dt + CFG.FIBRE_DAMP, K = bf.K, D = bf.D, ue = [0, 0, 0, 0, 0, 0], wr = [0, 0, 0, 0, 0, 0];
     let lam = null, ownCap = false, mcx = 0, mcy = 0, mcz = 0;
-    const flips = _flips; flips.fill(0, 0, n);
-    for (let iter = 0; iter < 12; iter++) {
+    flips.fill(0, 0, n);
+    const step = { id, j, dt, B, P, O: [Ow.x, Ow.y, Ow.z], csub, W, D, uu, wr, ue, lam: null, dead: false };
+    // the fibres' stiffness and pull, each in the state it is in now (D: what a change of speed does to their pull)
+    step.build = () => {
       for (let a = 0; a < 36; a++) K[a] = 0;
-      const wr = [0, 0, 0, 0, 0, 0];
+      wr.fill(0);
       for (let i = 0; i < n; i++) {
         const m = mode[i], el = j.st[i] === ELASTIC;
         if (m === OFF && !el) continue;
@@ -664,24 +757,12 @@ export class Structure {
         wr[3] -= kOwn * (thp[0] - set[0]); wr[4] -= kOwn * (thp[1] - set[1]); wr[5] -= kOwn * (thp[2] - set[2]);
         for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) K[(3 + a) * 6 + 3 + b] += kOwn * ((a === b ? 1 : 0) - nv[a] * nv[b]);
       }
-      //   lambda = dt (w0 - D (u + W lambda))    =>   (I + dt D W) lambda = dt (w0 - D u),   D = (dt + damp) K
-      const rhs = [0, 0, 0, 0, 0, 0];
       for (let a = 0; a < 36; a++) D[a] = coef * K[a];
       // plies rubbing on each other as a fibre folds: a drag on how fast it folds (D53)
       for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) D[(3 + a) * 6 + 3 + b] += cFold * ((a === b ? 1 : 0) - nv[a] * nv[b]);
-      for (let a = 0; a < 6; a++) {
-        let du = 0;
-        for (let b = 0; b < 6; b++) {
-          du += D[a * 6 + b] * uu[b];
-          let acc = 0; for (let c = 0; c < 6; c++) acc += D[a * 6 + c] * W[c * 6 + b];
-          Am[a * 6 + b] = (a === b ? 1 : 0) + dt * acc;
-        }
-        rhs[a] = dt * (wr[a] - du);
-      }
-      lam = solve6(Am, rhs);
-      if (!lam) { this.endJoint(id, j); return; }
-      for (let a = 0; a < 6; a++) { let acc = uu[a]; for (let b = 0; b < 6; b++) acc += W[a * 6 + b] * lam[b]; ue[a] = acc; }
-      // which fibres does that put outside their limits?
+    };
+    // the solve has moved the wood at the joint by ue: which fibres does that put outside their limits?
+    step.check = () => {
       let changed = false;
       for (let i = 0; i < n; i++) {
         const el = j.st[i] === ELASTIC;
@@ -709,8 +790,11 @@ export class Structure {
         const mm = kOwn * Math.hypot(px, py, pz);
         if (mm > mOwn) { const q = -mOwn / Math.hypot(px, py, pz); mcx = px * q; mcy = py * q; mcz = pz * q; ownCap = true; changed = true; }
       }
-      if (!changed) break;
-    }
+      return changed;
+    };
+    // what the fibres carry after the step, and what they do to the bodies
+    step.post = () => {
+    lam = step.lam;
     // what each fibre ended up carrying; fibres at a limit take a permanent set
     for (let i = 0; i < n; i++) {
       if (j.st[i] === BROKEN && mode[i] === OFF) { j.force[i] = NaN; continue; }
@@ -776,6 +860,8 @@ export class Structure {
       sim.loads.push({ seg: j.parentSeg, p: [Ow.x, Ow.y, Ow.z], f: [rf[0], rf[1], rf[2]], m: [rf[3], rf[4], rf[5]] });
     }
     this.calmCheck(id, j, dt, Ft, Fc, P, Ow, nv);
+    };
+    return step;
   }
 
   /**
@@ -846,7 +932,12 @@ export class Structure {
     for (let i = 0; i < n; i++) _DT[i] = _T[i] - Tr[i];
     const r = worstSplit(j.N, j.G, R, (i) => !present(i), intact, shearOf(s));
     j.ripTau = r.best;
-    if (!r.big) return false;
+    if (!r.big) {
+      // the crack has run up from the zone and stopped here: the wood beside it is a slab (D182)
+      // (next step, before the fibres are solved: this step's forces were found for the stem as one body)
+      if (!root && !j.slabbed) j.slabAt = s.id;
+      return false;
+    }
     const h = [];
     for (let i = 0; i < n; i++) if (present(i) && r.side(i)) h.push(i);
     if (!h.length || h.length >= n) return false;
@@ -862,6 +953,25 @@ export class Structure {
     j.ripSeg = cont >= 0 ? cont : s.id;
     if (root) sim.toast('the wood is splitting along the grain');
     return false;
+  }
+
+  /**
+   * A crack has run up a moving stem from its zone and stopped at segment s (D182). The wood beside it, from the
+   * zone up to s, is joined to the stump below and to the stem above only through its own fibres; the side that
+   * split off hangs from s. Nothing about that wood is rigid with the stem any more, so it becomes a body of its
+   * own: s and everything it carries (the split-off side with it) part from it through a new zone at s's base.
+   * s's fibres over the split-off side meet no wood there (it went with the split), so they bear on nothing. Then
+   * the fibres decide: a barber chair's slab can stand on its stump while the trunk goes, or go with the trunk.
+   */
+  slabOff(id, j, s) {
+    j.slabbed = true;
+    if (s.parent < 0) return;
+    this.separate(s, true, null, true);
+    const k = this.live.get(s.piece);
+    if (!k || k.rootSeg !== s.id) return;
+    const f = s.f;
+    for (let i = 0; i < k.count; i++) if (k.st[i] !== ELASTIC && f.zmin[i] === 0 && f.zmax[i] === 0) k.gap[i] = 1e3;
+    k.slab = true;
   }
 
   /** For the clients' fibre colours and bending: stiff bundles' strain planes (x 1e7), live ones fibre by fibre. */
@@ -1029,6 +1139,56 @@ function addInvMass(W, body, O) {
     W[(3 + a) * 6 + b] -= IS[a * 3 + b];
     W[(3 + a) * 6 + 3 + b] += I[a * 3 + b];
   }
+}
+/** Do two live joints' steps pull on the same moving body? */
+function shares(a, b) {
+  return (a.B === b.B || a.B === b.P) && a.B.isDynamic() || (a.P === b.B || a.P === b.P) && a.P.isDynamic();
+}
+/**
+ * How joint b's impulse moves the wood at joint a (6x6, relative motion at a's face per unit impulse at b's face),
+ * through each moving body the two share (D182); null if they share none. Scaled by csub as a joint's own W is.
+ */
+function crossMobility(a, b) {
+  let M = null;
+  for (const X of [a.B, a.P]) {
+    if (!X.isDynamic() || (X !== b.B && X !== b.P)) continue;
+    const sg = (X === a.B ? 1 : -1) * (X === b.B ? 1 : -1) * a.csub;
+    const im = X.invMass(), c = X.worldCom(), e = X.effectiveWorldInvInertia().elements;
+    const I = [e[0], e[1], e[2], e[1], e[3], e[4], e[2], e[4], e[5]];
+    const ra = [a.O[0] - c.x, a.O[1] - c.y, a.O[2] - c.z], rb = [b.O[0] - c.x, b.O[1] - c.y, b.O[2] - c.z];
+    if (!M) M = new Float64Array(36);
+    for (let k = 0; k < 6; k++) {
+      const F = [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0];
+      const t = k < 3 ? [rb[1] * F[2] - rb[2] * F[1], rb[2] * F[0] - rb[0] * F[2], rb[0] * F[1] - rb[1] * F[0]] : [k === 3 ? 1 : 0, k === 4 ? 1 : 0, k === 5 ? 1 : 0];
+      const w = [I[0] * t[0] + I[1] * t[1] + I[2] * t[2], I[3] * t[0] + I[4] * t[1] + I[5] * t[2], I[6] * t[0] + I[7] * t[1] + I[8] * t[2]];
+      const dv = [im * F[0] + w[1] * ra[2] - w[2] * ra[1], im * F[1] + w[2] * ra[0] - w[0] * ra[2], im * F[2] + w[0] * ra[1] - w[1] * ra[0]];
+      for (let r = 0; r < 3; r++) { M[r * 6 + k] += sg * dv[r]; M[(3 + r) * 6 + k] += sg * w[r]; }
+    }
+  }
+  return M;
+}
+/** Solve the n x n system A x = b (A row-major, destroyed). Returns x or null. */
+function solveN(A, b, n) {
+  for (let c = 0; c < n; c++) {
+    let p = c, best = Math.abs(A[c * n + c]);
+    for (let r = c + 1; r < n; r++) { const v = Math.abs(A[r * n + c]); if (v > best) { best = v; p = r; } }
+    if (!(best > 1e-300)) return null;
+    if (p !== c) { for (let k = 0; k < n; k++) { const t = A[c * n + k]; A[c * n + k] = A[p * n + k]; A[p * n + k] = t; } const t = b[c]; b[c] = b[p]; b[p] = t; }
+    for (let r = c + 1; r < n; r++) {
+      const f = A[r * n + c] / A[c * n + c]; if (!f) continue;
+      for (let k = c; k < n; k++) A[r * n + k] -= f * A[c * n + k];
+      b[r] -= f * b[c];
+    }
+  }
+  const x = new Float64Array(n);
+  for (let r = n - 1; r >= 0; r--) { let acc = b[r]; for (let k = r + 1; k < n; k++) acc -= A[r * n + k] * x[k]; x[r] = acc / A[r * n + r]; if (!Number.isFinite(x[r])) return null; }
+  return x;
+}
+/** A live joint's own working arrays (n fibres). */
+function liveBuf(n) {
+  const V = () => new THREE.Vector3(), F = () => new Float64Array(n);
+  return { n, E: F(), DEL: F(), RATE: F(), RX: F(), RY: F(), RZ: F(), SX: F(), SY: F(), SZ: F(), KF: F(), capF: F(), mode: new Uint8Array(n), flips: new Uint8Array(n),
+    W: new Float64Array(36), K: new Float64Array(36), D: new Float64Array(36), O: V(), nn: V(), u: V(), v: V(), Ob: V(), ub: V(), vb: V() };
 }
 function mul3(a, b) {
   const o = new Array(9);
