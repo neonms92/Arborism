@@ -861,6 +861,19 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   length for 3 s, then waits 1 s before the next.
 
 
+### FM-62 A crashed drone's pieces carry on the way it was going
+
+*Why (owner, 2026-12-02, D173):* "When a drone crashes, try to have the pieces preserve their momentum."
+
+- **Scenario:** two pilots 30 m apart; player 2's drone hovers parked 6 m up, player 1's flies level at V
+  along DIR straight into it, each sending pose and velocity as the pilot's machine does. Both break (D153).
+  0.1 s later (the pieces have knocked into each other and not reached the ground), the momentum of all
+  16 pieces per kg.
+- **Parameters:** V 6 – 15 m/s, DIR 0 – 360°.
+- **Pass if:** both broke; all their pieces are loose; along the flight, V / 2 within BURST (2 m/s, what
+  the pieces' random burst can add); across it, under BURST.
+- **Measured on 2026-12-02:** 21 / 21 must points, three runs; 0 / 21 with the velocity left out.
+
 ### FM-61 The saw cuts the bark where the bar goes through it, at any angle
 
 *Why (owner, 2026-12-02, D171):* "a chainsaw goes through the bark of a tree and does not cut through that bark".

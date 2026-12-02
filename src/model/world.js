@@ -136,7 +136,7 @@ export class World {
     this.wages = 0;               // $ paid out in wages so far; cash = job.budget - damage - wages - spent
     this.spent = 0;               // $ spent on purchases (another chipper) this job
     this.drones = new Map();      // player id -> their camera drone's case {n, c: [x, y, z], ry, a: [x, y, z] where it took off, g: 1 from the ground} (sim/drones.js, D146)
-    this.droneBits = new Map();   // pieces of broken camera drones (and G.O.E.s' chipped hard hats, k 'hat', D169): id -> {k: which piece (DRONE_BITS), o: whose, c: their shirt colour then (-1: default), p, q, fz: 1 once frozen} (sim/drones.js)
+    this.droneBits = new Map();   // pieces of broken camera drones (and G.O.E.s' chipped hard hats, k 'hat', D169): id -> {k: which piece (DRONE_BITS), o: whose, c: their shirt colour then (-1: default), p, q, v: the drone's velocity when it broke (D173), fz: 1 once frozen} (sim/drones.js)
     this.awards = newAwards();    // stickers handed out this job (sim/awards.js, model/stickers.js)
     this.seed = '';               // the world's seed word, '' when none (model/seed.js; set by the 'terrain' event)
     this.nextId = 1;              // host allocates all ids
@@ -349,7 +349,7 @@ export class World {
       case 'drone':                 // a camera drone out of its case (launched), or gone: off = 'dock' (back in its case) or 'crash' (sim/drones.js)
         if (ev.off) this.drones.delete(ev.id); else this.drones.set(ev.id, { n: ev.n, c: ev.c, ry: ev.ry, a: ev.a, g: ev.g ? 1 : 0 });
         // a broken one falls apart: its pieces are loose bodies on the host, [id, piece kind, x, y, z] where each starts
-        if (ev.bits) for (const [id, k, x, y, z] of ev.bits) this.droneBits.set(id, { k, o: ev.id, c: ev.col ?? -1, p: [x, y, z], q: [0, 0, 0, 1] });
+        if (ev.bits) for (const [id, k, x, y, z] of ev.bits) this.droneBits.set(id, { k, o: ev.id, c: ev.col ?? -1, p: [x, y, z], q: [0, 0, 0, 1], ...(ev.v ? { v: ev.v } : {}) });
         break;
       case 'goehat':                // a G.O.E. went through a chipper (D169): his scuffed hard hat flies out of the chute, a
         // loose piece like a broken drone's (k 'hat'), from p at speed v; it freezes as they do
