@@ -861,6 +861,25 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   length for 3 s, then waits 1 s before the next.
 
 
+### FM-61 The saw cuts the bark where the bar goes through it, at any angle
+
+*Why (owner, 2026-12-02, D169):* "a chainsaw goes through the bark of a tree and does not cut through that bark".
+
+- **Scenario:** the real saw (`sawStep`, full throttle), its bar put square across a 50 cm stem from the side
+  (1.85 m up) or across a 20 cm limb from above (1 m out), then the plane it cuts in tilted TILT about the bar
+  and rolled ROLL about the way it feeds; it feeds until DEPTH of the way through. Every tick each place where the
+  bar passes through the skin of bark (or lies in it, along the grain) is noted in the wood's own coordinates.
+- **Parameters:** WOOD trunk or limb; TILT 0 – 70° (explore 80°); ROLL −60 – 60° (explore ±90°: 90 is along the
+  grain); DEPTH 0.3 – 0.7 (explore 0.15 – 0.9).
+- **Pass if:** the bar went through the bark in at least 3 places, and at the end at most 5 % of those places
+  still have bark over them, as `model/bark.js` (which the view draws with) has it. The last 4 cm of feed (0.3 of
+  the bark radius on thin wood) are left out: the chain has not reached the wood behind them yet. The owner of a
+  place is the fibre straight behind it, not the view's 10 cm bark sector.
+- **Measured on 2026-12-02:** 96 / 100 of the grid WOOD × TILT 0, 30, 45, 60, 70 × ROLL 0, ±40, 60, 90 × DEPTH
+  0.3, 0.6. The four left are the 20 cm limb at TILT 70 with ROLL 60 or 90, or TILT 45 ROLL 90 (5 – 11 % left).
+  Before the fix (main at PR #145, bark drawn as it was then): 9 / 100; a level cut 60 % through left the bark
+  whole at every place the bar crossed it, and steep cuts left 20 – 50 % of the crossed bark standing.
+
 ### FM-59 G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off
 
 *Why (owner, 2026-12-01, D167):* the truck prints G.O.E.s instead of racking them.

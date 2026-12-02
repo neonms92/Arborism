@@ -13,7 +13,7 @@ import { layout, bundleBasis, gridFor, INTACT, kerfStrain } from '../model/fibre
 import { frameApply } from '../model/flex.js';
 import { Sim } from '../sim/sim.js';
 import RAPIER from '../../vendor/rapier/rapier.mjs';
-import { sever } from '../sim/saw.js';
+import { sever, liveCut } from '../sim/saw.js';
 
 export const DEG = Math.PI / 180;
 const L_ELASTIC = 0, L_CONTACT = 1, L_BROKEN = 2;     // live fibre states (structure.js)
@@ -233,7 +233,8 @@ export class Ctx {
     const st = this.sim.structure, L = segLen(s), zone = Math.max(2 * s.r0, 0.15), zm = z.reduce((a, x) => a + x, 0) / z.length;
     for (const [pid, j] of st.live) {
       if ((j.parentSeg === s.id && j.rootSeg !== s.id && zm > L - zone) || (j.rootSeg === s.id && zm < zone)) {
-        st.cutLive(pid, idx);
+        liveCut(this.sim, pid, { i: idx, z, segs: idx.map(() => s.id), si: idx });
+        this.sim.outbox.length = 0;
         return idx.length;
       }
     }
@@ -241,8 +242,9 @@ export class Ctx {
     const mine = [], mz = [];
     for (let k = 0; k < idx.length; k++) {
       const wf = st.windowFibre(s.id, idx[k], z[k]);
-      if (wf) st.cutLive(wf[0], [wf[2]]); else { mine.push(idx[k]); mz.push(z[k]); }
+      if (wf) liveCut(this.sim, wf[0], { i: [wf[2]], z: [z[k]], segs: [s.id], si: [idx[k]] }); else { mine.push(idx[k]); mz.push(z[k]); }
     }
+    this.sim.outbox.length = 0;
     if (!mine.length) return idx.length;
     idx = mine; z = mz;
     this.lastDivide = false;

@@ -3070,3 +3070,41 @@ early splits 14 (15 with no bar at all). FM-12 29/49, FM-19 12/33, FM-04 19/49, 
 
 Open (not changed here): a split-off half is drawn as a branch union and bulges; the barber-chair slab work
 (next) redraws split halves.
+
+## D169 — The saw cuts the bark where it goes through it, at any angle (2026-12-02)
+
+Owner: "a chainsaw goes through the bark of a tree and does not cut through that bark"; asked for tests at
+different angles. FM-61 drives the real saw (`sawStep`) through a 50 cm trunk and a 20 cm limb with its cut plane
+tilted 0 – 70° and rolled ±60° (to 90°, along the grain, in explore), and checks that every place the bar passed
+through the skin of bark has none drawn over it. On main 9 / 100 grid points passed. Causes, in the order they
+mattered:
+
+1. Past ZONE_AT a saw cut becomes a fibre zone: a joint (host only) takes every further cut (`cutLive`), and the
+   model, which the view draws from, never heard of them. So the second half of every felling cut left the bark
+   (and the fibres) whole. Now the saw also sends `{t: 'kerf', seg, i, z, g}`: a drawing-only mark on the wood it
+   went through (`seg.f.sk`, per fibre z0..z1), kept through divides and in the welcome snapshot. The joint still
+   carries what the cut does to the wood; nothing in the sim reads the marks.
+2. Where the wood parts at a sawn fibre (`_divide` parting, a split at a branch base), the two sides ended exactly
+   at the kerf's edges, so the faces met and the bark ran on unbroken. Each side now ends half a kerf back, the
+   wood the chain took out (the joint already used a kerf-wide gap for these fibres, `gapOf`). The probe now
+   checks a fibre's ends after the zone checks, so the bar in that half kerf still finds the joint's fibre (pinch).
+3. A fibre was cut at the bar's nearest point to its centre line. On a slanted cut the bar reaches a fibre ahead
+   of the plane meeting it, so the cut sat a centimetre or more off the plane, and the bark (1.075 R out, owned by
+   the outermost fibre behind it) was gapped at the fibre centre's height, up to (1.075 R - r) x slope away: 9 cm
+   on a 70° notch cut. Now: a fibre is cut where the plane of the cut (the bar and the way it feeds) crosses it,
+   and only in the segment that holds that place; each cut keeps its plane's slope across the bundle, one for the
+   kerf's lower edge and one for the upper (`seg.f.cg`, so a notch's level and sloping cuts each keep theirs);
+   and `model/bark.js` carries every kerf edge and parted end out to the skin along that slope, widening the kerf
+   by the slope, at both edges of each bark quad (a slanted slot runs slanted across a quad), and from the stem's
+   segments either side too (a steep cut through a fibre in the next segment takes this segment's bark). Wood cut
+   without a known slope (a break, a scripted test cut) takes the slope from its neighbours' same edge.
+4. A bar lying along the fibres (within about 25°) cuts the length of fibre it lies along within reach, not one
+   point: a rip removes a strip, so the bark has a slot the bar's length.
+5. Of a flat row of outer fibres, the bark straight out from one is now that one's (ties went to a corner fibre).
+
+Result: FM-61 96 / 100 (left: the 20 cm limb at TILT 70 ROLL 60 or 90, TILT 45 ROLL 90, 5 – 11 % of the places).
+FM-11 80 / 81, FM-12 29 / 49, FM-19 12 / 33 must, identical to before; smoke verdicts identical.
+Not done: the view's bark is in sectors about 10 cm round, each owned by one fibre; FM-61 judges by the fibre
+straight behind each place, so a narrow slot along the grain can still be hidden where a sector's owner is not the
+fibre that was cut. Marks are not carried through a lengthwise split (`_rip`).
+
