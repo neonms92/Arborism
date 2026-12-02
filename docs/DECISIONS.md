@@ -3477,9 +3477,9 @@ say why.
 
 **Measured:** FM-19 6 / 33, unchanged. FM-10 105 / 113 (106 before), FM-11 79 / 81, FM-12 29 / 49, FM-14 20 / 81
 (all without step cost). Why the slab does not get FM-19 there:
-1. In 22 of the 27 misses the stem never splits at all: the worst shear reaches only 0.37-0.97 of `SHEAR` (thin and
+1. In 18 of the 27 misses the stem never splits at all: the worst shear reaches only 0.37-0.97 of `SHEAR` (thin and
    short stems). A slab cannot help: it only exists once a crack has run.
-2. Where the crack runs a segment and stops (7 runs), the slab separates, but its bottom (the hinge, where the back
+2. Where the crack runs a segment or two and stops (the other 9 misses), the slab separates, but its bottom (the hinge, where the back
    cut reaches past the split line) has fewer whole fibres than its top (104 vs 151 in one run), and the test goes on
    sawing the hinge for 5 s after the split starts. The bottom folds, the slab goes with the trunk.
 3. Where FM-19 passes, the crack runs all the way up (up to 9.4 m, 17 segments) and never stops, so there is never
