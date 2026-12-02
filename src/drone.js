@@ -158,7 +158,7 @@ export class DronePilot {
   /** What to send to the host in place of the InputState: flying, the body still and the drone's pose added; parked, the body's own and the pose. */
   outgoing(s) {
     if (!this.on) return s;
-    // its velocity too, so its pieces carry on the way it was going if it breaks (D172)
+    // its velocity too, so its pieces carry on the way it was going if it breaks (D173)
     const dr = [this.p.x, this.p.y, this.p.z, this.yaw, this.pitch, this.touchV, this.fly ? 0 : 1, this.vel.x, this.vel.y, this.vel.z];
     if (!this.fly) return { ...s, dr };
     return { ...s, mx: 0, my: 0, rt: 0, lt: 0, hi: 0, hd: 0, hu: 0, sy: 0, sp: 0, yaw: this.body.yaw, pitch: this.body.pitch, dr };

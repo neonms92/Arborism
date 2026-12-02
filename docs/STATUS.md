@@ -91,7 +91,7 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
-## Drone: home at once, pieces keep momentum (D172, 2026-12-02)
+## Drone: home at once, pieces keep momentum (D173, 2026-12-02)
 
 {interact} (To case) while flying the drone gives the pilot their own eyes back in the same frame; the drone flies
 home on its own and docks (headless solo and a joined client over a local PeerServer: back in its case, not
@@ -99,6 +99,20 @@ broken). A crashed drone's pieces start at the drone's velocity plus their rando
 Smoke as on main (FM-05, 13, 14, 19, 20 fail there too). To check in game: fly the drone a way off, press
 {interact}: you look through your own eyes at once and the drone comes back on its own; fly one fast into a
 wall: the pieces carry on and bounce off it.
+
+## Chat box replacing toasts (D172, 2026-12-02)
+
+Toasts are now lines in a chat box with no background, bottom left on a computer and in the top-left column on
+touch screens; the control hints moved to the bottom right. Enter (Start on a gamepad, the speech-bubble button
+on a phone) opens a text field with the whole history scrollable; players' names are in their shirt colour, game
+messages are smaller, pale amber and slanted, and at most 3 of them show at once with the box closed so a burst
+cannot hide players' words. Player text is cleaned and rate-limited on the host (160 characters, 5 per 5 s) and
+only ever drawn as plain text. While typing you stand still with a phone in both hands, head down, thumbs
+tapping. Steam Deck: Start opens it, D-pad left / right picks quick lines, STEAM + X brings up Steam's keyboard.
+Checked headless: solo (send, history, burst limit, `<b>` and `{interact}` shown as typed, 300 characters cut
+to 160, typing freezes the body, the sixth message in 5 s dropped), a Pixel 7 emulation (button opens the field,
+Send works), and host + joined client over a local PeerServer (both see both messages, the host sees the
+client's phone). Not tried on a real Steam Deck or phone keyboard.
 
 ## Fix: the saw cuts the bark it goes through, at any angle (D171, 2026-12-02)
 

@@ -14,11 +14,16 @@ const dz = (v) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEA
 // standard gamepad button index -> counter name
 // Movement is ESDF (E forward, S left, D back, F right). There are no tools: what a button does depends on what is looked at.
 // Q / LB: the camera drone (launch, park, fly again: src/drone.js). Z opens the sticker dialog (stickerui.js).
+// Enter / Start opens the chat box (view/chat.js, D172); while it is open the game takes no input, and the pad's
+// buttons work the box instead (CHAT_PAD).
 const PAD = { 0: 'jump', 1: 'drop', 2: 'interact', 3: 'rig', 4: 'drone', 5: 'punch', 12: 'wrapUp', 13: 'wrapDn' };
 const KEYS = { Space: 'jump', KeyC: 'drop', KeyR: 'interact', KeyW: 'rig', KeyG: 'punch', KeyQ: 'drone', ArrowUp: 'wrapUp', ArrowDown: 'wrapDn' };
 // held buttons for actions that take time (hold to channel, let go to cancel): state field -> [key, pad button]
 // hu: {jump} held (the camera drone climbs on it, src/drone.js)
 const HOLD = { hi: ['KeyR', 2], hd: ['KeyC', 1], hu: ['Space', 0] };
+// with the chat box open, pad button -> what it does there: Start sends (or closes it empty), B closes,
+// D-pad left / right puts a quick line in the box (for a Steam Deck with no keyboard out)
+const CHAT_PAD = { 9: 'send', 1: 'close', 14: 'prev', 15: 'next' };
 
 export class Input {
   constructor(canvas) {
@@ -29,12 +34,17 @@ export class Input {
     this.menuOpen = false;      // set by main: the settings menu has the mouse and keyboard
     this.sawOut = false;        // set by main: the local player's chainsaw is planted
     this.active = false;        // set by main: game running (not in lobby)
+    this.chatOpen = false;      // set by main: the chat box has the keyboard (view/chat.js)
+    this.chatToggled = false;   // Enter or Start pressed to open the chat box (main.js reads and clears it)
+    this.chatPad = [];          // pad presses for the open chat box: 'send', 'close', 'prev', 'next'
+    this.chatScroll = 0;        // right stick up / down with the box open: lines to scroll (+ = back in time)
     this.device = 'kb';
     this.touch = new Touch(this, canvas);    // on-screen controls (src/touch.js)
     if (this.touch.on) this.device = 'touch';
     window.addEventListener('keydown', (e) => {
       this.device = 'kb';
-      if (!this.active || e.repeat) return;
+      if (!this.active || e.repeat || this.chatOpen) return;     // (the chat box's own field takes the keys)
+      if (e.code === 'Enter' && !this.menuOpen) { this.chatToggled = true; e.preventDefault(); this.keys.clear(); return; }
       if (e.code !== 'Tab' && this.menuOpen) return;
       this.keys.add(e.code);
       if (KEYS[e.code]) this.state.c[KEYS[e.code]]++;
@@ -46,7 +56,7 @@ export class Input {
     window.addEventListener('blur', () => this.keys.clear());
     canvas.addEventListener('mousedown', (e) => {
       this.device = 'kb';
-      if (!this.active || this.menuOpen) return;
+      if (!this.active || this.menuOpen || this.chatOpen) return;
       if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); return; }
       if (e.button === 0) this.mouse.l = true; if (e.button === 2) this.mouse.r = true;
     });
@@ -55,7 +65,7 @@ export class Input {
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === canvas) { this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; this.device = 'kb'; }
     });
-    window.addEventListener('wheel', (e) => { if (this.active) this.state.c[e.deltaY < 0 ? 'wrapUp' : 'wrapDn']++; });
+    window.addEventListener('wheel', (e) => { if (this.active && !this.chatOpen) this.state.c[e.deltaY < 0 ? 'wrapUp' : 'wrapDn']++; });
   }
 
   poll(dt) {
@@ -83,12 +93,24 @@ export class Input {
       pad.buttons.forEach((b, i) => {
         if (b.pressed && !this.padPrev[i]) {
           this.device = 'pad';
-          if (PAD[i]) s.c[PAD[i]]++;
-          if (i === 8) this.menuToggled = true;
+          if (this.chatOpen) { if (CHAT_PAD[i]) this.chatPad.push(CHAT_PAD[i]); }
+          else {
+            if (PAD[i]) s.c[PAD[i]]++;
+            if (i === 8) this.menuToggled = true;
+            if (i === 9 && this.active && !this.menuOpen) this.chatToggled = true;
+          }
         }
         this.padPrev[i] = b.pressed;
       });
+      if (this.chatOpen) this.chatScroll -= ax[3] * 12 * dt;
     }
+    if (this.chatOpen) {
+      // typing: the body stands still and the view holds (the host also holds it, sim/players.js setInput)
+      this.mouse.dx = this.mouse.dy = 0; this.mouse.l = this.mouse.r = false;
+      s.mx = s.my = s.rt = s.lt = s.sy = s.sp = 0; s.hi = s.hd = s.hu = 0; s.ty = 1;
+      return s;
+    }
+    s.ty = 0;
     // Yaw: + turns left. Pitch: + tilts up. Mouse forward / stick forward is negative dy / ly;
     // inverted look means that looks (and tilts the saw) down.
     const inv = CFG.INVERT_Y ? 1 : -1;

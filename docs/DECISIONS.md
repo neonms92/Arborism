@@ -3172,7 +3172,40 @@ straight behind each place, so a narrow slot along the grain can still be hidden
 fibre that was cut. Marks are not carried through a lengthwise split (`_rip`).
 
 
-## D172 — Sending the drone home gives the eyes back at once; a broken drone's pieces keep its momentum (2026-12-02)
+## D172 — A chat box replaces the toasts (2026-12-02)
+
+The owner asked for a chat box in the style of a co-op shooter's: no background, fading lines, Enter to type,
+the whole history scrollable while typing, and the player model texting on a phone meanwhile. Toasts move into it.
+
+1. **Where.** Bottom left on a computer (`#chat`, 92 px up so it clears the centred prompt line); with the touch
+   controls up it joins the HUD's top-left column under the prompt (hud.js `stack`), as the toasts did. The control
+   hints that sat bottom left (`#keys`) moved to the bottom right. On touch screens a chat button sits under the
+   drone button; it opens the box from the tap itself so the phone's keyboard comes up.
+2. **Looks.** No background. Player text is white with a dark shadow; the name is the player's shirt colour, with a
+   white glow when the colour is dark (luma under 0.42) and a black shadow when it is light. Game messages (what
+   were toasts) are smaller, pale amber and slanted with a bullet, so they read apart from players' words.
+3. **Bursts.** Closed, at most `CHAT_LINES` (8) of the newest lines show, of which at most `CHAT_GAME_LINES` (3)
+   game messages, so a burst of game lines cannot push a player's message off. Players' lines stay `CHAT_SHOW`
+   (8 s), game lines `CHAT_GAME_SHOW` (5 s), then fade over `CHAT_FADE` (1.2 s). Open, all `CHAT_HISTORY` (200)
+   lines show and scroll; the newest stays in view unless you scrolled back.
+4. **Safety.** A client sends `{t: 'say', s}` (reliable); the host cleans it (`cleanChat`: control and bidi
+   characters to spaces, whitespace collapsed, at most `CHAT_MAX` 160 characters), drops it past `CHAT_RATE` (5)
+   messages per `CHAT_RATE_T` (5 s) per player with a toast to them, and emits `{t: 'chat', id, s}` to everyone.
+   Player text is only ever set as `textContent` and never goes through hud.js's `{token}` expansion, so `<b>`
+   and `{interact}` show as typed. Joined / left lines now go to everyone (they were host-only toasts).
+5. **Gamepad / Steam Deck.** Start opens the box (no Enter key). With it open: Start sends (closes if empty), B
+   closes, the right stick scrolls, and D-pad left / right fill the field with quick lines ("Timber!", "Look out
+   below!", "Clear?"...), so a Deck can chat without a keyboard. A web page cannot raise Steam's on-screen
+   keyboard, so the hint line says STEAM + X does.
+6. **Texting.** While the box is open the game takes no input (input.js returns a still body with `ty: 1`), and
+   the host holds the body still with the head down at `TEXT_HOLD_PITCH` (as it does flying a drone). Aux `tx`
+   shows other players a phone in portrait in both hands at the chest, screen lit, both thumbs tapping
+   (avatar.js `phoneMesh`); it takes the place of the drone remote.
+
+Unreviewed: the colours and sizes, the 8 / 3 line limits and timings, the quick lines, the corner positions,
+and holding the body still while typing (the owner's note only said the model texts).
+
+## D173 — Sending the drone home gives the eyes back at once; a broken drone's pieces keep its momentum (2026-12-02)
 
 Owner's ask: "When homing a drone, return perspective to the player immediately. When a drone crashes, try to have
 the pieces preserve their momentum."

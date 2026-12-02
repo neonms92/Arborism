@@ -83,6 +83,7 @@ synced by different mechanisms (section 2).
 | `src/net/snapshot.js` | Binary snapshot encode/decode, client interpolation | all |
 | `src/view/view.js` | Three.js scene, bark and per-fibre meshes, players, rope and lanyard tubes, saw, first-person camera | all |
 | `src/view/hud.js` | DOM HUD; turns `{tokens}` in prompts into key or button names for the device last used | all |
+| `src/view/chat.js` | The chat box (D172): game messages (toasts) and players' chat, fading lines, history and a text field when open | all |
 | `vendor/` | three, rapier3d-compat, peerjs — committed, no CDN | all |
 
 Dependency rule: `model` imports nothing from `sim`, `net` or `view`.
@@ -1384,6 +1385,7 @@ The HUD and lobby name controls for whichever device was touched last
 | Respawn player | Tab menu button | Tab menu button |
 | Get on the grapple loader (looking at it) | R | X |
 | On the loader: drive and turn / grab and lift, or let go and lower / get off | ESDF / R / Space | left stick / X / A |
+| Chat box (D172): open / send / close / scroll; while open the player stands texting and the game takes no input | Enter / Enter / Esc / wheel | Start / Start / B / right stick; D-pad ← → quick lines; Steam Deck keyboard: STEAM + X |
 
 **Touch** (`src/touch.js`, D61): a floating stick under the left thumb;
 drag on the right to look (or pivot the planted bar); one big context
@@ -1391,7 +1393,7 @@ button for interact, labelled with what it will do now (hold it to spur in
 or move the lanyard); Rig, Punch, Let go (hold) and Saw appear only while
 the prompt offers them; Saw is a toggle, and Cut (hold) appears on the left
 while it is on; on the rope tail a spring-centred slider hauls (up) and
-eases (down), with Wrap + / − beside it; ⚙ top right (Respawn player is in its menu); Eat salad while holding one. On by default
+eases (down), with Wrap + / − beside it; ⚙ top right (Respawn player is in its menu), the drone button under it and the chat button under that; Eat salad while holding one. On by default
 on touch-first screens; `?touch` / `?touch=0` force it.
 
 There are no tools to switch between: the chainsaw, the rigging and the

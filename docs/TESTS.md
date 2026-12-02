@@ -863,7 +863,7 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
 
 ### FM-62 A crashed drone's pieces carry on the way it was going
 
-*Why (owner, 2026-12-02, D172):* "When a drone crashes, try to have the pieces preserve their momentum."
+*Why (owner, 2026-12-02, D173):* "When a drone crashes, try to have the pieces preserve their momentum."
 
 - **Scenario:** two pilots 30 m apart; player 2's drone hovers parked 6 m up, player 1's flies level at V
   along DIR straight into it, each sending pose and velocity as the pilot's machine does. Both break (D153).
