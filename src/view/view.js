@@ -290,7 +290,7 @@ export class View {
         info.push(s, i); k++;
       };
       for (let i = 0; i < f.n; i++) {
-        for (const [a, b] of fibreSpans(s, i, L)) part(i, a, b);   // less its kerfs, as wide as the chain cut them, so a shut kerf reads shut (D159, D169)
+        for (const [a, b] of fibreSpans(s, i, L)) part(i, a, b);   // less its kerfs, as wide as the chain cut them, so a shut kerf reads shut (D159, D171)
       }
     }
     mesh.count = k;

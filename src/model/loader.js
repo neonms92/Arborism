@@ -115,23 +115,44 @@ export const TRUCK = {
   BED: { lo: [-4.05, 1.2, -1.15], hi: [0.55, 4.5, 1.15] },
   HW: 1.3,                                 // half its width, for parking it
   HL: 4.5,                                 // half its length
-  // The G.O.E. printer, between the headboard and the cab (D167; it replaced the rack of D134): a deck on the frame,
-  // a build plate on it, a robot arm on a pedestal at the cab end (the pedestal carries the red print button, one on
-  // each side), and a plunger either side of the plate. Pressed, the arm prints a G.O.E. standing on the plate (his
-  // body centre at PRINT_AT, facing the side he goes out), and the plunger behind him pushes him off the side of the
-  // truck, switched off. Only the deck and the pedestal have colliders; the arm, plate and plungers are drawn only.
-  PRINT_DECK: { c: [1.6, 1.1, 0], h: [0.93, 0.04, 1.2] },
-  PRINT_PLATE: { c: [1.3, 1.16, 0], h: [0.45, 0.02, 0.36] },
-  PRINT_BASE: { c: [2.28, 1.33, 0], h: [0.2, 0.19, 0.2] },
-  PRINT_AT: [1.3, 2.06, 0],                // (the plate's top, 1.18, plus half his height, GOE_BOX)
-  PRINT_SHOULDER: [2.28, 1.66, 0],         // the arm's shoulder joint, on top of the pedestal (it turns about y here)
-  PRINT_ARM: [1.05, 1.0],                  // upper arm and forearm lengths
+  // The bay between the headboard and the cab (D167, laid out again in D170). +z is the passenger side (the cab's
+  // right). A dividing wall runs down the middle of the bay.
+  // Passenger side: the G.O.E. printer. A build plate on the deck, hinged along its outer edge (a kinematic body:
+  // it tips up to PRINT_TIP to put a finished G.O.E. off the side of the truck), a robot arm on a pedestal at the
+  // cab end with the red print button on the pedestal's outer face, its arm folded low over the deck by the wall
+  // when it is not printing. Driver's side: a pedestal stool facing a control panel at the cab end (the panel does
+  // nothing yet; owner, 2026-12-02).
+  DECK_P: { c: [1.6, 1.1, 0.6], h: [0.93, 0.04, 0.6] },    // the deck, passenger half
+  DECK_D: { c: [1.6, 1.1, -0.6], h: [0.93, 0.04, 0.6] },   // ...and driver's half
+  WALL: { c: [1.6, 1.74, 0], h: [0.93, 0.6, 0.03] },
+  PRINT_PLATE: { c: [1.2, 1.16, 0.77], h: [0.42, 0.02, 0.38] },
+  PRINT_HINGE: [1.18, 1.15],               // [y, z] of the plate's hinge along its outer edge (its axis along x)
+  PRINT_TIP: Math.PI / 2,                  // how far it tips
+  PRINT_BASE: { c: [2.25, 1.26, 0.7], h: [0.2, 0.12, 0.2] },
+  PRINT_AT: [1.2, 2.06, 0.77],             // a printed G.O.E.'s body centre (the plate's top, 1.18, plus half his height)
+  PRINT_SHOULDER: [2.25, 1.45, 0.7],       // the arm's shoulder joint, on top of the pedestal (it turns about y here)
+  PRINT_ARM: [1.15, 1.1],                  // upper arm and forearm lengths
   PRINT_HEAD: 0.16,                        // the print head hangs this far below the wrist
-  PRINT_PARK: [1.95, 2.45, 0],             // where the wrist waits between prints, over the pedestal
-  // a plunger each side of the plate: a housing on the deck at z = +-z, its pad (a bumper at his shins) pushes
-  // across the plate by `stroke`
-  PLUNGER: { x: 1.3, y: 1.3, z: 0.47, hx: 0.3, stroke: 0.8 },
+  // folded: [turret yaw (as atan2(-dz, dx)), upper arm up from level, forearm from the upper arm]: the upper arm
+  // lies along the wall toward the headboard, the forearm folded back on top of it
+  PRINT_FOLD: [Math.atan2(0.58, -0.95), 0.02, Math.PI - 0.2],
+  STOOL: { c: [1.3, 1.42, -0.6], r: 0.05, seat: 0.2, top: 1.72 },   // post (c, r up from the deck), seat (radius, its top)
+  PANEL: { c: [2.3, 1.62, -0.6], h: [0.14, 0.48, 0.4] },
+  SEAT_AT: [1.3, 2.05, -0.6],              // a seated player's body centre
 };
+
+/** The print plate tipped up by angle a about its hinge: its centre (truck frame) and its rotation about x. */
+export function platePose(a) {
+  const P = TRUCK.PRINT_PLATE, [hy, hz] = TRUCK.PRINT_HINGE, dy = P.c[1] - hy, dz = P.c[2] - hz, c = Math.cos(a), sn = Math.sin(a);
+  return { c: [P.c[0], hy + dy * c - dz * sn, hz + dy * sn + dz * c], q: [Math.sin(a / 2), 0, 0, Math.cos(a / 2)] };
+}
+/** How far the plate is tipped t s into a print that ejects at T: up over [T - 1, T - 0.2], down over [T, T + 0.8]. */
+export function plateAngle(t, T) {
+  const k = t < T - 1 ? 0 : t < T - 0.2 ? (t - (T - 1)) / 0.8 : t < T ? 1 : t < T + 0.8 ? 1 - (t - T) / 0.8 : 0;
+  return TRUCK.PRINT_TIP * k * k * (3 - 2 * k);
+}
+/** When in a print (s) the G.O.E. becomes real, standing on the plate (the arm has finished with him). */
+export const printMade = (T) => T - 1.6;
 
 /** A frame-local point to world, given position p:[3] and quaternion q:[4] (as chipToWorld). */
 export function frameToWorld(p, q, l) {

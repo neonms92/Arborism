@@ -167,7 +167,7 @@ export function sever(sim, e) {
 /**
  * Fibres a fibre zone's joint holds were sawn: the joint takes the cut (e.i: its fibres), and the wood the bar
  * went through gets the saw's mark where it went (e.segs, e.si, e.z: segment, its own fibre, place), so the bark
- * and the fibres are drawn cut there (D169). Also used by the test harness's scripted cuts.
+ * and the fibres are drawn cut there (D171). Also used by the test harness's scripted cuts.
  */
 export function liveCut(sim, piece, e) {
   if (e.segs) {
@@ -208,7 +208,7 @@ function probe(sim, c0, c1, fd) {
     const lv = liveAt.get(s.id);
     const liveSameAxis = lv && (lv[2] || Math.abs(ax[0] * lv[1].n[0] + ax[1] * lv[1].n[1] + ax[2] * lv[1].n[2]) > 0.99);
     const zone = Math.max(0.05, 0.6 * s.r0), fa = Ly.dA * s.r0 * s.r0;
-    // the cut plane's slope across this bundle (dz per m along u, v): the kerf, its faces and the bark go with it (D169)
+    // the cut plane's slope across this bundle (dz per m along u, v): the kerf, its faces and the bark go with it (D171)
     let g = null;
     if (pn) {
       const nz = pn.n[0] * ax[0] + pn.n[1] * ax[1] + pn.n[2] * ax[2];
@@ -227,7 +227,7 @@ function probe(sim, c0, c1, fd) {
       const hw = (s.r0 + (s.r1 - s.r0) * r.t) / f.N;
       if (r.d > hw * 0.9 + 0.004) continue;
       // where the cut plane crosses this fibre, not the bar's nearest point to it: on a slanted cut the bar reaches
-      // a fibre ahead of the plane meeting it, and the bark and the cut face go where the chain does (D169). A bar
+      // a fibre ahead of the plane meeting it, and the bark and the cut face go where the chain does (D171). A bar
       // lying along the fibre (a cut along the grain) runs through it for as long as the two lie together.
       let t = r.t, t2 = -1;
       const dd0 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], bv = [lc[1][0] - lc[0][0], lc[1][1] - lc[0][1], lc[1][2] - lc[0][2]];

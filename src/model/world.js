@@ -129,7 +129,7 @@ export class World {
     this.wages = 0;               // $ paid out in wages so far; cash = job.budget - damage - wages - spent
     this.spent = 0;               // $ spent on purchases (another chipper) this job
     this.drones = new Map();      // player id -> their camera drone's case {n, c: [x, y, z], ry, a: [x, y, z] where it took off, g: 1 from the ground} (sim/drones.js, D146)
-    this.droneBits = new Map();   // pieces of broken camera drones: id -> {k: which piece (DRONE_BITS), o: whose, c: their shirt colour then (-1: default), p, q, fz: 1 once frozen} (sim/drones.js)
+    this.droneBits = new Map();   // pieces of broken camera drones (and G.O.E.s' chipped hard hats, k 'hat', D169): id -> {k: which piece (DRONE_BITS), o: whose, c: their shirt colour then (-1: default), p, q, fz: 1 once frozen} (sim/drones.js)
     this.awards = newAwards();    // stickers handed out this job (sim/awards.js, model/stickers.js)
     this.seed = '';               // the world's seed word, '' when none (model/seed.js; set by the 'terrain' event)
     this.nextId = 1;              // host allocates all ids
@@ -242,7 +242,7 @@ export class World {
         cutFibres(s.f, ev.i, ev.z, ev.g);
         break;
       }
-      case 'kerf': {                // the saw cut fibres i[] at z[] of a segment whose cut a fibre zone's joint took (D169):
+      case 'kerf': {                // the saw cut fibres i[] at z[] of a segment whose cut a fibre zone's joint took (D171):
         const s = this.segs.get(ev.seg); if (!s) break;   // only a mark on the wood, for drawing (model/bark.js)
         sawMark(s.f, ev.i, ev.z, ev.z, ev.g);
         break;
@@ -344,6 +344,10 @@ export class World {
         // a broken one falls apart: its pieces are loose bodies on the host, [id, piece kind, x, y, z] where each starts
         if (ev.bits) for (const [id, k, x, y, z] of ev.bits) this.droneBits.set(id, { k, o: ev.id, c: ev.col ?? -1, p: [x, y, z], q: [0, 0, 0, 1] });
         break;
+      case 'goehat':                // a G.O.E. went through a chipper (D169): his scuffed hard hat flies out of the chute, a
+        // loose piece like a broken drone's (k 'hat'), from p at speed v; it freezes as they do
+        this.droneBits.set(ev.id, { k: 'hat', o: 0, c: -1, p: ev.p, q: [0, 0, 0, 1], v: ev.v });
+        break;
       case 'dronefreeze':           // pieces of broken drones that came to rest long enough ago: scenery now, where they lie
         for (const { id, p, q } of ev.list) { const b = this.droneBits.get(id); if (b) { b.p = p; b.q = q; b.fz = 1; } }
         break;
@@ -396,7 +400,7 @@ export class World {
     for (let i = 0; i < n; i++) {
       P.lo[i] = old.lo ? old.lo[i] : 0; P.hi[i] = zc;
       D.lo[i] = 0; D.hi[i] = (old.hi ? old.hi[i] : L) - zc;
-      // the slopes the saw cut at, and its marks, go with the side they are on (D169)
+      // the slopes the saw cut at, and its marks, go with the side they are on (D171)
       // (parted: the stump's side ends at the kerf's lower edge, the far side starts at its upper edge)
       for (let w = 0; w < 2; w++) { const g = slopeOf(old, i, w); if (g) { if (!parting || w === 0) setSlope(P, i, g, parting ? 2 : w); if (!parting || w === 1) setSlope(D, i, g, parting ? 2 : w); } }
       const mk = old.sk && old.sk[2 * i] === old.sk[2 * i] ? [old.sk[2 * i], old.sk[2 * i + 1]] : null;
@@ -405,7 +409,7 @@ export class World {
       if (isGone(old, i)) { setGone(P, i); setGone(D, i); continue; }      // not in this wood on either side
       const mid = (old.zmin[i] + old.zmax[i]) / 2;
       // parted at a saw cut: each side ends half a kerf back from where the bar went, the wood the chain took out
-      // (D169; before, the two faces met, and the bark ran on unbroken over the kerf)
+      // (D171; before, the two faces met, and the bark ran on unbroken over the kerf)
       if (parting) { P.hi[i] = Math.max(P.lo[i], old.zmin[i] - kh); D.lo[i] = Math.min(D.hi[i], old.zmax[i] - zc + kh); }
       else if (mid < zc) { P.state[i] = CUT; P.zmin[i] = old.zmin[i]; P.zmax[i] = old.zmax[i]; P.ncut++; zp += mid; np++; }
       else { D.state[i] = CUT; D.zmin[i] = old.zmin[i] - zc; D.zmax[i] = old.zmax[i] - zc; D.ncut++; zd += mid - zc; nd++; }

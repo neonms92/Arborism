@@ -33,7 +33,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
 import { segMass } from '../model/world.js';
-import { SHAPE, parkedPose, pileShape, chipToWorld, CHIPPER_BODY_ID, WRECK, cageArc, frameParts } from '../model/chipper.js';
+import { SHAPE, CHUTE, parkedPose, pileShape, chipToWorld, CHIPPER_BODY_ID, WRECK, cageArc, frameParts } from '../model/chipper.js';
 import { compose } from '../model/builds.js';
 
 const THROAT = 0.3;                  // m: the feed point counts as in the mouth within this of the hopper's axis
@@ -48,6 +48,15 @@ export class Chippers {
     this.colPile = new Map();        // pile collider handle -> pile index
   }
   unit(k) { return this.units[k || 0] || null; }
+  /** The working chipper whose infeed is nearest world point P and within r of it, or null (a G.O.E. held up to it, D169). */
+  mouthNear(P, r) {
+    let best = null, bd = r;
+    for (const u of this.units) {
+      if (!u.body) continue;
+      const d = u.infeed(_a).distanceTo(P); if (d < bd) { bd = d; best = u; }
+    }
+    return best;
+  }
   /** The one whose feed rollers have the rope (world.rope.anchor {chip: 1, k}), or null. */
   fedUnit() { const r = this.sim.world.rope; return r.state === 2 && r.anchor.chip ? this.unit(r.anchor.k) : null; }
 
@@ -226,6 +235,7 @@ export class Chipper {
     this.partCols = new Set();       // collider handles of those parts
     this.hit = null;                 // strongest push on it this step from wood or a structure: {F, o (other collider)}
     this.busy = 0;                   // ticks left of chips flying out of the chute (aux)
+    this.gray = 0;                   // ...of them gray flakes: a G.O.E. went in (D169)
     this.stick = { A: null, J: null }; // where the tyres under the axle (A) and the jockey wheel (J) stopped and grip
   }
 
@@ -293,7 +303,7 @@ export class Chipper {
 
   removeBody() {
     if (this.body) this.sim.rapier.removeRigidBody(this.body);
-    this.body = null; this.cageCol = null; this.cols.clear(); this.feeding.clear(); this.busy = 0; this.hit = null;
+    this.body = null; this.cageCol = null; this.cols.clear(); this.feeding.clear(); this.busy = 0; this.gray = 0; this.hit = null;
   }
 
   // ---- crumpling: like a shed module (sim/builds.js), it gives way to a hard enough hit and slumps into parts ----
@@ -424,6 +434,21 @@ export class Chipper {
       t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return null;
     }
     return t0;
+  }
+
+  /** A switched-off G.O.E. (player id) held up to the mouth by player by goes in: he is gone, and gray flakes blow
+   *  out of the chute for CHIP_GRAY_T (D169). He is no wood: nothing goes on a pile, and the job is not paid for him. */
+  chipBot(id, by) {
+    const sim = this.sim;
+    for (const o of sim.players.list.values()) if (o.grab && o.grab.bot === id) o.grab = null;
+    sim.players.remove(id);
+    this.busy = this.gray = Math.round(CFG.CHIP_GRAY_T / CFG.TICK);
+    // his hard hat comes through, scuffed, out of the end of the chute
+    const A = this.toWorld(CHUTE[CHUTE.length - 1], new THREE.Vector3()), B = this.toWorld([SHAPE.DISCHARGE[0], CHUTE[CHUTE.length - 1][1], SHAPE.DISCHARGE[1]], new THREE.Vector3());
+    const d = B.sub(A).normalize().multiplyScalar(CFG.CHIP_HAT_V);
+    sim.emit({ t: 'goehat', id: sim.world.newId(), p: [+A.x.toFixed(3), +(A.y + 0.1).toFixed(3), +A.z.toFixed(3)], v: [+d.x.toFixed(3), +(d.y + 1).toFixed(3), +d.z.toFixed(3)] });
+    sim.toast(`${sim.players.name(by)} fed a G.O.E. into the chipper`);
+    sim.awards.give('fulfilled', 0, [by]);
   }
 
   /** Hand loose wood to the feed rollers, drawn in by piece-local point pl on segment seg. */
@@ -645,6 +670,7 @@ export class Chipper {
   post() {
     if (!this.body) return;
     if (this.busy > 0) this.busy--;
+    if (this.gray > 0) this.gray--;
     const sim = this.sim, w = sim.world, st = sim.structure;
     for (const [piece, f] of [...this.feeding]) {
       if (!w.pieces.has(piece)) { this.feeding.delete(piece); continue; }
@@ -750,7 +776,7 @@ export class Chipper {
     // the winch's ropes: [seg, x, y, z] of the point each is tied to
     const wn = [];
     for (const f of this.feeding.values()) if (f.winch) wn.push([f.wseg, ...f.wp.map((x) => +x.toFixed(3))]);
-    return { on: this.busy > 0 ? 1 : 0, jam: this.seized() ? 1 : 0, wn };
+    return { on: this.busy > 0 ? 1 : 0, gray: this.gray > 0 ? 1 : 0, jam: this.seized() ? 1 : 0, wn };
   }
 }
 

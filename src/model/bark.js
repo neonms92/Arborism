@@ -1,10 +1,10 @@
-// Which parts of a segment's bark show (DESIGN.md 3.5, D161, D169). Pure: the view draws bark with it
+// Which parts of a segment's bark show (DESIGN.md 3.5, D161, D171). Pure: the view draws bark with it
 // (view/wood.js) and the engine tests check it against where the bar went (FM-61).
 //
 // Bark is one skin round the outermost fibres. Each piece of it is owned by the outermost fibre behind it and
 // shows only where that fibre is still there. A fibre is there between its ends (lo..hi, once a split has
 // trimmed it), less its kerf (CUT: zmin..zmax, the width of the chain either side) and less the marks the saw
-// left where a fibre zone's joint took the cut (sk, D169).
+// left where a fibre zone's joint took the cut (sk, D171).
 //
 // The skin sits further out than the fibre's centre line, and a slanted cut meets it at another height than it
 // meets the fibre: up to a whole fibre pitch times the slope off on a steep notch cut, so the bar visibly passed
@@ -45,7 +45,7 @@ export function ownerOf(Ly, c, sn) {
   return own;
 }
 
-/** The saw marks of fibre i (sk, D169): [z0, z1] or null. */
+/** The saw marks of fibre i (sk, D171): [z0, z1] or null. */
 export const markOf = (f, i) => (f.sk && f.sk[2 * i] === f.sk[2 * i] ? [f.sk[2 * i], f.sk[2 * i + 1]] : null);
 
 // The edges a fibre can have along its segment (m from the segment base; NaN = it has none).
@@ -146,7 +146,7 @@ const segLenOf = (q) => Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1], q.b[2] - q.
  * rise across them), held to at most 6 (80 degrees off square across the stem).
  */
 function slope(f, i, k, L, z, R) {
-  // the plane the saw cut in, where it is known (D169)
+  // the plane the saw cut in, where it is known (D171)
   const known = slopeOf(f, i, k === K0 || k === M0 || k === HI ? 0 : 1);
   if (known) return known;
   const N = f.N, nb = neighbours(N)[i], cs = 2 * R / N, near = 6 * cs;

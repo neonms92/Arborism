@@ -6,7 +6,7 @@
 // A criterion: { text, ok, value?, limit?, margin? } (margin > 0 = inside the limit, as a fraction of it).
 
 import * as THREE from '../../vendor/three/three.module.js';
-import { CFG, INJ, TEST_DEFAULTS } from '../config.js';
+import { CFG, INJ, MODE, TEST_DEFAULTS } from '../config.js';
 import { segLen, segAxis, segMass, lerp3 } from '../model/world.js';
 import { layout, gridFor, kerfStrain, bundleBasis } from '../model/fibres.js';
 import { barkSpans, ownerOf } from '../model/bark.js';
@@ -1158,21 +1158,35 @@ export const TESTS = [
     view: () => ({ target: [0, 1, 0], dist: 6, yaw: -0.6, pitch: 0.35 }),
   },
   {
-    id: 'FM-59', title: 'G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off', time: 16,
-    params: { SIDE: P(list(-1, 1), list(-1, 1), 1) },
+    id: 'FM-59', title: 'G.O.E. printer: the button prints one, the plate tips him onto the ground switched off; the stool seats a player', time: 16,
+    params: { WAY: P(list(0, 1), list(0, 1), 0) },
     async run(env, p) {
-      // the truck at (6, 0, 0) facing +x (its frame is the world's, moved); a player at its printer's pedestal on
-      // its SIDE (+z or -z), looking at it, presses {interact}, then presses again while it prints
-      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, B = TRUCK.PRINT_BASE, X = 6;
+      // the truck at (6, 0, 0) facing +x (its frame is the world's, moved). WAY 0: a player on the passenger side
+      // (+z) looks at the printer's pedestal, presses {interact}, then presses again while it prints.
+      // WAY 1: a player on the driver's side (-z) looks at the stool, presses {interact}, then {jump}
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, X = 6;
       sim.emit({ t: 'loader', p: [-6, 0.75, -6], q: [0, 0, 0, 1], truck: { p: [X, 0, 0], q: [0, 0, 0, 1] } });
       sim.awards.begin();
-      sim.players.add(1, 'Tester', 0x3a9be8, [], false, [X + B.c[0], p.SIDE * 1.7]);
+      const B = p.WAY === 0 ? TRUCK.PRINT_BASE.c : TRUCK.STOOL.c, sd = p.WAY === 0 ? 1 : -1;
+      sim.players.add(1, 'Tester', 0x3a9be8, [], false, [X + B[0], sd * 1.7]);
       const pl = sim.players.list.get(1);
-      const inp = { mx: 0, my: 0, yaw: p.SIDE > 0 ? 0 : Math.PI, pitch: -0.3, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...pl.input.c } };
-      const press = () => { inp.c = { ...inp.c, interact: (inp.c.interact || 0) + 1 }; };
+      const inp = { mx: 0, my: 0, yaw: sd > 0 ? 0 : Math.PI, pitch: p.WAY === 0 ? -0.3 : -0.25, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...pl.input.c } };
+      const press = (k = 'interact') => { inp.c = { ...inp.c, [k]: (inp.c[k] || 0) + 1 }; };
       ctx.actions.push(() => sim.players.setInput(1, { ...inp, c: { ...inp.c } }));
       await ctx.run(1);
-      const m = { prompt: pl.prompt || '', made: NaN, again: 0, off: null, y: NaN, side: NaN, inj: NaN, owner: null, sticker: null };
+      const m = { prompt: pl.prompt || '', made: NaN, again: 0, off: null, y: NaN, side: NaN, inj: NaN, owner: null, sticker: null,
+        sat: null, seatY: NaN, up: null, upSide: NaN, upY: NaN };
+      if (p.WAY === 1) {
+        press();
+        await ctx.run(1);
+        const s = pl.body.translation();
+        m.sat = pl.mode === MODE.SEAT; m.seatY = +s.y.toFixed(2);
+        press('jump');
+        await ctx.run(2);
+        const u = pl.body.translation();
+        m.up = pl.mode !== MODE.SEAT; m.upSide = +(-u.z).toFixed(2); m.upY = +(u.y - sim.groundY(u.x, u.z)).toFixed(2);
+        return m;
+      }
       press();
       const t0 = ctx.t;
       await ctx.run(1);
@@ -1180,21 +1194,28 @@ export const TESTS = [
       const ids = () => [...sim.players.list.values()].filter((q) => q.bot).map((q) => q.id);
       if (!(await ctx.run(CFG.GOE_PRINT_T + 1, () => ids().length > 0))) return { ...m, why: 'no G.O.E. came out' };
       m.made = +(ctx.t - t0).toFixed(2);
-      await ctx.run(4);
+      await ctx.run(5);
       const b = sim.players.list.get(ids()[0]), at = b.body.translation();
       m.again = ids().length;
       m.off = !sim.players.isOn(b); m.inj = b.inj; m.owner = w.players.get(b.id)?.owner ?? null;
-      m.y = +(at.y - sim.groundY(at.x, at.z)).toFixed(2); m.side = +(at.z * p.SIDE).toFixed(2);
+      m.y = +(at.y - sim.groundY(at.x, at.z)).toFixed(2); m.side = +at.z.toFixed(2);
       m.sticker = w.awards.got.print ? w.awards.got.print[1] ?? null : null;
       return m;
     },
-    judge: (m) => [
+    judge: (m, p) => p.WAY === 1 ? [
+      is('the stool offers {interact}: sit', /sit/.test(m.prompt), m.prompt),
+      is('pressing it seats the player', m.sat === true, m.sat),
+      ge('...up on the truck bay (m)', m.seatY, TRUCK.SEAT_AT[1] - 0.2),
+      is('{jump} gets them up', m.up === true, m.up),
+      ge('...and down off the driver\'s side (m out from the middle)', m.upSide, TRUCK.HW),
+      le('...standing on the ground (m above it)', m.upY, 1.2),
+    ] : [
       is('the printer offers {interact}: print a G.O.E.', /print a G\.O\.E\./.test(m.prompt), m.prompt),
-      ge('he comes out GOE_PRINT_T after the button (s)', m.made, CFG.GOE_PRINT_T - 0.1), le('...and no later than 0.5 s after it (s)', m.made, CFG.GOE_PRINT_T + 0.5),
+      ge('he is made (real) 1.6 s before the plate tips (s after the button)', m.made, CFG.GOE_PRINT_T - 1.7), le('...not later (s)', m.made, CFG.GOE_PRINT_T - 1.3),
       is('a second press while printing makes no second one', m.again === 1, m.again),
       is('switched off', m.off === true, m.off),
       le('on the ground, not on the truck (his middle above the ground, m)', m.y, 0.95),
-      ge('off the side of the truck the player stood on (m out from its middle)', m.side, TRUCK.HW),
+      ge('off the passenger side, where the plate tips (m out from the truck\'s middle)', m.side, TRUCK.HW),
       is('unhurt by the drop', m.inj === 0, m.inj),
       is('his owner is whoever pressed', m.owner === 1, m.owner),
       is('the presser got the Fresh print sticker', m.sticker === 0, m.sticker),
@@ -1288,6 +1309,68 @@ export const TESTS = [
       le('share of those places still under bark', m.share, 0.05),
     ],
     view: (p) => (p.WOOD === 'limb' ? { target: [1, 4.5, 0], dist: 2.5, yaw: -0.5, pitch: 0.3 } : { target: [0, 1.85, 0], dist: 2.5, yaw: 0.6, pitch: 0.2 }),
+    id: 'FM-60', title: 'A switched-off G.O.E. goes away on the truck, or into a chipper as gray flakes', time: 12,
+    params: { WAY: P(list(0, 1), list(0, 1), 0) },
+    async run(env, p) {
+      // WAY 0: a switched-off G.O.E. dropped lying in the log truck's bed (the truck at (6, 0, 0)), last handled by
+      // player 1. WAY 1: player 1 holds a switched-off G.O.E. at a chipper's mouth and presses {interact}
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, pl = sim.players;
+      sim.awards.begin();
+      const m = { gone: false, t: NaN, prompt: '', gray: false, sticker: null, fullBefore: null, freeAfter: null, hat: null };
+      const goe = (at, slot = 0) => { const g = new Goe(sim, slot, 1), b = g.spawn(at); sim.goe.bots.set(b.id, g); pl.setPower(b, false); return b; };
+      // three more out, far off: the cap (GOE_MAX 4) is full until he goes
+      const others = () => { for (let i = 1; i < CFG.GOE_MAX; i++) goe([-20 - 3 * i, -20], i); m.fullBefore = sim.goe.freeSlot() === -1; };
+      if (p.WAY === 0) {
+        sim.emit({ t: 'loader', p: [-6, 0.75, -6], q: [0, 0, 0, 1], truck: { p: [6, 0, 0], q: [0, 0, 0, 1] } });
+        pl.add(1, 'Tester', 0x3a9be8, [], false, [6, 4]);
+        const b = goe([4, 0]);
+        b.body.setTranslation({ x: 4, y: 1.8, z: 0 }, true);
+        b.body.setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }, true);      // lying down
+        b.movedBy = 1; others();
+        const t0 = ctx.t;
+        m.gone = await ctx.run(8, () => !pl.list.has(b.id));
+        m.t = +(ctx.t - t0).toFixed(2);
+        m.sticker = w.awards.got.prince ? w.awards.got.prince[1] ?? null : null;
+        m.freeAfter = sim.goe.freeSlot();
+        return m;
+      }
+      const pose = sim.chipper.pose({ x: 0, z: 0, yaw: 0 });
+      sim.emit({ t: 'chipper', p: pose.p, q: pose.q });
+      await ctx.run(0.5);
+      const u = sim.chipper.units[0], I = u.infeed(new THREE.Vector3()), c = u.body.translation();
+      const out = new THREE.Vector3(I.x - c.x, 0, I.z - c.z).normalize();
+      pl.add(1, 'Tester', 0x3a9be8, [], false, [I.x + out.x * 1.6, I.z + out.z * 1.6]);
+      const me = pl.list.get(1), b = goe([I.x + out.x * 0.6, I.z + out.z * 0.6]); others();
+      const yaw = Math.atan2(out.x, out.z);                         // looking back at the chipper (yaw 0 looks toward -z)
+      const inp = { mx: 0, my: 0, yaw, pitch: -0.2, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...me.input.c } };
+      ctx.actions.push(() => pl.setInput(1, { ...inp, c: { ...inp.c } }));
+      await ctx.run(0.5);
+      const bt = b.body.translation();
+      me.grab = { bot: b.id, p: pl.botLocal(b, bt), L0: 1.0, prev: 0 };
+      await ctx.run(0.5);
+      m.prompt = me.prompt || '';
+      inp.c = { ...inp.c, interact: (inp.c.interact || 0) + 1 };
+      const t0 = ctx.t;
+      m.gone = await ctx.run(1, () => !pl.list.has(b.id));
+      m.t = +(ctx.t - t0).toFixed(2);
+      m.gray = !!(u.aux() && u.aux().gray);
+      m.sticker = w.awards.got.fulfilled ? w.awards.got.fulfilled[1] ?? null : null;
+      m.freeAfter = sim.goe.freeSlot();
+      await ctx.run(3);
+      const hat = [...w.droneBits.values()].find((x) => x.k === 'hat'), hb = hat && [...sim.drones.bits.values()].pop();
+      if (hb) { const h = hb.body.translation(); m.hat = +(h.y - sim.groundY(h.x, h.z)).toFixed(2); }
+      return m;
+    },
+    judge: (m, p) => [
+      ...(p.WAY === 1 ? [is('the prompt offers {interact}: feed G.O.E.', /feed G\.O\.E\./.test(m.prompt), m.prompt), is('gray flakes out of the chute', m.gray, m.gray),
+        le('his hard hat came out and lies on the ground (its middle above it, m)', m.hat ?? NaN, 0.3)] : []),
+      is('with GOE_MAX out, the printer had no slot before', m.fullBefore === true, m.fullBefore),
+      is('...and has his slot free after', m.freeAfter === 0, m.freeAfter),
+      is('he is gone from the game', m.gone, m.gone),
+      p.WAY === 0 ? le('...after lying still in the bed TRUCK_TAKE_T (s, give or take)', m.t, CFG.TRUCK_TAKE_T + 1.5) : le('...at once (s)', m.t, 0.2),
+      is(`player 1 got the ${p.WAY === 0 ? 'Good night, sweet prince' : 'Purpose Fulfilled'} sticker`, m.sticker === 0, m.sticker),
+    ],
+    view: (p) => (p.WAY === 0 ? { target: [4, 1.5, 0], dist: 9, yaw: 0.7, pitch: 0.4 } : { target: [0, 1, 0], dist: 7, yaw: 0.7, pitch: 0.35 }),
   },
   {
     id: 'FM-40', title: 'A generated tree stands up', time: 30, exploreN: 2000, seed: TREE_SEED,

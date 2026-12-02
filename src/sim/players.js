@@ -381,7 +381,7 @@ export class Players {
   /** New ground: anyone standing where it now rises is lifted onto it. */
   onTerrain() {
     for (const p of this.list.values()) {
-      if (p.mode === MODE.CLIMB || p.mode === MODE.CLAW) continue;
+      if (p.mode === MODE.CLIMB || p.mode === MODE.CLAW || p.mode === MODE.SEAT) continue;
       const t = p.body.translation(), y = this.sim.groundY(t.x, t.z) + CFG.P_HALF + CFG.P_RADIUS + 0.05;
       if (t.y < y) p.body.setTranslation({ x: t.x, y, z: t.z }, true);
     }
@@ -390,7 +390,7 @@ export class Players {
   toGround(p, vel) {
     if (p.mode === MODE.DRIVE) this.sim.loader.left(p);
     if (p.mode === MODE.CLAW) this.sim.loader.lost(p);      // (out of the claw by another route: respawn, a new tree)
-    if (p.mode === MODE.CLIMB || p.mode === MODE.DRIVE || p.mode === MODE.CLAW) {
+    if (p.mode === MODE.CLIMB || p.mode === MODE.DRIVE || p.mode === MODE.CLAW || p.mode === MODE.SEAT) {
       p.body.setBodyType(this.sim.R.RigidBodyType.Dynamic, true);
       p.body.setLinvel(vel || { x: 0, y: 0, z: 0 }, true);
     }
@@ -413,7 +413,7 @@ export class Players {
     for (const p of this.list.values()) {
       sawOff(this.sim, p); p.grab = null; p.chips = 0;
       if (p.mode === MODE.ROPE) this.leaveRope(p);
-      if (p.mode === MODE.CLIMB || p.mode === MODE.CLAW) this.toGround(p);
+      if (p.mode === MODE.CLIMB || p.mode === MODE.CLAW || p.mode === MODE.SEAT) this.toGround(p);
     }
   }
   onDivide(ev) {
@@ -637,7 +637,7 @@ export class Players {
     // one of the other trees in the yards, still without wood of its own (sim/stands.js): starting to saw it
     // (holding {raise}), climb or grab it ({interact}) or rig it ({rig}) grows its wood. Rapier only finds the new
     // colliders after the next step, so the press that did it is handed on to the next tick.
-    const stand = control && !aim && p.mode !== MODE.ROPE && p.mode !== MODE.DRIVE && p.mode !== MODE.CLAW ? sim.stands.aim(p, Math.max(CFG.REACH, CFG.SAW_REACH)) : null;
+    const stand = control && !aim && p.mode !== MODE.ROPE && p.mode !== MODE.DRIVE && p.mode !== MODE.CLAW && p.mode !== MODE.SEAT ? sim.stands.aim(p, Math.max(CFG.REACH, CFG.SAW_REACH)) : null;
     let standHint = '';
     if (stand) {
       const sawIt = inp.lt >= 0.3 && stand.dist <= CFG.SAW_REACH, near = stand.dist < CFG.REACH;
@@ -653,9 +653,9 @@ export class Players {
 
     // chainsaw (no tool to pick: it is always to hand): {raise} plants it on the wood looked at;
     // look controls pivot it, {throttle} presses it in
-    const canSaw = control && p.mode !== MODE.ROPE && p.mode !== MODE.DRIVE && p.mode !== MODE.CLAW && !p.ride;
+    const canSaw = control && p.mode !== MODE.ROPE && p.mode !== MODE.DRIVE && p.mode !== MODE.CLAW && p.mode !== MODE.SEAT && !p.ride;
     sawStep(sim, p, inp, dt, canSaw, aim);
-    if (control && p.mode !== MODE.ROPE && p.mode !== MODE.DRIVE && p.mode !== MODE.CLAW && pressed.punch) this.punchPress(p, aim);
+    if (control && p.mode !== MODE.ROPE && p.mode !== MODE.DRIVE && p.mode !== MODE.CLAW && p.mode !== MODE.SEAT && pressed.punch) this.punchPress(p, aim);
     this.punchStep(p, dt);
     if (p.mode !== MODE.GROUND || !control) p.grab = null;
 
@@ -669,6 +669,8 @@ export class Players {
       this.climb(p, inp, dt, control, pressed, aim);
     } else if (p.mode === MODE.DRIVE) {
       sim.loader.drive(p, inp, dt, control, pressed);     // on the grapple loader's platform (sim/loader.js)
+    } else if (p.mode === MODE.SEAT) {
+      sim.goe.seated(p, pressed);               // on the printer's stool on the log truck (sim/goe.js)
     } else if (p.mode === MODE.CLAW) {
       p.prompt = `In the loader's claw (${this.name(sim.loader.driver)} has you)`;   // carried: no say in it (sim/loader.js)
     } else {
@@ -781,16 +783,21 @@ export class Players {
     const ld = !p.grab && !p.chips ? sim.loader.aim(p) : null;
     // the G.O.E. printer on the log truck (D167): {interact} on it prints one, pushed off the truck toward you, switched off
     const printer = !p.grab && !p.chips && !p.bot && !bot && sim.goe.aimPrinter(p);
+    const cab = !printer && !p.grab && !p.chips && !p.bot && !bot ? sim.goe.aimCab(p) : null;
     if (printer) {
       const st = sim.goe.printerState();
       if (pressed.interact && st === 'print') { p.chLock.add('lanyard'); sim.goe.press(p); }
       first = st === 'print' ? '{interact}: print a G.O.E.' : st === 'busy' ? 'Printing a G.O.E....' : `${CFG.GOE_MAX} G.O.E.s are out already: no more`;
+    } else if (cab) {
+      // the driver's side of the printer bay (D170): the stool sits you down; the control panel does nothing yet
+      if (pressed.interact && cab === 'stool') { p.chLock.add('lanyard'); sim.goe.sit(p); }
+      first = cab === 'stool' ? '{interact}: sit' : 'Printer control panel (not wired up yet)';
     } else if (bot && (bot.button || (bot.o.box && !bot.o.rise))) {
       const nm = this.name(bot.o.id);
       if (pressed.interact) {
         p.chLock.add('lanyard');
         if (bot.button) { this.setPower(bot.o, !this.isOn(bot.o)); this.sim.goe.switched(bot.o, p); }
-        else p.grab = { bot: bot.o.id, p: bot.local, L0: Math.max(0.2, this.hands(p, _a).distanceTo(bot.point)), prev: 0 };
+        else { p.grab = { bot: bot.o.id, p: bot.local, L0: Math.max(0.2, this.hands(p, _a).distanceTo(bot.point)), prev: 0 }; bot.o.movedBy = p.id; }
       }
       first = bot.button ? (!this.isOn(bot.o) ? `{interact}: switch ${nm} on` : `{interact}: switch ${nm} off`) : `{interact}: grab ${nm}`;
     } else if (ld && !p.chips && !p.grab) {
@@ -821,7 +828,11 @@ export class Players {
       const loose = wood && !sim.world.pieces.get(wood.piece).fixed;
       // what {interact} would grab: the wood looked at, or, just missing loose wood, the nearest in the grab cone
       const gaim = p.grab || !control ? null : reach ? aim : sim.coneAim(p);
-      if (pressed.interact && wood && atChip) {
+      // a G.O.E. in hand held up to a chipper's mouth goes in (D169)
+      const hb = p.grab && p.grab.bot !== undefined ? this.list.get(p.grab.bot) : null;
+      const botMouth = hb && hb.bot ? sim.chipper.mouthNear(hb.body.translation(), CFG.CHIP_BOT_R) : null;
+      if (pressed.interact && botMouth) { botMouth.chipBot(hb.id, p.id); p.grab = null; p.chLock.add('lanyard'); }
+      else if (pressed.interact && wood && atChip) {
         if (loose) { ca.u.feed(wood.piece, wood.id, p.grab.p, p.id); sim.awards.touch(wood.piece, p.id); sim.awards.touchChipper(ca.u.k, p.id); p.grab = null; p.chLock.add('lanyard'); }
         else this.say(p, 'Only loose wood can go in the chipper');
       } else if (pressed.interact && p.grab) { p.grab = null; p.chLock.add('lanyard'); }
@@ -836,7 +847,8 @@ export class Players {
       else if (pressed.interact && gaim) this.grabStart(p, gaim);
       // the weight of the wood in hand, or of loose wood looked at, goes on the button (nothing for wood still on the tree)
       const kg = (piece) => { const m = sim.weightOf(piece); return isFinite(m) ? ` {mass:${Math.round(m)}}` : ''; };
-      if (wood && atChip) first = loose ? '{interact}: feed' + kg(wood.piece) : 'Only loose wood can go in the chipper';
+      if (botMouth) first = '{interact}: feed G.O.E.';
+      else if (wood && atChip) first = loose ? '{interact}: feed' + kg(wood.piece) : 'Only loose wood can go in the chipper';
       else if (p.grab) first = p.grab.chip || p.grab.bin !== undefined || p.grab.bot !== undefined ? '{interact}: let go   {move}: tow' : '{interact}: let go' + (wood ? kg(wood.piece) : '');
       else if (atRack) first = p.held ? '' : '{interact}: take salad';
       else if (atChip && ca.u.seized()) first = 'The chipper\'s rollers have seized on wood too heavy for it: saw it smaller';
@@ -964,7 +976,7 @@ export class Players {
   post(dt) {
     for (const p of this.list.values()) {
       if (p.place) this.placeClear(p);
-      if (p.mode === MODE.CLIMB || p.mode === MODE.DRIVE || p.mode === MODE.CLAW) continue;    // (a driver's jolts: sim/loader.js post)
+      if (p.mode === MODE.CLIMB || p.mode === MODE.DRIVE || p.mode === MODE.CLAW || p.mode === MODE.SEAT) continue;    // (a driver's jolts: sim/loader.js post)
       const v = p.body.linvel();
       if (p.box) {                     // a limp box feels nothing (fallen out of the world: put back where it was)
         const t = p.body.translation();

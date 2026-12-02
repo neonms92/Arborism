@@ -298,7 +298,6 @@ export const ROWS = [
   ['GOE_RISE_F', 'G.O.E.: his strength getting up (N)', 100, 5000, 50, 1, true],
   ['GOE_REST_T', 'G.O.E.: how long wood lies still before he unties it (s)', 0.2, 10, 0.1, 1, true],
   ['GOE_PRINT_T', 'G.O.E. printer: button to plunger (s)', 1, 30, 0.5, 1, true],
-  ['GOE_EJECT_V', 'G.O.E. printer: how hard the plunger pushes him off (m/s)', 0.5, 8, 0.1, 1, true],
   ['GOE_MAX', 'G.O.E. printer: G.O.E.s out at once, at most', 1, 16, 1, 1, true],
   ['Concrete pavers'],
   ['PAVER_CRACK_E', 'Impact energy that cracks a paver (J)', 50, 10000, 50, 1, true],

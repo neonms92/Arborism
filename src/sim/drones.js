@@ -18,6 +18,16 @@
 import { CFG, MODE, DRONE_CASE as CASE, DRONE_BITS } from '../config.js';
 
 const AWAY = 1;               // m from its case before it can go back in
+// a chipped G.O.E.'s hard hat (D169): the hull of a dome HAT_R round and HAT_H tall over a brim, its middle at the origin
+const HAT_R = 0.21, HAT_H = 0.17, HAT_HULL = (() => {
+  const pts = [];
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    for (const [r, y] of [[HAT_R + 0.03, -0.06], [HAT_R, -0.05], [HAT_R * 0.85, 0.03], [HAT_R * 0.5, 0.09]]) pts.push(Math.cos(a) * r, y, Math.sin(a) * r);
+  }
+  pts.push(0, HAT_H - 0.06, 0);
+  return new Float32Array(pts);
+})();
 
 export class Drones {
   constructor(sim) {
@@ -155,6 +165,13 @@ export class Drones {
     for (const [id, b] of [...this.bits]) { const m = w.droneBits.get(id); if (!m || m.fz) { sim.rapier.removeRigidBody(b.body); this.bits.delete(id); } }
     for (const [id, m] of w.droneBits) {
       if (m.fz || this.bits.has(id)) continue;
+      if (m.k === 'hat') {       // a G.O.E.'s hard hat out of a chipper's chute (D169): a dome, thrown out spinning
+        const body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(m.p[0], m.p[1], m.p[2]).setLinvel(...(m.v || [0, 0, 0]))
+          .setAngvel({ x: Math.random() * 10 - 5, y: Math.random() * 10 - 5, z: Math.random() * 10 - 5 }).setLinearDamping(0.05).setAngularDamping(0.3).setCcdEnabled(true));
+        sim.rapier.createCollider(R.ColliderDesc.convexHull(HAT_HULL).setMass(0.4).setFriction(0.6).setRestitution(0.3), body);
+        this.bits.set(id, { body, t0: sim.tick });
+        continue;
+      }
       const D = DRONE_BITS[m.k] || DRONE_BITS[0], a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 2;
       // knocked apart: out every way and a little up, spinning
       const body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(m.p[0], m.p[1], m.p[2]).setRotation({ x: m.q[0], y: m.q[1], z: m.q[2], w: m.q[3] })

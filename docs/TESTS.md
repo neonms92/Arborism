@@ -863,7 +863,7 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
 
 ### FM-61 The saw cuts the bark where the bar goes through it, at any angle
 
-*Why (owner, 2026-12-02, D169):* "a chainsaw goes through the bark of a tree and does not cut through that bark".
+*Why (owner, 2026-12-02, D171):* "a chainsaw goes through the bark of a tree and does not cut through that bark".
 
 - **Scenario:** the real saw (`sawStep`, full throttle), its bar put square across a 50 cm stem from the side
   (1.85 m up) or across a 20 cm limb from above (1 m out), then the plane it cuts in tilted TILT about the bar
@@ -881,16 +881,35 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   whole at every place the bar crossed it, and steep cuts left 20 – 50 % of the crossed bark standing.
 
 ### FM-59 G.O.E. printer: the button prints one, and the plunger puts him on the ground switched off
+### FM-60 A switched-off G.O.E. goes away on the truck, or into a chipper as gray flakes
 
-*Why (owner, 2026-12-01, D167):* the truck prints G.O.E.s instead of racking them.
+*Why (owner, 2026-12-01, D169):* a way to get rid of G.O.E.s.
 
-- **Scenario:** the truck at (6, 0, 0) facing +x; a player at the printer's pedestal on its SIDE, looking at it,
-  presses {interact}, and presses again a second later; run until a G.O.E. exists, then 4 s more.
-- **Parameters:** SIDE −1 or 1.
-- **Pass if:** the prompt offers "print a G.O.E."; he comes out GOE_PRINT_T after the button (−0.1 / +0.5 s); the
-  second press made no second one; he is switched off, unhurt, owned by the presser, his middle within 0.95 m of
-  the ground, more than the truck's half width out on the presser's side; the presser got the 'print' sticker.
-- **Measured on 2026-12-01:** 19 / 19 must points (out at 6.03 s, lying on his back 2.5 m from the truck's middle).
+- **Scenario:** WAY 0: a switched-off G.O.E. dropped lying in the log truck's bed, last handled by player 1.
+  WAY 1: player 1 holds a switched-off G.O.E. by a chipper's mouth and presses {interact}. Three more G.O.E.s
+  stand far off, so GOE_MAX are out.
+- **Parameters:** WAY 0 or 1.
+- **Pass if:** he is gone (WAY 0 within TRUCK_TAKE_T + 1.5 s; WAY 1 at once, after the prompt offered "feed
+  G.O.E." and with gray flakes out of the chute, and his hard hat then lying on the ground); player 1 got that
+  way's sticker; with GOE_MAX G.O.E.s out the printer had no free slot before, and has his after.
+- **Measured on 2026-12-01:** 19 / 19 must points.
+
+### FM-59 G.O.E. printer: the button prints one, the plate tips him onto the ground switched off; the stool seats a player
+
+*Why (owner, 2026-12-01, D167; reworked 2026-12-02, D170):* the truck prints G.O.E.s instead of racking them; he is
+real before he leaves, and the plate tips him off; a stool on the driver's side of the wall.
+
+- **Scenario:** the truck at (6, 0, 0) facing +x. WAY 0: a player on the passenger side (+z) looking at the
+  printer's pedestal presses {interact}, and again a second later; run until a G.O.E. exists, then 5 s more.
+  WAY 1: a player on the driver's side (−z) looking at the stool presses {interact}, then {jump} a second later.
+- **Parameters:** WAY 0 or 1.
+- **Pass if (WAY 0):** the prompt offers "print a G.O.E."; he exists GOE_PRINT_T − 1.6 s after the button (−0.1 /
+  +0.3 s); the second press made no second one; he is switched off, unhurt, owned by the presser, his middle within
+  0.95 m of the ground, more than the truck's half width out on the passenger side; the presser got the 'print'
+  sticker.
+- **Pass if (WAY 1):** the prompt offers "sit"; the press seats the player up on the bay; {jump} gets them up and
+  down onto the ground more than the truck's half width out on the driver's side.
+- **Measured on 2026-12-02:** 19 / 19 must points (made at 4.43 s, lying 3.1 m out; stood up 2.6 m out).
 
 ### FM-57 Grapple loader: its roll cage rolls it back onto its wheels
 
