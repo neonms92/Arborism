@@ -97,7 +97,7 @@ function shapeOf(segs, lod) {
   const G = new Map();
   for (const s of segs) {
     const ax = segAxis(s), { u, v } = bundleBasis(ax), L = segLen(s);
-    G.set(s.id, { ax, u, v, L, R: skinOf(s), Ly: layout(s.f.N) });
+    G.set(s.id, { ax, u, v, L, R: skinOf(s), Ly: layout(s.f.N, s.f.G) });
   }
   const minCos = Math.cos(CFG.STEM_BEND);
   const nextOf = new Map(), prevOf = new Map();
@@ -424,7 +424,7 @@ export function cutFaces(segs, rooted = false) {
   let nv = 0;
   for (const s of segs) {
     const f = s.f; if (!f.ncut && !f.lo) continue;
-    const L = segLen(s), Ly = layout(f.N), ax = segAxis(s), { u, v } = bundleBasis(ax), g = s.g || [12, 12];
+    const L = segLen(s), Ly = layout(f.N, f.G), ax = segAxis(s), { u, v } = bundleBasis(ax), g = s.g || [12, 12];
     const faces = new Map();
     const add = (z, dir, i) => { const key = Math.round(z * 400) * 2 + (dir > 0 ? 1 : 0); let e = faces.get(key); if (!e) faces.set(key, e = { z, dir, cells: [] }); e.cells.push(i); };
     for (let i = 0; i < f.n; i++) {
@@ -438,25 +438,34 @@ export function cutFaces(segs, rooted = false) {
     }
     for (const e of faces.values()) {
       const R = s.r0 + (s.r1 - s.r0) * Math.min(1, Math.max(0, e.z / L)), h = Ly.cs * R / 2, zz = e.z + e.dir * 0.0005;
-      const rings = (g[0] + (g[1] - g[0]) * Math.min(1, Math.max(0, e.z / L))) / Math.max(0.01, R);
+      // (the growth rings the fibres were laid out from, so each fibre ring's edges are drawn ring edges, D176)
+      const rings = (f.G > 0 ? f.G : g[0] + (g[1] - g[0]) * Math.min(1, Math.max(0, e.z / L))) / Math.max(0.01, R);
       const kn = knotsAt(s, e.z, R, ax, u, v), ka = kn[0] || [0, 0, 1, 0, 0, 0, 0], kb = kn[1] || [0, 0, 1, 0, 0, 0, 0];
       const c = [s.a[0] + ax[0] * zz, s.a[1] + ax[1] * zz, s.a[2] + ax[2] * zz], first = nv;
       const Rs = R * 1.075;
+      let cellW = 0;        // this cell's ring: how many fibres round it, negative for a ring set half a step round (D176)
       const vert = (x, y) => {
         // corners at the rim go out to the bark's own radius, so the face meets the bark instead of stepping
-        const rc = Math.hypot(x, y); if (rc > R - 1.5 * h && rc > 1e-6) { x *= Rs / rc; y *= Rs / rc; }
+        const rc = Math.hypot(x, y); if (rc > R * 0.999) { x *= Rs / rc; y *= Rs / rc; }
         P.p3(c[0] + u[0] * x + v[0] * y, c[1] + u[1] * x + v[1] * y, c[2] + u[2] * x + v[2] * y);
         Nn.p3(ax[0] * e.dir, ax[1] * e.dir, ax[2] * e.dir);
-        FC.p2(x, y); FC.p2(rings, 1);
+        FC.p2(x, y); FC.p2(rings, cellW);
         K1.p2(ka[0], ka[1]); K1.p2(ka[2], ka[3]); K2.p2(ka[4], ka[5]); K2.p2(ka[6], kn.length > 0 ? 1 : 0);
         K3.p2(kb[0], kb[1]); K3.p2(kb[2], kb[3]); K4.p2(kb[4], kb[5]); K4.p2(kb[6], kn.length > 1 ? 1 : 0);
         nv++;
       };
+      // each fibre's cell: its piece of its ring, between the ring's edges and half way round to the fibres either side
       for (const i of e.cells) {
-        const x = Ly.X[i] * R, y = Ly.Y[i] * R, x0 = x - h, x1 = x + h, y0 = y - h, y1 = y + h;
-        // (u, v, axis) is right-handed: counter-clockwise in u-v faces along the axis
-        if (e.dir > 0) { vert(x0, y0); vert(x1, y0); vert(x1, y1); vert(x0, y0); vert(x1, y1); vert(x0, y1); }
-        else { vert(x0, y0); vert(x1, y1); vert(x1, y0); vert(x0, y0); vert(x0, y1); vert(x1, y1); }
+        const k = Ly.ring[i], m = Ly.cnt[k], j = i - Ly.start[k], ra = Ly.edge[k] * R, rb = Ly.edge[k + 1] * R;
+        const t0 = 2 * Math.PI * (j + (k % 2 ? 0.5 : 0) - 0.5) / m, dt = 2 * Math.PI / m, steps = Math.max(1, Math.ceil(24 / m));
+        cellW = k % 2 ? -m : m;
+        for (let q = 0; q < steps; q++) {
+          const a0 = t0 + dt * q / steps, a1 = t0 + dt * (q + 1) / steps, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+          const p0 = [ra * c0, ra * s0], p1 = [rb * c0, rb * s0], p2 = [rb * c1, rb * s1], p3 = [ra * c1, ra * s1];
+          // (u, v, axis) is right-handed: counter-clockwise in u-v faces along the axis
+          if (e.dir > 0) { vert(...p0); vert(...p1); vert(...p2); vert(...p0); vert(...p2); vert(...p3); }
+          else { vert(...p0); vert(...p2); vert(...p1); vert(...p0); vert(...p3); vert(...p2); }
+        }
       }
       span.push(s.id, first, nv - first, Math.min(1, Math.max(0, e.z / L)));
     }
@@ -477,6 +486,14 @@ export function faceMaterial() {
   vec3 c = mix(vec3(0.88, 0.74, 0.5), vec3(0.66, 0.48, 0.27), late);
   return mix(vec3(0.45, 0.3, 0.16), c, smoothstep(0.003, 0.007, r));
 }
+// a faint line between the fibres of one ring (cw: fibres round it, negative = set half a step round; D176)
+vec3 cells(vec3 c, vec2 p, float cw) {
+  float m = abs(cw);
+  if (m < 1.5) return c;
+  float r = length(p), a = atan(p.y, p.x) / 6.2831853 * m - (cw < 0.0 ? 0.5 : 0.0) + 0.5;
+  float d = abs(fract(a + 0.5) - 0.5) * 6.2831853 / m * r;      // m from the nearest divide
+  return c * mix(0.8, 1.0, smoothstep(0.001, 0.0025, d));
+}
 vec3 knot(vec3 c, vec2 p, vec4 a, vec4 b) {
   if (b.w < 0.5) return c;
   vec2 d = p - a.xy; float al = dot(d, a.zw), ac = dot(d, vec2(-a.w, a.z));
@@ -488,7 +505,7 @@ vec3 knot(vec3 c, vec2 p, vec4 a, vec4 b) {
 }
 ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   {
-    vec3 c = endGrain(vFc.xy, vFc.z);
+    vec3 c = cells(endGrain(vFc.xy, vFc.z), vFc.xy, vFc.w);
     c = knot(c, vFc.xy, vK1, vK2);
     c = knot(c, vFc.xy, vK3, vK4);
     diffuseColor.rgb *= c;

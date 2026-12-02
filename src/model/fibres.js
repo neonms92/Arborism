@@ -21,20 +21,88 @@ export function setGone(b, i) { if (b.state[i] !== CUT) b.ncut++; b.state[i] = C
 export function presence(b) { let g = 0; for (let i = 0; i < b.n; i++) if (isGone(b, i)) g++; return 1 - g / b.n; }
 
 const LAYOUTS = new Map();
-/** Fibre positions for a bundle N fibres across, in unit-radius coordinates. */
-export function layout(N) {
-  let l = LAYOUTS.get(N);
+/**
+ * Fibre positions for a bundle N fibres across, in unit-radius coordinates, laid out in RINGS from the pith out to
+ * the bark (D176). G is the number of growth rings the wood has (0 = not known: rings one fibre pitch wide).
+ * There are at most (N + 1) / 2 fibre rings, one fibre pitch (2 / N) wide on average; a stem with more growth rings
+ * than that puts several growth rings in one fibre ring, grouped so that every fibre ring's edges are growth-ring
+ * edges (fibre ring k holds growth rings round(k G / M) .. round((k + 1) G / M) - 1, growth rings being taken as
+ * equally wide, as the cut faces draw them). A young stem with fewer growth rings than that has one fibre ring
+ * per growth ring. Each fibre ring holds as many fibres as its area takes at one fibre per pitch squared, at the
+ * radius that halves its area, spaced evenly round it (alternate rings half a step round, as bricks are laid).
+ * Returns {N, G, n, X, Y, dA, cs, M, ring (fibre -> ring), start (ring -> first fibre), cnt (ring -> fibres),
+ * edge (ring -> inner edge radius; edge[M] = 1)}.
+ */
+export function layout(N, G = 0) {
+  const key = N * 1000 + (G | 0);
+  let l = LAYOUTS.get(key);
   if (!l) {
-    const xs = [], ys = [];
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = (i + 0.5) / N * 2 - 1, y = (j + 0.5) / N * 2 - 1;
-      if (x * x + y * y <= 1) { xs.push(x); ys.push(y); }
+    const cs = 2 / N, Mmax = (N + 1) / 2, M = G > 0 ? Math.max(1, Math.min(Mmax, G | 0)) : Mmax;
+    const edge = new Float64Array(M + 1);
+    for (let k = 0; k <= M; k++) edge[k] = G > 0 ? Math.round(k * G / M) / G : k / M;
+    const xs = [], ys = [], ring = [], start = [], cnt = [];
+    for (let k = 0; k < M; k++) {
+      const a = edge[k], b = edge[k + 1], area = Math.PI * (b * b - a * a);
+      const m = Math.max(1, Math.round(area / (cs * cs)));
+      const rho = m === 1 && k === 0 ? 0 : Math.sqrt((a * a + b * b) / 2);
+      start.push(xs.length); cnt.push(m);
+      for (let j = 0; j < m; j++) {
+        const th = 2 * Math.PI * (j + (k % 2 ? 0.5 : 0)) / m;
+        xs.push(rho * Math.cos(th)); ys.push(rho * Math.sin(th)); ring.push(k);
+      }
     }
-    l = { N, n: xs.length, X: Float32Array.from(xs), Y: Float32Array.from(ys), dA: Math.PI / xs.length, cs: 2 / N };
-    LAYOUTS.set(N, l);
+    const n = xs.length;
+    l = { N, G: G | 0, n, X: Float32Array.from(xs), Y: Float32Array.from(ys), dA: Math.PI / n, cs, M,
+      ring: Int16Array.from(ring), start: Int32Array.from(start), cnt: Int32Array.from(cnt), edge };
+    LAYOUTS.set(key, l);
   }
   return l;
 }
+const GRAPHS = new Map();
+/**
+ * The wood between neighbouring fibres of a layout (D176): bonds along each ring to the fibres either side, and
+ * across each ring boundary from every fibre to the nearest fibre round the ring next to it (inwards and outwards).
+ * Returns {E, a, b (edge -> its two fibres), across (edge -> 1 if it crosses a ring boundary), off, adj (fibre i's
+ * edges are adj[off[i] .. off[i + 1] - 1])}.
+ */
+export function ringGraph(N, G = 0) {
+  const key = N * 1000 + (G | 0);
+  let g = GRAPHS.get(key);
+  if (g) return g;
+  const Ly = layout(N, G), seen = new Set(), ea = [], eb = [], ac = [];
+  const add = (i, k, x) => { const lo = Math.min(i, k), hi = Math.max(i, k), id = lo * 4096 + hi; if (i === k || seen.has(id)) return; seen.add(id); ea.push(lo); eb.push(hi); ac.push(x); };
+  const ang = (i) => Math.atan2(Ly.Y[i], Ly.X[i]);
+  // the fibre of ring k nearest round from angle th
+  const nearest = (k, th) => {
+    const m = Ly.cnt[k], s0 = Ly.start[k];
+    if (m === 1) return s0;
+    const step = 2 * Math.PI / m, off = k % 2 ? 0.5 : 0;
+    const j = ((Math.round(th / step - off) % m) + m) % m;
+    return s0 + j;
+  };
+  for (let k = 0; k < Ly.M; k++) {
+    const m = Ly.cnt[k], s0 = Ly.start[k];
+    if (m > 1) for (let j = 0; j < m; j++) add(s0 + j, s0 + (j + 1) % m, 0);
+    if (k > 0) {
+      for (let j = 0; j < m; j++) add(s0 + j, nearest(k - 1, ang(s0 + j)), 1);
+      const pm = Ly.cnt[k - 1], p0 = Ly.start[k - 1];
+      for (let j = 0; j < pm; j++) {
+        if (pm === 1) { for (let q = 0; q < m; q++) add(p0, s0 + q, 1); break; }
+        add(p0 + j, nearest(k, ang(p0 + j)), 1);
+      }
+    }
+  }
+  const E = ea.length, n = Ly.n, deg = new Int32Array(n + 1);
+  for (let e = 0; e < E; e++) { deg[ea[e] + 1]++; deg[eb[e] + 1]++; }
+  for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
+  const adj = new Int32Array(2 * E), fill = deg.slice(0, n);
+  for (let e = 0; e < E; e++) { adj[fill[ea[e]]++] = e; adj[fill[eb[e]]++] = e; }
+  g = { E, a: Int32Array.from(ea), b: Int32Array.from(eb), across: Uint8Array.from(ac), off: deg, adj };
+  GRAPHS.set(key, g);
+  return g;
+}
+/** The growth-ring count a segment's bundle is laid out from: its rings half way along (0 if not known). */
+export function ringsOf(seg) { return seg && seg.g ? Math.max(0, Math.round((seg.g[0] + seg.g[1]) / 2)) : 0; }
 /** How many fibres across for a stem of radius R (fibres `pitch` m wide). Always odd. */
 export function gridFor(R, pitch = CFG.FIBRE_PITCH) {
   let N = Math.round(2 * R / pitch);
@@ -51,10 +119,10 @@ export function bundleBasis(a) {
   return { u, v };
 }
 
-export function makeBundle(N) {
-  const n = layout(N).n;
+export function makeBundle(N, G = 0) {
+  const n = layout(N, G).n;
   return {
-    N, n,
+    N, G: G | 0, n,
     at: 0,                              // fraction along the segment where this bundle is weakest (the cut plane; 0 = base joint)
     ncut: 0,
     state: new Uint8Array(n),           // INTACT / CUT
@@ -88,6 +156,9 @@ export function sawMark(b, idx, z, z1 = z, g = null) {
   if (!b.sk) b.sk = new Float32Array(2 * b.n).fill(NaN);
   for (let k = 0; k < idx.length; k++) {
     const i = idx[k], a = Math.min(z[k], z1[k]), c = Math.max(z[k], z1[k]), fresh = b.sk[2 * i] !== b.sk[2 * i];
+    // (a fibre keeps one mark: a mark well clear of it is not joined on, or all the wood between the two would be
+    // drawn as sawn away, D176)
+    if (!fresh && (a > b.sk[2 * i + 1] + 2 * CFG.KERF_WIDTH || c < b.sk[2 * i] - 2 * CFG.KERF_WIDTH)) continue;
     if (g) setSlope(b, i, g, fresh ? 2 : a < b.sk[2 * i] ? 0 : c > b.sk[2 * i + 1] ? 1 : -1);
     if (fresh) { b.sk[2 * i] = a; b.sk[2 * i + 1] = c; }
     else { b.sk[2 * i] = Math.min(b.sk[2 * i], a); b.sk[2 * i + 1] = Math.max(b.sk[2 * i + 1], c); }
@@ -146,7 +217,7 @@ export function cutFibres(b, idx, z, g = null) {
  * The plane is also the bend: see model/flex.js.
  */
 export function analyse(b, R, Nax, Mu, Mv, Lf = 0) {
-  const L = layout(b.N), n = L.n, X = L.X, Y = L.Y, dA = L.dA * R * R;
+  const L = layout(b.N, b.G), n = L.n, X = L.X, Y = L.Y, dA = L.dA * R * R;
   const Et = CFG.MOR / CFG.TENS_STRAIN, Ec = CFG.COMP / CFG.COMP_STRAIN, Ek = CFG.KERF_CONTACT * Ec;
   const half = L.cs * R / 2;
   const st = b.state, act = b.act;
@@ -225,7 +296,7 @@ export function analyse(b, R, Nax, Mu, Mv, Lf = 0) {
 
 /** Axial force (N, + = pulling) in each fibre of a bundle from its last analyse(), into out[]. */
 export function fibreForces(b, R, out) {
-  const L = layout(b.N), n = L.n, dA = L.dA * R * R;
+  const L = layout(b.N, b.G), n = L.n, dA = L.dA * R * R;
   const Et = CFG.MOR / CFG.TENS_STRAIN, Ec = CFG.COMP / CFG.COMP_STRAIN, Ek = CFG.KERF_CONTACT * Ec;
   for (let c = 0; c < n; c++) {
     const eps = b.e0 + b.e1 * L.X[c] * R + b.e2 * L.Y[c] * R;
@@ -247,10 +318,10 @@ export function packBundle(b) {
   if (b.sk) for (let i = 0; i < b.n; i++) if (b.sk[2 * i] === b.sk[2 * i]) sk.push(i, +b.sk[2 * i].toFixed(4), +b.sk[2 * i + 1].toFixed(4));
   const cg = [];
   if (b.cg) for (let i = 0; i < b.n; i++) for (let w = 0; w < 2; w++) { const g = slopeOf(b, i, w); if (g) cg.push(i, w, +g[0].toFixed(3), +g[1].toFixed(3)); }
-  return { N: b.N, at: b.at, cut, lo: r(b.lo), hi: r(b.hi), sk, cg };
+  return { N: b.N, G: b.G, at: b.at, cut, lo: r(b.lo), hi: r(b.hi), sk, cg };
 }
 export function unpackBundle(o) {
-  const b = makeBundle(o.N);
+  const b = makeBundle(o.N, o.G || 0);
   b.at = o.at;
   for (let k = 0; k < o.cut.length; k += 3) { const i = o.cut[k]; b.state[i] = CUT; b.zmin[i] = o.cut[k + 1]; b.zmax[i] = o.cut[k + 2]; b.ncut++; }
   if (o.lo) b.lo = Float32Array.from(o.lo);

@@ -16,23 +16,24 @@ import { CFG } from '../config.js';
 import { layout, CUT, isGone, slopeOf } from './fibres.js';
 
 const NEIGH = new Map();
-/** For each fibre of a bundle N across, its neighbours (cells touching it, diagonals too): [j, dx, dy] in cells. */
-function neighbours(N) {
-  let nb = NEIGH.get(N);
+/** For each fibre of a bundle's layout, the fibres round it (within 1.6 fibre pitches, D176): [j, dx, dy], the
+ *  offset in fibre pitches. */
+function neighbours(N, G) {
+  const key = N * 1000 + (G | 0);
+  let nb = NEIGH.get(key);
   if (nb) return nb;
-  const Ly = layout(N), at = new Map(), cell = (x) => Math.round(((x + 1) * N - 1) / 2);
-  for (let i = 0; i < Ly.n; i++) at.set(cell(Ly.X[i]) * 1000 + cell(Ly.Y[i]), i);
+  const Ly = layout(N, G), cs = Ly.cs, r2 = (1.6 * cs) * (1.6 * cs);
   nb = [];
   for (let i = 0; i < Ly.n; i++) {
-    const cx = cell(Ly.X[i]), cy = cell(Ly.Y[i]), l = [];
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      if (!dx && !dy) continue;
-      const j = at.get((cx + dx) * 1000 + cy + dy);
-      if (j !== undefined) l.push([j, dx, dy]);
+    const l = [];
+    for (let j = 0; j < Ly.n; j++) {
+      if (j === i) continue;
+      const dx = Ly.X[j] - Ly.X[i], dy = Ly.Y[j] - Ly.Y[i];
+      if (dx * dx + dy * dy < r2) l.push([j, dx / cs, dy / cs]);
     }
     nb.push(l);
   }
-  NEIGH.set(N, nb);
+  NEIGH.set(key, nb);
   return nb;
 }
 
@@ -82,7 +83,7 @@ export function barkSpans(s, i, L, R, dx, dy, stem = null) {
 
 // the fibre of segment q nearest to fibre i of segment s (both at radius R): [j, its offset from i in m]
 function across(s, i, q, R) {
-  const a = layout(s.f.N), b = layout(q.f.N), x = a.X[i], y = a.Y[i];
+  const a = layout(s.f.N, s.f.G), b = layout(q.f.N, q.f.G), x = a.X[i], y = a.Y[i];
   let j = 0, bd = Infinity;
   for (let k = 0; k < b.n; k++) { const d = (b.X[k] - x) ** 2 + (b.Y[k] - y) ** 2; if (d < bd) { bd = d; j = k; } }
   return [j, (b.X[j] - x) * R, (b.Y[j] - y) * R];
@@ -149,7 +150,7 @@ function slope(f, i, k, L, z, R) {
   // the plane the saw cut in, where it is known (D171)
   const known = slopeOf(f, i, k === K0 || k === M0 || k === HI ? 0 : 1);
   if (known) return known;
-  const N = f.N, nb = neighbours(N)[i], cs = 2 * R / N, near = 6 * cs;
+  const N = f.N, nb = neighbours(N, f.G)[i], cs = 2 * R / N, near = 6 * cs;
   let xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, m = 0;
   for (const [j, cx, cy] of nb) {
     if (isGone(f, j)) continue;

@@ -127,6 +127,18 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
+## Fibres in growth rings (D176, 2026-12-02)
+
+Fibres are laid out in rings from the pith to the bark, from each segment's growth rings (several growth rings per
+fibre ring on the trunk). Bonds across a ring boundary hold RING_BOND (0.5) of one along a ring, and lengthwise
+splits run round a ring or straight out from the pith. Cut faces show each fibre's cell in its ring. Also fixed:
+Timber! waits for the wood to come down, the saw cuts a zone's whole wood instead of sliding through, and fibres no
+longer vanish after several saw passes. Must runs: FM-10, 11, 12, 14, 24 as before; FM-02 60/81 and FM-04 0/49 (the
+finer sections give the theory's stress; FM-04's expectation looks wrong); FM-19 6/33 (was 12). Not reproduced: the
+barky cone, the power line snap.
+To check in game: saw through a trunk and look at the stump (cells in rings on the ring lines); saw part way, let the
+fibres take over, then cut again a hand's width lower (the bar bites); a split follows a ring or runs from the centre.
+
 ## Fix: trunk "swelling" with the saw in the cut (D168, 2026-12-01)
 
 After PR #140 a level fell with the saw still in the cut set off a lengthwise split that ran up the trunk, drawn

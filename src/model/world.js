@@ -13,7 +13,7 @@
 // loader: the grapple loader and the log truck, model/loader.js (null = none)
 // mark: the orange X sprayed on the job tree {c:[3] on its axis, n:[3] out to the paint}, piece-local (null = none)
 
-import { makeBundle, cutFibres, sawMark, setSlope, slopeOf, packBundle, unpackBundle, gridFor, layout, bundleBasis, CUT, isGone, setGone, presence } from './fibres.js';
+import { makeBundle, cutFibres, sawMark, setSlope, slopeOf, packBundle, unpackBundle, gridFor, layout, ringsOf, bundleBasis, CUT, isGone, setGone, presence } from './fibres.js';
 import { CFG } from '../config.js';
 import { newPaving, crackPaver, packPaving, unpackPaving } from './pavers.js';
 import { addChips } from './chipper.js';
@@ -222,7 +222,7 @@ export class World {
     const info = {};
     switch (ev.t) {
       case 'tree':
-        for (const s of ev.segs) this.segs.set(s.id, { ...s, piece: ev.piece, f: makeBundle(s.N || gridFor(s.r0)) });
+        for (const s of ev.segs) this.segs.set(s.id, { ...s, piece: ev.piece, f: makeBundle(s.N || gridFor(s.r0), ringsOf(s)) });
         this.pieces.set(ev.piece, { id: ev.piece, fixed: true });
         if (ev.stand !== undefined) for (const s of ev.segs) this.segs.get(s.id).yd = 1;   // a yard tree's wood: not the job's
         else for (const s of ev.segs) { const g = this.segs.get(s.id); this.prog.M += segMass(g) + g.leaf; }
@@ -275,7 +275,7 @@ export class World {
       case 'roots': {               // a stump the loader rips out: its roots (wood like any other) grow on its base; a dirt patch where it stood
         const yd = [...this.segs.values()].some((g) => g.piece === ev.piece && g.yd);
         for (const d of ev.segs) {
-          const g = { ...d, piece: ev.piece, f: makeBundle(d.N || gridFor(d.r0)) };
+          const g = { ...d, piece: ev.piece, f: makeBundle(d.N || gridFor(d.r0), ringsOf(d)) };
           if (yd) g.yd = 1; else this.prog.M += segMass(g) + g.leaf;
           this.segs.set(d.id, g);
         }
@@ -394,7 +394,7 @@ export class World {
   // bookkeeping division; each severed fibre stays severed on its own side.
   _divide(s, at, newId, parting) {
     const L = segLen(s), zc = at * L, p = lerp3(s.a, s.b, at), r = segRadius(s, at), old = s.f, n = old.n, kh = CFG.KERF_WIDTH / 2;
-    const root = { id: newId, parent: -1, piece: s.piece, a: p, b: s.b, r0: r, r1: s.r1, leaf: s.leaf, f: makeBundle(old.N) };
+    const root = { id: newId, parent: -1, piece: s.piece, a: p, b: s.b, r0: r, r1: s.r1, leaf: s.leaf, f: makeBundle(old.N, old.G) };
     if (s.yd) root.yd = 1;
     if (s.pl) root.pl = 1;
     if (s.k) { root.k = s.k; delete s.k; }          // a branch's knot is at the segment's top end (treegen, D159)
@@ -407,7 +407,7 @@ export class World {
     }
     for (const k of this.kids(s.id)) this.segs.get(k).parent = root.id;
     this.segs.set(root.id, root);
-    const P = makeBundle(old.N), D = root.f;
+    const P = makeBundle(old.N, old.G), D = root.f;
     P.lo = new Float32Array(n); P.hi = new Float32Array(n); D.lo = new Float32Array(n); D.hi = new Float32Array(n);
     let zp = 0, np = 0, zd = 0, nd = 0;
     for (let i = 0; i < n; i++) {
@@ -489,26 +489,29 @@ export class World {
   // stayed, so ev.cont's own fibres over the split-off part no longer reach down: they end at its base.
   _rip(ev, info) {
     const s = this.segs.get(ev.seg); if (!s) return;
-    const f = s.f, N = f.N, L = segLen(s), lay = layout(N);
+    const f = s.f, N = f.N, L = segLen(s), lay = layout(N, f.G);
     const ax = segAxis(s), b0 = bundleBasis(ax), bh = bundleBasis([-ax[0], -ax[1], -ax[2]]);
     const cont = ev.cont >= 0 ? this.segs.get(ev.cont) : null;
-    const h = { id: ev.newSeg, parent: cont ? cont.id : s.id, piece: s.piece, a: s.b.slice(), b: s.a.slice(), r0: s.r1, r1: s.r0, leaf: 0, f: makeBundle(N) };
+    const h = { id: ev.newSeg, parent: cont ? cont.id : s.id, piece: s.piece, a: s.b.slice(), b: s.a.slice(), r0: s.r1, r1: s.r0, leaf: 0, f: makeBundle(N, f.G) };
     if (s.g) h.g = [s.g[1], s.g[0]];              // the same rings, the other way up (D164)
     if (s.yd) h.yd = 1;
     if (s.pl) h.pl = 1;
     const H = h.f;
     for (let i = 0; i < H.n; i++) setGone(H, i);
     const off = (bb, i) => [bb.u[0] * lay.X[i] + bb.v[0] * lay.Y[i], bb.u[1] * lay.X[i] + bb.v[1] * lay.Y[i], bb.u[2] * lay.X[i] + bb.v[2] * lay.Y[i]];
-    const nearest = (l, bb, o) => {
+    // (the nearest fibre not already taken: turned end for end, a ring's fibres need not land on fibres, D176)
+    const nearest = (l, bb, o, used = null) => {
       const x = o[0] * bb.u[0] + o[1] * bb.u[1] + o[2] * bb.u[2], y = o[0] * bb.v[0] + o[1] * bb.v[1] + o[2] * bb.v[2];
       let best = 0, bd = Infinity;
-      for (let k = 0; k < l.n; k++) { const d = (l.X[k] - x) ** 2 + (l.Y[k] - y) ** 2; if (d < bd) { bd = d; best = k; } }
+      for (let k = 0; k < l.n; k++) { if (used && used.has(k)) continue; const d = (l.X[k] - x) ** 2 + (l.Y[k] - y) ** 2; if (d < bd) { bd = d; best = k; } }
+      if (used) used.add(best);
       return best;
     };
+    const taken = new Set();
     H.lo = new Float32Array(H.n); H.hi = new Float32Array(H.n);
     for (const i of ev.h) {
       if (isGone(f, i)) continue;
-      const k = nearest(lay, bh, off(b0, i));
+      const k = nearest(lay, bh, off(b0, i), taken);
       // the new segment runs the other way (z' = L - z). A fibre the saw severed near the bottom of this wood
       // is severed near the free end of the hanging half: it still holds at the top, and stops at the kerf.
       H.state[k] = 0; H.ncut--;
@@ -521,7 +524,7 @@ export class World {
       let real = 0;
       for (let i = 0; i < cont.f.n; i++) if (cont.f.state[i] === CUT && !isGone(cont.f, i)) real++;
       if (!real) cont.f.at = 0;
-      const cl = layout(cont.f.N), cb = bundleBasis(segAxis(cont)), rr = (cont.r0 || 1) / (s.r1 || 1);
+      const cl = layout(cont.f.N, cont.f.G), cb = bundleBasis(segAxis(cont)), rr = (cont.r0 || 1) / (s.r1 || 1);
       for (const i of ev.h) {
         const o = off(b0, i).map((v) => v / rr), k = nearest(cl, cb, o);
         if (cont.f.state[k] === CUT) continue;

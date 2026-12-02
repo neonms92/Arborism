@@ -113,6 +113,7 @@ export const ROWS = [
   ['FIBRE_SLIP', 'Sideways slip at which a fibre shears (mm)', 5, 100, 1, 0.001, true],
   ['SHEAR', 'Shear strength along the grain (MPa). Lower = wood splits lengthwise more readily', 1, 30, 0.5, 1e6, true],
   ['BOND_LEN', 'Fibre bond length (mm). Longer = cracks run across, shorter = wood splits along the grain', 5, 300, 5, 0.001],
+  ['RING_BOND', 'Bond across growth rings: fraction of SHEAR. Lower = splits follow the rings (ring shake)', 0.1, 1, 0.05, 1, true],
   ['BEND_MAX', 'Fold angle no fibre survives (rad)', 0.2, 3.15, 0.05, 1, true],
   ['KNOT_SHEAR', 'Wood with a branch knot in it splits at this fraction of SHEAR', 0.1, 1, 0.05, 1, true],
   ['COLLAR_STRENGTH', 'Branch union (collar): strength × the limb\'s own wood', 0.5, 3, 0.05, 1, true],

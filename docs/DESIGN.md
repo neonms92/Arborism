@@ -280,12 +280,21 @@ line lists each player's ping and loss. All of it is in `net/stats.js`:
   radius, foliage mass, its **fibre bundle** `f`, rings at each end `g`, and
   buried knots `kn`. Children attach at the parent's tip. Segments are 0.4–1 m
   long.
-- A **bundle** is a square grid of fibres across the stem, clipped to the
-  circle: about one fibre per 3 cm, always an odd number across, from 3×3
-  (9 fibres) on twigs to 17×17 (225) on the trunk. The demo tree is ≈ 2000
-  fibres. Fibres run the length of their segment. Each is `INTACT` or `CUT`,
-  and a cut fibre remembers the axial span the saw removed (`zmin..zmax`).
-  This exists from the first tick, on every segment, cut or not.
+- A **bundle** is fibres laid out in **rings** from the pith to the bark
+  (D176, `fibres.layout(N, G)`): about one fibre per 3 cm, `N` across (odd,
+  3 on twigs to 17 on the trunk), at most `(N + 1) / 2` rings. A segment's
+  growth rings (`ringsOf(seg)`, the mean of `g`) set the ring edges: with more
+  growth rings than fibre rings several share one, grouped so every fibre
+  ring's edges are growth-ring edges (fibre ring k holds growth rings
+  `round(kG/M) .. round((k+1)G/M) - 1`). Each ring holds as many fibres as
+  its area takes, evenly spaced, alternate rings half a step round. The demo
+  tree is ≈ 2000 fibres. Fibres run the length of their segment. Each is
+  `INTACT` or `CUT`, and a cut fibre remembers the axial span the saw
+  removed (`zmin..zmax`). This exists from the first tick, on every segment.
+- **Bonds** (`fibres.ringGraph`): each fibre is bonded to the fibres either
+  side of it round its ring, and across each ring boundary to the nearest
+  fibre of the next ring in and out. A bond across a ring boundary holds
+  `RING_BOND` (0.5) of what one along a ring does.
 - A **piece** is a rigid body: one connected subtree of segments. Piece 0 is
   the rooted tree, a *fixed* Rapier body; every other piece is *dynamic*, one
   cylinder collider per segment, mass set from the wood so Rapier and the
@@ -503,6 +512,15 @@ fibres carry now, against the same load spread over the section. The side
 severed right across splits off the moving wood's root segment, and the
 crack front then moves up the stem one segment per check, so a barber chair
 can run up a trunk that is already going over.
+
+**What splits along the grain (D176).** The pieces of the section the check
+tries are the ones wood actually splits off: round a growth ring (the bond
+between rings, at `RING_BOND`) and straight out from the pith (between the
+fibres of a ring). In `SPLIT_BINS` (16) steps round the stem: every run of
+the section from some ring out to the bark (a wedge from the pith, an arc of
+the outer rings, the outer rings all the way round). The boundary length
+counts arcs at `RING_BOND`, so a split prefers to run round a ring, and
+crosses rings only straight out from the pith.
 
 ### 3.3b Seeing zones, and zones that end (D159)
 

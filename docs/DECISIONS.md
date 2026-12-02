@@ -3277,3 +3277,50 @@ gray chips should form their own pile distinct from any wood chip pile." (Replac
 **My calls (unreviewed):** the rollers carry him kinematically (not by forces as wood); four parts and their order by
 height; CHIP_BOT_V 0.08 m3; he goes in head first when fed standing; chips of the other kind slide off past a pile's
 foot (a wood pile that later grows can still cover a gray pile); nothing paid for his chips.
+
+## D176 — Fibres in growth rings; weaker bonds across rings; splits round rings or out from the pith (2026-12-02)
+
+**Owner's ask:** fibres were still a square grid clipped to a circle, against the Wood Model plan. Lay them out in
+rings from the pith to the bark from the grown tree's ring count, make bonds across a ring boundary weaker than
+bonds within a ring, port every user of `layout()`, before the barber-chair slab. Plus cutting bugs: a barky cone
+in the cut, Timber! with nothing falling, a power line snapping, the saw passing through a zone's wood, fibres
+going invisible.
+
+**Built.**
+- `fibres.layout(N, G)`: at most M = (N + 1) / 2 rings, each about one fibre pitch wide; with G growth rings
+  (`ringsOf(seg)`, the mean of `seg.g`, stored on the bundle as `f.G`) fibre ring k holds growth rings
+  round(kG/M) .. round((k+1)G/M) - 1, so every fibre ring edge is a growth-ring edge (a 30-ring trunk at N 17:
+  9 fibre rings of 3 or 4 growth rings). Fewer growth rings than M: one fibre ring per growth ring. Fibres per ring
+  from its area, evenly round, alternate rings half a step round. Same fibre count as the grid (17: 226 vs 225).
+  Every layout() caller passes `f.G` (joints carry `G`; packed bundles carry it).
+- `fibres.ringGraph`: bonds round each ring and across each ring boundary (each fibre to the nearest of the next
+  ring in and out). The snap cascade and fold strips (structure.liveStep, groupStrips) use it; a bond across rings
+  breaks under `RING_BOND` (new, 0.5, Tab menu) of the pull one along a ring takes.
+- `structure.worstSplit` replaces worstChord: the pieces tried are made of ring arcs and radial lines (every run
+  round the stem in 16 steps, from each ring out to the bark), arcs counted at RING_BOND. **What splits prefer
+  now:** to run round a ring; to cross rings only straight out from the pith. A straight split through the pith is
+  still there (a half-section wedge); an off-centre straight chord is not, the nearest is an arc with two radial
+  ends.
+- Cut faces: each fibre's cell is its piece of its ring (annular sector), with a faint line between the fibres of a
+  ring; the drawn rings come from `f.G` so the cell rings land on drawn ring lines. model/bark.js finds a fibre's
+  neighbours by distance. world `_rip` maps the split-off fibres onto the turned-round half one to one.
+- Saw in a fibre zone: a joint fibre already severed stood for its wood over the whole patch window (up to 0.6 r
+  either side), so a second cut there slid through untouched. Now it stands for its wood only where it was severed
+  (the saw's mark, or the kerf the ends were trimmed to); elsewhere the bar cuts the wood as its own.
+- `sawMark` no longer joins a mark far from a fibre's existing one: joining them hid all the fibre and bark between.
+- Timber!: a sawn-through stem still held by its fibres counts once the last fibres let go or it has tipped
+  `STICKER_TIMBER_TIP` (0.35 rad), not when the zone forms; nothing if it settles back.
+
+**Test findings (must, step cost left out; main → now).** FM-01 68 → 67/81, FM-10 105 → 106/113, FM-11 80 → 79/81, FM-12 29 → 29/49,
+FM-14 20 → 20/81, FM-24 49/49. FM-02 64 → 60/81: thin long beams now reach the zone threshold under their own
+weight (root stress 1.05 x bimodular theory; the coarse grid gave 0.64-0.73 x). FM-04 19 → 0/49: P_live is about
+0.6 x ZONE_AT x analytic everywhere now; the grid's small-N sections hid that, and at N 17 the two layouts give the
+same stress. The analytic is the tension yield moment, but a zone also starts at ZONE_AT x COMP on the compression
+side: the test's expectation, not the wood, looks wrong (left for the owner). FM-19 12 → 6/33: the barber-chair
+split now often stops after one segment; RING_BOND 0.25 ran it 0.99 m in one case. Left at 0.5 (not tuned to pass).
+
+**Not done / not reproduced:** the barky cone (most likely the bark gap from joined saw marks, fixed above, not
+confirmed); the power line snapping when a zone formed (not reproduced).
+
+**My calls (unreviewed):** RING_BOND 0.5; 16 steps round for split pieces; the cell lines on cut faces;
+STICKER_TIMBER_TIP 0.35 rad; two kerf widths as "where it was severed".
