@@ -823,7 +823,7 @@ export class Players {
       first = hand.busy ? `${nm} ${hand.busy}` : `{interact}: hand to ${nm}`;
     } else if (ld && !p.chips && !p.grab) {
       // the grapple loader: {interact} anywhere on it steps up onto its platform and takes the controls; over past 45°
-      // it runs its arms up and down twice instead, to rock it free (D181)
+      // it runs its arms up and down twice instead, to rock it free (D182)
       const ldr = sim.loader, rk = ldr.rocking(), tl = !rk && ldr.tilted();
       if (pressed.interact && !rk) { if (tl) ldr.rock(p); else sim.loader.mount(p); p.chLock.add('lanyard'); }
       first = rk ? 'The loader is rocking its arms...' : tl ? '{interact}: rock the arms to free the loader' : '{interact}: drive loader';

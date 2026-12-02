@@ -6,7 +6,7 @@
 // wheels that do not steer: each side is driven on its own, and it turns by driving one side faster (skidding).
 // Two short arms hinged on towers at the back reach forward past the front wheels; on their ends is an over-and-
 // under claw, kept level: a fork underneath, and a clamp that closes down on the wood from above (sim/loader.js).
-// The arms and the claw are drawn only: they have no colliders (except while rocking a loader that is over, D181).
+// The arms and the claw are drawn only: they have no colliders (except while rocking a loader that is over, D182).
 //
 // The log truck is parked in the street in front of the job's lot. It does not move (a fixed body). Its own
 // frame: +x toward the cab, +y up, z across; the origin is on the ground under the middle. Loose wood that comes
@@ -52,7 +52,7 @@ export const LOADER = {
   JAW: [0.38, -0.33, 0],                   // the middle of the jaws: what it holds is held with its middle here
   JAW_W: 0.6,                              // the jaws reach this far either side of the middle (z)
   JAW_R: 0.65,                             // the thickest wood the claw closes on (radius, m): a trunk round
-  // The roll cage (D181): one steel arch over the back, from the platform's back left corner up over the driver's
+  // The roll cage (D182): one steel arch over the back, from the platform's back left corner up over the driver's
   // head and down to its back right corner, in the plane x = ARCH.x. Legs at z = ±ARCH.z from ARCH.y0 (the foot, at
   // the platform) to the top at ARCH.y1, its two upper corners bent round radius ARCH.rc. Its collider is the bar
   // itself (capsules along archPoints, radius ARCH.r): it no longer rolls the loader back onto its wheels, so a loader
