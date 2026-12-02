@@ -73,7 +73,7 @@ export class LoaderView {
     for (const z of [-L.ARCH.z, L.ARCH.z]) box({ c: [L.PLATFORM.c[0] - 0.06, 0.15, z], h: [0.26, 0.02, 0.02] }, M.grey);   // (to the arch's legs)
     // the arms' towers at the back, either side of the driver
     for (const s of [-1, 1]) box({ c: [L.PIVOT[0], (L.PIVOT[1] + L.CHASSIS.h[1]) / 2 - 0.05, s * L.ARM_Z], h: [0.14, (L.PIVOT[1] - L.CHASSIS.h[1]) / 2 + 0.15, 0.05] }, M.green);
-    // the roll cage (D182): one arch over the back, from the platform's back left corner to its back right corner,
+    // the roll cage (D183): one arch over the back, from the platform's back left corner to its back right corner,
     // each foot on a small plate (model/loader.js archPoints; its collider is the bar itself)
     {
       const A = LOADER.ARCH, pts = archPoints().map((q) => new THREE.Vector3(...q));

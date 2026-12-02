@@ -1114,7 +1114,7 @@ export const TESTS = [
     view: () => ({ target: [2, 0.8, 0], dist: 6, yaw: -0.8, pitch: 0.3 }),
   },
   {
-    // The owner's (2026-12-02, D182): the roll cage is one arch over the back and no longer rights the loader. A
+    // The owner's (2026-12-02, D183): the roll cage is one arch over the back and no longer rights the loader. A
     // player's {interact} on it while it is over past 45° runs its arms all the way up and down twice, to see if that
     // rocks it free.
     id: 'FM-57', title: 'Grapple loader: over past 45°, {interact} runs its arms up and down twice to rock it free', time: 40,
@@ -1170,7 +1170,7 @@ export const TESTS = [
     async run(env, p) {
       // the loader parked upright; a drone's disc flown level from 1.5 m behind it, forward through the arch's top bar
       // at height Y1 - 0.02 and Z across; then flown the same way 0.6 m higher, over the arch, and on over the hood
-      // (where the old dome was, D182); then straight down onto a leg's elbow
+      // (where the old dome was, D183); then straight down onto a leg's elbow
       const ctx = await env.ctx(), sim = ctx.sim, ld = sim.loader;
       sim.emit({ t: 'loader', p: [0, 0.8, 0], q: [0, 0, 0, 1], truck: { p: [30, 0, 30], q: [0, 0, 0, 1] } });
       await ctx.run(2);

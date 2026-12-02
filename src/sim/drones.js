@@ -10,7 +10,7 @@
 // round and 2 DRONE_HH thick (D155), so a fast drone does not pass through a branch between two inputs, and it fits
 // through the gaps a fence's rails and the chipper's roll cage leave. The chipper's cage collider is a solid dome
 // (D91), so for a drone it is the frame as drawn instead (sim/chipper.js frameHit, D155); the loader's arch is its
-// own collider (D182). Runs in a worker: no DOM.
+// own collider (D183). Runs in a worker: no DOM.
 //
 // A broken drone falls apart (D147): its pieces (DRONE_BITS) are loose Rapier bodies that tumble and clatter like any
 // other debris, in snapshots like the rest, and DEBRIS_FREEZE seconds later, once they have come to rest, a

@@ -3457,7 +3457,7 @@ P_el, beyond fully plastic, which the fibres cannot do. So the measured break lo
 loads the limb, and neither load model is trustworthy yet. In game nothing hangs on joints from wood (players and
 ropes push with forces), so this is first a test-load problem. Left for the owner with the report.
 
-## D182 — The loader's roll cage is one arch; rocking it free with the arms (2026-12-02)
+## D183 — The loader's roll cage is one arch; rocking it free with the arms (2026-12-02)
 
 Owner: "Rework the loader's roll cage to be a single arch from the back left corner to the back right corner. If a
 player interacts with it while it is slanted at more than 45 degrees: run the arm all the way twice to see if that

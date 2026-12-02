@@ -74,7 +74,7 @@ export class Loader {
     this.note = '';                   // a word for the driver about the last grab ('' for none)
     this.rest = new Map();            // piece id -> s it has lain still in the truck's bed
     this.vStand = null;               // the platform's velocity last tick (the driver's jolts)
-    this.armCols = [];                // while rocking (D182): colliders on the arms and the claw, moved with them
+    this.armCols = [];                // while rocking (D183): colliders on the arms and the claw, moved with them
     this.rockN = 0; this.rockDir = 1; // full runs of the arms done while rocking, and which way they are going
   }
 
@@ -158,7 +158,7 @@ export class Loader {
     box(L.PLATFORM, M * 0.03);
     box(L.POST, M * 0.01);
     for (const wh of L.WHEELS) add(R.ColliderDesc.ball(L.WHEEL_R), wh, M * 0.04, 0);   // the tyres are tyres()
-    // the roll cage (D182): one arch over the back, a capsule along each leg of it (model/loader.js archPoints)
+    // the roll cage (D183): one arch over the back, a capsule along each leg of it (model/loader.js archPoints)
     const ap = archPoints(), up = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i + 1 < ap.length; i++) {
       const a = new THREE.Vector3(...ap[i]), b = new THREE.Vector3(...ap[i + 1]), d = b.clone().sub(a), len = d.length();
@@ -647,7 +647,7 @@ export class Loader {
     b.wakeUp();
   }
 
-  // ---- rocking it free (D182) ----
+  // ---- rocking it free (D183) ----
   /** Is the loader over past 45° from upright (on its side, nose, back or roof)? */
   tilted() { return !!this.body && this.dirToWorld([0, 1, 0], _b).y < Math.cos(Math.PI / 4); }
   /** Is it running its arms to rock itself free? */
@@ -745,7 +745,7 @@ export class Loader {
         if (this.jaw <= 0) this.setPhase(LOWER);
         break;
       case ROCK: {
-        // all the way up, all the way down, twice (D182)
+        // all the way up, all the way down, twice (D183)
         const v = (L.ARM_MAX - L.ARM_MIN) / Math.max(0.2, CFG.LOADER_ROCK_T) * dt;
         this.arm = Math.max(L.ARM_MIN, Math.min(L.ARM_MAX, this.arm + this.rockDir * v));
         if (this.rockDir > 0 && this.arm >= L.ARM_MAX) this.rockDir = -1;
