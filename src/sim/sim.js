@@ -276,7 +276,19 @@ export class Sim {
       this.born.set(ev.newPiece, this.tick);
       for (const id of info.moved) this.addCollider(this.world.segs.get(id), body);
       if (v0) { atCom(old); atCom(body); }
-      this.structure.rehome();
+      else if (fr && fr.q0) {
+        // standing wood that bends is moving: the new body starts at the speed its wood had over the last tick (D185)
+        body.recomputeMassPropertiesFromColliders();
+        const cl = body.localCom(), c = new THREE.Vector3(cl.x, cl.y, cl.z), dt = CFG.TICK, rq = new THREE.Quaternion(or.x, or.y, or.z, or.w), rt = new THREE.Vector3(ot.x, ot.y, ot.z);
+        const pose = (q, t) => c.clone().applyQuaternion(new THREE.Quaternion(q[0], q[1], q[2], q[3])).add(new THREE.Vector3(t[0], t[1], t[2])).applyQuaternion(rq).add(rt);
+        const v = pose(fr.q, fr.t).sub(pose(fr.q0, fr.t0)).divideScalar(dt);
+        const dq = new THREE.Quaternion(fr.q[0], fr.q[1], fr.q[2], fr.q[3]).multiply(new THREE.Quaternion(fr.q0[0], fr.q0[1], fr.q0[2], fr.q0[3]).invert());
+        if (dq.w < 0) { dq.x = -dq.x; dq.y = -dq.y; dq.z = -dq.z; dq.w = -dq.w; }
+        const sn = Math.hypot(dq.x, dq.y, dq.z), ang = 2 * Math.atan2(sn, dq.w), k = sn > 1e-12 ? ang / sn / dt : 2 / dt;
+        const wv = new THREE.Vector3(dq.x * k, dq.y * k, dq.z * k).applyQuaternion(rq);
+        body.setLinvel({ x: v.x, y: v.y, z: v.z }, true); body.setAngvel({ x: wv.x, y: wv.y, z: wv.z }, true);
+      }
+      this.structure.rehome(ev);
       this.players.onSplit(ev, info);
     } else if (ev.t === 'rejoin') {
       if (!info.moved) return;
