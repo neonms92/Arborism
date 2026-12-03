@@ -8,7 +8,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, MODE } from '../config.js';
 import { segLen, segAxis, segParam, lerp3, lanyardLoop } from '../model/world.js';
-import { bundleBasis, layout, INTACT, CUT, kerfStrain, barIn } from '../model/fibres.js';
+import { bundleBasis, layout, INTACT, CUT, kerfStrain, barIn, inKerf } from '../model/fibres.js';
 import { markBar } from './structure.js';
 import { frameInverse } from '../model/flex.js';
 
@@ -257,7 +257,7 @@ function probe(sim, c0, c1, fd) {
         const qa = q[0] * hax[0] + q[1] * hax[1] + q[2] * hax[2];
         if (Math.hypot(q[0] - qa * hax[0], q[1] - qa * hax[1], q[2] - qa * hax[2]) < host.r1) continue;     // inside the stem
       }
-      if (!ends && f.state[i] === CUT && z > f.zmin[i] - CFG.KERF_WIDTH && z2 < f.zmax[i] + CFG.KERF_WIDTH) {
+      if (!ends && f.state[i] === CUT && inKerf(f, i, z, z2, CFG.KERF_WIDTH)) {
         // lying in an existing kerf: free to move, unless the kerf has closed on the bar (it fills all but KERF_CLEAR of it, D164)
         barIn(f, i, sim.tick);
         if (f.act[i]) pinch += Math.max(0, -CFG.KERF_CONTACT * CFG.COMP / CFG.COMP_STRAIN * kerfStrain(f, i, f.e0 + f.e1 * X * s.r0 + f.e2 * Y * s.r0)) * Ly.dA * s.r0 * s.r0;

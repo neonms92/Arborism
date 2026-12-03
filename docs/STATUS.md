@@ -130,6 +130,13 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
+## One shape for wood, step 1: spans (D188, 2026-12-03)
+
+Each fibre now remembers every piece of wood the saw took out of it, not one widening gap. To check in game: on a
+trunk, make two level cuts a hand apart, each half way in: the wood between them stays, drawn with bark and holding
+weight. Cut a notch: while only the top cut is in, the wedge stays; once the bottom cut meets it, the wedge falls
+out. Must runs unchanged from main. Collision still uses capsules until step 2.
+
 ## The weakest place inside a limb (D185, 2026-12-03)
 
 A limb can now crack anywhere along it, not only where two segments meet, and cracks that form one after another

@@ -13,7 +13,7 @@
 // round it: a slanted cut slants through the bark, through the place the bar went.
 
 import { CFG } from '../config.js';
-import { layout, CUT, isGone, slopeOf } from './fibres.js';
+import { layout, CUT, isGone, slopeOf, spansOf } from './fibres.js';
 
 const NEIGH = new Map();
 /** For each fibre of a bundle's layout, the fibres round it (within 1.6 fibre pitches, D176): [j, dx, dy], the
@@ -51,14 +51,20 @@ export const markOf = (f, i) => (f.sk && f.sk[2 * i] === f.sk[2 * i] ? [f.sk[2 *
 
 // The edges a fibre can have along its segment (m from the segment base; NaN = it has none).
 const LO = 0, HI = 1, K0 = 2, K1 = 3, M0 = 4, M1 = 5;
-function edge(f, i, k, L) {
+function edge(f, i, k, L, z = NaN) {
   switch (k) {
     // a fibre a split trimmed ends where the saw left it, even past the segment's end (its cut belongs to the
     // segment next door, and its slope is still this cut's); an untrimmed one runs the whole segment
     case LO: return f.lo && f.lo[i] !== 0 ? f.lo[i] : NaN;
     case HI: return f.hi && Math.abs(f.hi[i] - L) > 1e-5 ? f.hi[i] : NaN;
-    case K0: return f.state[i] === CUT ? f.zmin[i] : NaN;
-    case K1: return f.state[i] === CUT ? f.zmax[i] : NaN;
+    // (of a fibre's spans of wood taken out, the edge nearest z; zmin..zmax without one, D188)
+    case K0: case K1: {
+      if (f.state[i] !== CUT) return NaN;
+      if (z !== z) return k === K0 ? f.zmin[i] : f.zmax[i];
+      const sp = spansOf(f, i); let best = NaN, bd = Infinity;
+      for (let q = k === K0 ? 0 : 1; q < sp.length; q += 2) { const d = Math.abs(sp[q] - z); if (d < bd) { bd = d; best = sp[q]; } }
+      return best;
+    }
     case M0: return markOf(f, i) ? f.sk[2 * i] : NaN;
     default: return markOf(f, i) ? f.sk[2 * i + 1] : NaN;
   }
@@ -119,10 +125,23 @@ function spansAt(s, i, L, R, dx, dy, stem, keepEmpty) {
     const [l] = at(q, j, LO, Lq, base, ox, oy), [h] = at(q, j, HI, Lq, base, ox, oy);
     if (l === l && (own || base < 0)) lo = Math.max(lo, l);
     if (h === h && (own || base > 0)) hi = Math.min(hi, h);
-    for (const [a, b] of [[K0, K1], [M0, M1]]) {
-      const [z0, w0] = at(q, j, a, Lq, base, ox, oy); if (z0 !== z0) continue;
-      const [z1, w1] = at(q, j, b, Lq, base, ox, oy);
-      cuts.push([z0 - kh * w0, z1 + kh * w1, edge(q.f, j, a, Lq) + base]);
+    {
+      const [z0, w0] = at(q, j, M0, Lq, base, ox, oy);
+      if (z0 === z0) { const [z1, w1] = at(q, j, M1, Lq, base, ox, oy); cuts.push([z0 - kh * w0, z1 + kh * w1, edge(q.f, j, M0, Lq) + base]); }
+    }
+    // every span of wood the saw took out of it, each edge along the plane it was cut in (D188)
+    if (q.f.state[j] === CUT) {
+      const sp = spansOf(q.f, j), se = q.f.se && q.f.se[j];
+      for (let k = 0; k < sp.length; k += 2) {
+        const e = [0, 1].map((w) => {
+          const z = sp[k + w];
+          if (!far) return [z + base, 1];
+          const c = se ? se[k + w] : -1, P = c >= 0 && q.f.pl ? q.f.pl[c] : null;
+          const [gx, gy] = P && R > 0 ? [P.u / R, P.v / R] : slope(q.f, j, w ? K1 : K0, Lq, z, R);
+          return [z + base + (gx * (dx - ox) + gy * (dy - oy)), Math.hypot(1, gx, gy)];
+        });
+        cuts.push([e[0][0] - kh * e[0][1], e[1][0] + kh * e[1][1], sp[k] + base]);
+      }
     }
   }
   if (lo === -Infinity) lo = 0;
@@ -154,7 +173,7 @@ function slope(f, i, k, L, z, R) {
   let xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, m = 0;
   for (const [j, cx, cy] of nb) {
     if (isGone(f, j)) continue;
-    const zj = edge(f, j, k, L);
+    const zj = edge(f, j, k, L, z);
     if (zj !== zj || Math.abs(zj - z) > near) continue;
     const x = cx * cs, y = cy * cs, d = zj - z;
     xx += x * x; xy += x * y; yy += y * y; xz += x * d; yz += y * d; m++;

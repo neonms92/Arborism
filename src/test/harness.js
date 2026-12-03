@@ -9,7 +9,7 @@
 
 import { CFG } from '../config.js';
 import { World, segLen, segAxis, segRadius, lerp3 } from '../model/world.js';
-import { layout, bundleBasis, gridFor, INTACT, kerfStrain } from '../model/fibres.js';
+import { layout, bundleBasis, gridFor, INTACT, kerfStrain, cutOver } from '../model/fibres.js';
 import { frameApply } from '../model/flex.js';
 import { Sim } from '../sim/sim.js';
 import RAPIER from '../../vendor/rapier/rapier.mjs';
@@ -109,7 +109,7 @@ export class Member {
           let z0 = iv[0] - e.h0, z1 = iv[1] - e.h0;
           if (z1 < -1e-6 || z0 > e.L + 1e-6) continue;
           z0 = Math.max(0, Math.min(e.L, z0)); z1 = Math.max(0, Math.min(e.L, z1));
-          if (f.state[i] !== INTACT && f.zmin[i] <= z0 + 1e-5 && f.zmax[i] >= z1 - 1e-5) continue;
+          if (f.state[i] !== INTACT && cutOver(f, i, z0, z1)) continue;
           idx.push(i); z.push(+z0.toFixed(4));
           if (z1 > z0 + 1e-4) { idx.push(i); z.push(+z1.toFixed(4)); }
         }
