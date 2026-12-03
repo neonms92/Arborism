@@ -7,7 +7,7 @@
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE, TEST_DEFAULTS, DRONE_BITS } from '../config.js';
-import { segLen, segAxis, segMass, lerp3 } from '../model/world.js';
+import { segLen, segAxis, segMass, segRadius, lerp3 } from '../model/world.js';
 import { layout, gridFor, kerfStrain, bundleBasis } from '../model/fibres.js';
 import { barkSpans, ownerOf } from '../model/bark.js';
 import { sawStep, segDist } from '../sim/saw.js';
@@ -60,6 +60,7 @@ const WEDGE_TIP = 15, WEDGE_WAIT = 2;      // degrees, s: a felling wedge (see f
 const WEDGE_RATE = 10000, WEDGE_MAX = 150000;   // N/s, N: how hard a wedge being driven in pushes (15 t at most: two wedges and a sledge)
 export const FELL = { H: 11, D: 0.5, lean: 5, delta: 0, alpha: 55, dn: 0.25, th: 0.08, step: 0.01, hc: 0.5 };
 const LIMB0 = { L: 3, D: 0.12 };
+const GIVE_DROOP = 30;          // degrees a limb folds down past where it started before it counts as broken (FM-04, D184)
 
 const wrap = (a) => { a = ((a + 180) % 360 + 360) % 360 - 180; return a === -180 ? 180 : a; };
 const g = () => CFG.GRAVITY;
@@ -208,15 +209,17 @@ async function overload(env, p, o = {}) {
   const m = ctx.limb(p.L, p.D, 0);
   const Py = limbYield(p.L, p.D), Pmax = o.Pmax ?? 2 * Math.max(Py, 50), t0 = ctx.t;
   const P = (c) => Math.min(o.cap ?? Infinity, Pmax * Math.min(1, (c.t - t0) / 10));
-  ctx.addLoad(m, p.L, (c) => [0, -P(c), 0], { hang: true });
-  let Plive = null, liveT = null, freeT = null, droopFree = null, Pfree = null;
+  ctx.addLoad(m, p.L, (c) => [0, -P(c), 0], { weight: true });     // (a dead weight the fibres feel, as a person's, D184)
+  let Plive = null, liveT = null, freeT = null, droopFree = null, Pfree = null, Pgive = null;
   const e0 = elev({ y: m.axis[1] });
   ctx.hooks.push((c) => {
     const J = c.allJoints()[0];
     if (J && Plive === null) { Plive = P(c); liveT = c.t; }
     if (J && freeT === null && !held(c, m.topPiece())) { freeT = c.t; Pfree = P(c); const d = m.dirOf(m.topPiece()); droopFree = d ? e0 - elev(d) : null; }
+    // given way: come free, or folded down GIVE_DROOP past where it started (a limb hanging on its strap is broken, D184)
+    if (J && Pgive === null) { const d = m.dirOf(m.topPiece()); if (freeT !== null || (d && e0 - elev(d) > GIVE_DROOP)) Pgive = P(c); }
   });
-  return { ctx, m, Py, Pmax, P, get Plive() { return Plive; }, get liveT() { return liveT; }, get freeT() { return freeT; }, get droopFree() { return droopFree; }, get Pfree() { return Pfree; } };
+  return { ctx, m, Py, Pmax, P, get Plive() { return Plive; }, get liveT() { return liveT; }, get freeT() { return freeT; }, get droopFree() { return droopFree; }, get Pfree() { return Pfree; }, get Pgive() { return Pgive; } };
 }
 
 /** Grow a tree from the TREE_* settings (FM-40's scenario) and watch it for `T` s. */
@@ -454,7 +457,7 @@ export const TESTS = [
       const sec = (cap) => criticalTipLoad({ L: p.L, D: p.D, rho: CFG.DENSITY, g: g(), cap });
       const el = sec((r) => yieldMoment(r, Et(), Ec(), CFG.MOR)), pl = sec((r) => plasticMoment(r, CFG.MOR, CFG.COMP));
       const o = await overload(env, p, { Pmax: 1.3 * Math.max(pl.P, 50) }), ctx = o.ctx;
-      await ctx.run(20, (c) => o.freeT !== null && c.t > o.freeT + 1);
+      await ctx.run(20, (c) => (o.freeT !== null && c.t > o.freeT + 1) || (o.Pgive !== null && c.t > 1 + (o.giveT ??= c.t)));
       const J = ctx.allJoints()[0];
       let first = null, rho = null, n = 0, where = null;
       if (J) where = +Math.hypot(J.j.O[0] - o.m.base[0], J.j.O[1] - o.m.base[1], J.j.O[2] - o.m.base[2]).toFixed(3);
@@ -464,9 +467,9 @@ export const TESTS = [
         if (n >= 3) rho = spearman(J.snapped.map((s) => s.tick), J.snapped.map((s) => -up(s.i)));
       }
       return { Pel: +el.P.toFixed(1), Ppl: +pl.P.toFixed(1), worstAt: +el.at.toFixed(3), brokeAt: where,
-        Plive: o.Plive !== null ? +o.Plive.toFixed(1) : null, Pbreak: o.Pfree !== null ? +o.Pfree.toFixed(1) : null,
-        ratioEl: o.Pfree !== null ? +(o.Pfree / el.P).toFixed(3) : null, ratioPl: o.Pfree !== null ? +(o.Pfree / pl.P).toFixed(3) : null,
-        firstSnapHeight: first, spearman: rho !== null ? +rho.toFixed(3) : null, nSnapped: n, free: o.freeT !== null,
+        Plive: o.Plive !== null ? +o.Plive.toFixed(1) : null, Pbreak: o.Pgive !== null ? +o.Pgive.toFixed(1) : null, Pfree: o.Pfree !== null ? +o.Pfree.toFixed(1) : null,
+        ratioEl: o.Pgive !== null ? +(o.Pgive / el.P).toFixed(3) : null, ratioPl: o.Pgive !== null ? +(o.Pgive / pl.P).toFixed(3) : null,
+        firstSnapHeight: first, spearman: rho !== null ? +rho.toFixed(3) : null, nSnapped: n, free: o.freeT !== null, gave: o.Pgive !== null,
         liveToFree: o.freeT !== null && o.liveT !== null ? +(o.freeT - o.liveT).toFixed(3) : null, droopAtFree: o.droopFree !== null ? +o.droopFree.toFixed(1) : null };
     },
     judge: (m) => [
@@ -475,7 +478,7 @@ export const TESTS = [
       le('breaks at <= 1.1 x fully plastic load of its worst section', m.ratioPl ?? NaN, 1.1),
       is('first fibre to snap is on the tension face', m.firstSnapHeight > 0, m.firstSnapHeight),
       m.nSnapped >= 3 ? ge('snap order follows tension-side distance (Spearman > 0.8)', m.spearman, 0.8) : is('snap order (fewer than 3 snapped: not judged)', true, m.nSnapped),
-      is('limb comes free', m.free),
+      is(`limb gives way (comes free, or folds ${GIVE_DROOP}° down)`, m.gave),
     ],
     view: (p) => ({ target: [p.L / 2, p.L + 1, 0], dist: p.L * 1.6 + 1, yaw: 0, pitch: 0.1 }),
   },
@@ -507,6 +510,44 @@ export const TESTS = [
     },
     judge: (m) => (m.one ? [] : [is('limb still held at the end', m.held), le('kinetic energy below 1% of peak within 5 s', m.settleAfterHold, 5), is('no fibre snaps in the last 5 s', m.lateSnaps === 0, m.lateSnaps)]),
     view: () => ({ target: [1.5, 4, 0], dist: 5, yaw: 0, pitch: 0.1 }),
+  },
+  {
+    // The owner's (2026-12-03): limbs a climber stands on must hold their real load, judged by a person on the limb.
+    // A real player body (capsule, P_MASS) is set down on a level limb at `at` of its length and stands there; what
+    // holds it is Rapier's contact, which the fibre solve only learns of from how the wood moves (D184).
+    id: 'FM-06', title: 'A person standing on a limb: a limb that can take their weight holds them', time: 12,
+    params: { L: P([2, 4], [1, 6], 3, 'm'), D: P([0.1, 0.25], [0.05, 0.4], 0.16, 'm'), at: P([0.5, 0.9], [0.2, 0.98], 0.9, '× L') },
+    async run(env, p) {
+      const ctx = await env.ctx(), sim = ctx.sim, m = ctx.limb(p.L, p.D, 0), x = p.at * p.L;
+      await ctx.run(1);
+      const sec = (cap) => criticalTipLoad({ L: p.L, D: p.D, rho: CFG.DENSITY, g: g(), cap, xa: x });
+      const el = sec((r) => yieldMoment(r, Et(), Ec(), CFG.MOR)), pl = sec((r) => plasticMoment(r, CFG.MOR, CFG.COMP));
+      const e = m.segAt(x), te = Math.min(1, Math.max(0, (x - e.h0) / e.L)), q = sim.segToWorld(e.s, lerp3(e.s.a, e.s.b, te));
+      const who = sim.players.add(2, 'Climber', 0xe8a03a, [], false, [q.x, q.z]);
+      // set down on the bark, not dropped onto it
+      who.body.setTranslation({ x: q.x, y: q.y + segRadius(e.s, te) + CFG.P_HALF + CFG.P_RADIUS + 0.002, z: q.z }, true);
+      const W = CFG.P_MASS * g(), d0 = m.dirOf(m.topPiece());
+      let live = false, snapped = 0, fell = null;
+      ctx.hooks.push((c) => {
+        const J = c.allJoints();
+        if (J.length) live = true;
+        snapped = J.reduce((a, j) => a + j.snapped.length, 0);
+        if (fell === null && who.body.translation().y < q.y - 1) fell = +c.t.toFixed(2);
+      });
+      await ctx.run(8);
+      const d = m.dirOf(m.topPiece()), droop = d ? (Math.asin(Math.max(-1, Math.min(1, -d.y))) - Math.asin(Math.max(-1, Math.min(1, -d0.y)))) / DEG : 90;
+      const J = ctx.allJoints(); let fibres = 0; for (const j of J) fibres = Math.max(fibres, j.j.count);
+      return { W: +W.toFixed(0), Pel: +el.P.toFixed(0), Ppl: +pl.P.toFixed(0), ofEl: +(W / el.P).toFixed(2), ofPl: +(W / pl.P).toFixed(2),
+        held: held(ctx, m.topPiece()), live, snapped, fibres, droop: +droop.toFixed(1), personFell: fell };
+    },
+    judge: (m) => m.ofEl <= 0.8 ? [
+      is('holds the person (limb still joined, nothing snapped)', m.held && m.snapped === 0, `${m.snapped} snapped`),
+      le('sags less than 10° more under them', m.droop, 10),
+      is('the person is still up on the limb', m.personFell === null, m.personFell),
+    ] : m.ofPl >= 1.25 ? [
+      is('too thin for them: it breaks or folds (comes free, or hangs more than 30° down)', !m.held || m.droop > 30, m.droop),
+    ] : [is(`between first yield and fully plastic (weight ${m.ofEl} x first yield): not judged`, true)],
+    view: (p) => ({ target: [p.L * 0.6, p.L + 1.5, 0], dist: p.L * 1.6 + 2, yaw: 0, pitch: 0.15 }),
   },
   {
     id: 'FM-10', title: 'A notch steers a leaning trunk away from its lean', time: 40, interior: 48,
