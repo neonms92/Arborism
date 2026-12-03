@@ -291,6 +291,7 @@ export const CFG = {
   STICKER_MAX: 40,         // most stickers a helmet carries (the oldest go first)
   WALK: 3.5, JUMP: 3.4,
   WALK_SLOPE: 0.785,       // rad (45°): ground up to this steep is stood on (the legs work on it)
+  BOOT_BARK_MU: 1.5,       // friction of boots on bark (D186): on wood the legs stand on faces up to atan(this) steep (56° at 1.5) if over WALK_SLOPE, and past that the bark drags on sliding soles with this times the push between them
   JUMP_SLOPE: 1.22,        // rad (70°): sliding on ground up to this steep (a ledge face), a jump still pushes off it
   CLIMB: 1.1,              // m/s along the stem
   AROUND: 1.4,             // m/s around the stem
@@ -466,7 +467,7 @@ export const CFG = {
   DRONE_LIGHTS: 2,         // how many drones nearest you shine real light (three lights each)
   DRONE_LIGHTS_PHONE: 1,   // the same on a phone or tablet
   DRONE_GHOST: 0.15,       // opacity of a building that stands between a top or isometric view and the tree
-  // tether ropes and water bags (model/water.js, sim/water.js, D186)
+  // tether ropes and water bags (model/water.js, sim/water.js, D187)
   TETHER_REACH: 4,         // m below a flying drone that {tether} finds a branch to put a rope over
   TETHER_MIN_R: 0.025,     // m: the thinnest wood a tether goes over (thinner is passed by: the weight slips off)
   TETHER_END: 1.2,         // m over the ground that a new tether's end (its tie point) hangs: hand height

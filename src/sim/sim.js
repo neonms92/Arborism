@@ -99,7 +99,7 @@ export class Sim {
     this.lines = new Lines(this);     // the power lines; made by the 'lines' event (grow)
     this.drones = new Drones(this);   // the camera drones' cases, and what the drones touch (D146)
     this.loader = new Loader(this);   // the grapple loader and the log truck; made by the 'loader' event (grow)
-    this.water = new Water(this);     // tether ropes, water bags, the spigot and its hose (D186)
+    this.water = new Water(this);     // tether ropes, water bags, the spigot and its hose (D187)
     this.goe = new Goes(this);        // the groundbots: printed on the log truck when someone presses its button (D167)
     this.onLoads = null;              // optional fn(dt), called each tick where point loads go in (test harness)
     this.pushes = new Map();          // body -> [Fx,Fy,Fz,Tx,Ty,Tz]: forces on loose wood for the coming step (applyForce, D184)
@@ -516,7 +516,7 @@ export class Sim {
     this.contactRaw.clear();
 
     this.rope.step(dt);          // rope first: the saw and the fibres both need this tick's rope state
-    this.water.step(dt);         // tether ropes: the water bags' weight is a load on the wood (D186)
+    this.water.step(dt);         // tether ropes: the water bags' weight is a load on the wood (D187)
     this.lines.step(dt);         // power lines: their pull is a load on standing poles, and a force on loose wood
     this.goe.step(dt);           // G.O.E. writes his input as a person's arrives: before the players move
     this.players.pre(dt);

@@ -131,7 +131,7 @@ export function sawStep(sim, p, inp, dt, can, aim) {
  *  whose lanyard it is | {line, k} (a live line: sawing through it shocks the sawyer)]. */
 function ropeSpans(sim, at, len = CFG.BAR_LEN) {
   const out = sim.rope.spans().map(([a, b]) => [a, b, 'rope']);
-  for (const [a, b, id] of sim.water.spans()) out.push([a, b, { tether: id }]);   // tether ropes (D186)
+  for (const [a, b, id] of sim.water.spans()) out.push([a, b, { tether: id }]);   // tether ropes (D187)
   if (at && sim.lines) out.push(...sim.lines.spans(at, len + 0.5));
   for (const q of sim.players.list.values()) {
     if (q.mode !== MODE.CLIMB) continue;

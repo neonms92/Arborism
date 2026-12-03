@@ -17,8 +17,8 @@ const NAMES = {
   raise: ['Right mouse', 'LT', 'Saw'], throttle: ['Left mouse', 'RT', 'Cut'],
   eat: ['Left mouse', 'RT', 'Eat salad'],          // {throttle} with a tube salad in hand and the saw not planted
   wraps: ['Up / Down arrows', 'D-pad up / down', 'Wrap + / −'],
-  drone: ['Q', 'LB', 'Drone'],
-  tether: ['T', 'D-pad down', 'Tether'],          // flying the drone: a rope over the branch under it (D186)                    // the camera drone: launch, park, fly again (also the button top right)
+  drone: ['Q', 'LB', 'Drone'],                    // the camera drone: launch, park, fly again (also the button top right)
+  tether: ['T', 'D-pad down', 'Tether'],          // flying the drone: a rope over the branch under it (D187)
   menu: ['Tab', 'Back', '⚙'],
   chat: ['Enter', 'Start', 'the chat button'],   // the chat box (view/chat.js)
 };

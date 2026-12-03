@@ -1121,7 +1121,7 @@ the first spot along the street where both fit (`'loader'` event; `world.loader`
   tree share counts hauled wood with chipped wood ("Tree cleared" once any is
   hauled), and so do the tree sticker's chopped share and the 100 % sticker.
 
-### 6.5c Tether ropes, water bags and the garden hose (D186)
+### 6.5c Tether ropes, water bags and the garden hose (D187)
 
 A flying camera drone's {tether} puts a rope over the wood straight below it: the knot sits on the underside of the
 bark (a segment and a piece-local point, as rope nodes are), and the rope hangs straight down to its tie point,
@@ -1419,7 +1419,7 @@ The HUD and lobby name controls for whichever device was touched last
 | On the rope tail: ease grip / haul in / wraps | left mouse / right mouse / ↑ ↓ | RT / LT / D-pad ↑ ↓ |
 | Settings menu | Tab | Back |
 | Take a tube salad (at a chipper's rack) / give it (looking at a player) | R | X |
-| Water bags and hose (D186): take a bag (chipper's bag rack), tie it on (a tether's end), put it down; take the hose (spigot), fill the bag looked at, put it down; with no hose, let a bag's water out, or untie / pick up an empty one | R | X |
+| Water bags and hose (D187): take a bag (chipper's bag rack), tie it on (a tether's end), put it down; take the hose (spigot), fill the bag looked at, put it down; with no hose, let a bag's water out, or untie / pick up an empty one | R | X |
 | Flying the drone: hang a tether rope over the branch below | T | D-pad ↓ |
 | Eat the tube salad in hand | left mouse | RT |
 | Respawn player | Tab menu button | Tab menu button |

@@ -550,6 +550,54 @@ export const TESTS = [
     view: (p) => ({ target: [p.L * 0.6, p.L + 1.5, 0], dist: p.L * 1.6 + 2, yaw: 0, pitch: 0.15 }),
   },
   {
+    id: 'FM-07', title: 'No lanyard: a person stands and walks on a level or gently sloping limb without sliding off', time: 14,
+    params: {
+      slope: P([-15, 15], [-35, 35], 0, '°'), D: P([0.2, 0.4], [0.08, 0.5], 0.25, 'm'),
+      tilt: P([0, 40], [0, 65], 20, '°'), walk: P(list(0, 1), list(0, 1), 1, ''), aim: P([-5, 5], [-15, 15], 0, '°'),
+    },
+    // walking straight on, a body set down far round the side of a tapering limb ends up off its top: a walker
+    // keeps to the top, so a walk starts at most 25° round
+    fix(p, mode) { if (mode === 'must' && p.walk) p.tilt = Math.min(p.tilt, 25); return p; },
+    async run(env, p) {
+      const ctx = await env.ctx(), sim = ctx.sim, L = 3, m = ctx.limb(L, p.D, p.slope * DEG, 0.6);
+      await ctx.run(1);
+      // set down at 0.25 L, off to the side (+z) so that the body rests on the bark at `tilt` from straight up
+      // (the bottom of the body's capsule on the round of the limb), the feet just touching
+      const e = m.segAt(0.25 * L), te = Math.min(1, Math.max(0, (0.25 * L - e.h0) / e.L)), q = sim.segToWorld(e.s, lerp3(e.s.a, e.s.b, te));
+      const r = segRadius(e.s, te), R = r + CFG.P_RADIUS + 0.002, sd = R * Math.sin(p.tilt * DEG), up = R * Math.cos(p.tilt * DEG);
+      const who = sim.players.add(2, 'Climber', 0xe8a03a, [], false, [q.x, q.z]);
+      who.body.setTranslation({ x: q.x, y: q.y + up + CFG.P_HALF, z: q.z + sd }, true);
+      who.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      // walk out along the limb (towards +x is yaw -90°) to 0.6 L, then stand; or stand all along
+      const inp = { mx: 0, my: 0, yaw: -Math.PI / 2 + p.aim * DEG, pitch: -0.2, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...who.input.c } };
+      const t0 = { ...who.body.translation() }, stop = q.x + 0.35 * L * Math.cos(p.slope * DEG);
+      let fell = null, walked = 0, maxSide = 0, x1 = null, s1 = null;
+      const c2 = (s) => ctx.world.segs.has(s.id);
+      ctx.actions.push((c) => {
+        inp.my = p.walk && c.t > 2 && who.body.translation().x < stop ? 1 : 0;
+        sim.players.setInput(2, { ...inp, c: { ...inp.c } });
+      });
+      ctx.hooks.push((c) => {
+        const t = who.body.translation();
+        if (fell === null && t.y < t0.y - 1.5) fell = +c.t.toFixed(2);
+        if (fell === null) { walked = Math.max(walked, t.x - t0.x); maxSide = Math.max(maxSide, Math.abs(t.z)); }
+        // where on the wood they stand (in the wood's own frame, so a limb that sways or sags does not count)
+        if (c.t > 9.5 && x1 === null) { const b = sim.players.onBark(who); if (b) { s1 = c.world.segs.get(b.seg); x1 = sim.segToLocal(s1, new THREE.Vector3(t.x, t.y, t.z)); } }
+      });
+      await ctx.run(12);
+      const t = who.body.translation(), x2 = s1 && c2(s1) ? sim.segToLocal(s1, new THREE.Vector3(t.x, t.y, t.z)) : null;
+      return { fell, walked: +walked.toFixed(2), side0: +sd.toFixed(3), slid: +(maxSide - sd - Math.max(0, walked) * Math.abs(Math.tan(p.aim * DEG))).toFixed(3),
+        creep: x1 && x2 ? +(Math.hypot(x2[0] - x1[0], x2[1] - x1[1], x2[2] - x1[2]) * 1000).toFixed(0) : null, held: held(ctx, m.topPiece()) };
+    },
+    judge: (m, p) => [
+      is('still up on the limb', m.fell === null, m.fell),
+      le('slid sideways off the top line by <= 0.15 m, past the walk\'s own drift (m)', m.slid, 0.15),
+      le('standing still at the end: creeps <= 20 mm over the bark in the last 2.5 s', m.creep ?? NaN, 20),
+      ...(p.walk ? [ge('walked out >= 0.7 m', m.walked, 0.7)] : []),
+    ],
+    view: () => ({ target: [1.5, 5, 0], dist: 6, yaw: 0, pitch: 0.2 }),
+  },
+  {
     id: 'FM-10', title: 'A notch steers a leaning trunk away from its lean', time: 40, interior: 48,
     params: {
       H: P([8, 20], [4, 30], FELL.H, 'm'), D: P([0.3, 0.7], [0.15, 1.2], FELL.D, 'm'), lean: P([0, 8], [0, 20], FELL.lean, '°'),

@@ -3583,7 +3583,56 @@ ceiling of 1.3 P_pl a thin limb sags 25-30° to where the lever is short enough 
 **Measured (must ranges, step cost aside):** FM-05 19/19, FM-06 18/25, FM-11 81/81, FM-24 49/49, FM-12 29/49,
 FM-10 110/113, FM-14 17/81 as before; FM-19 11/33 (6); FM-04 8/49 (3). Smoke as main (FM-04, 14, 19 fail there too).
 
-## D186 — Drone tether ropes, water bags, the spigot and its garden hose (2026-12-03)
+## D186 — Boots grip bark: a friction value for boot on bark; on wood the walk follows the grain and stands still on the wood (2026-12-03)
+
+**Owner's ask:** climbers slip too easily walking on limbs without a lanyard; raise boot-on-bark friction so a
+level or gently sloping limb can be stood and walked on, with the value in config and the Tab menu.
+
+**Found:** the body has no friction of its own (the legs are all its traction, D102). The legs worked on a face up to
+`WALK_SLOPE` (45°) and past that nothing held at all. On a round limb the body rests on the bark's shoulder as soon as
+it is off the top line, so a few cm off centre (more on a limb that tapers under a walker going straight) it was on
+ice and slid off. Three more things made limbs slippery, all in the legs, all fixed here:
+- The walk followed the tilted face under the body: on the side of a limb that face slants across the limb, so a walk
+  along it ran into the bark and the contact pushed the walker off sideways.
+- The legs held against gravity along the face the ray down from the middle saw; the bark actually pushing (two
+  segments at a join, or the shoulder) leant another way, and the difference crept the body downhill about 1 cm/s
+  for good.
+- The legs held still in the air, not on the wood: a limb that sways walked out from under its walker.
+
+**Built (`players.walk`, `onBark`, `barkDrag`):**
+- `BOOT_BARK_MU` (1.5, Tab menu "Boots on bark: friction"): on wood the legs stand on a face up to atan(mu) (56° at
+  1.5) when that is steeper than `WALK_SLOPE`; past it, bark drags on sliding soles with mu x the push between them
+  (from the contact impulses, at least the weight's share into the bark), against the slide over the bark, and the
+  wood gets the same push back (`sim.applyForce`).
+- The face the legs work on, on wood, is the way the bark pushes: the contacts' normals weighted by how hard each
+  pushed (`onBark`), so the hold matches what the contacts do and nothing creeps.
+- On wood the walk climbs or drops as the wood's axis does (not the tilted face), and is measured against the wood's
+  own speed under the feet.
+
+Ground (terrain, pavers, roofs) is unchanged: `WALK_SLOPE` alone, as before. Side effect, unreviewed: standing on
+a loose log that rolls, you now go with its bark (as a log-roller does) instead of holding still in the air above it.
+A downed or shaken player on a limb (no control) also gets the bark's drag now, so slides off more slowly.
+
+**Why a value on the legs, not friction on the collider:** the body's zero friction is what lets the legs push and
+pull logs and the chipper (D102); a collider friction would also drag every log a player brushes. Another
+thread's "one shape for wood" rework changes the colliders, not this.
+
+**Measured:** new FM-07 (a player set down on a limb 0-40° round its side, standing or walking out along it, level or
+±15°, D 0.2-0.4 m): 47/49 must cases pass. With the old legs, an earlier draft of the box (D from 0.15 m, walks
+from up to 40° round) failed 10/49: every walk from 40° round fell off; the old legs cannot run the final test, which
+reads `onBark`. Standing creep on bark: 0 mm (was 23-30 mm over 2.5 s on a
+downhill limb). Smoke as on main (FM-04, FM-14, FM-19 fail on main too).
+
+**Open:**
+1. The 2 FM-07 misses: walking out 25° round a 20 cm limb tilted ±15°: the walker is thrown up at a join between
+   segments (a bump in the colliders), lands further round, and runs off near the thin tip. Thin limbs (15 cm and
+   under) do this more. The "one shape for wood" rework (tapered hulls, no joins) should remove the bump.
+2. Walking straight on along a limb that tapers takes the walker round its side; a player steers back to the top.
+   Nothing steers for them.
+3. Unreviewed: the default 1.5. Real rubber on dry bark is nearer 0.6-0.9; the old feel was "anything to 45°, nothing
+   past it", which 1.5 keeps and adds grip to 56° and drag past it.
+
+## D187 — Drone tether ropes, water bags, the spigot and its garden hose (2026-12-03)
 
 **Owner's ask:** a tether button on the drone that hangs a rope over a branch (skipping the throw weight and the
 slipknot); a drone crashing into a rope breaks it and unloads it (the remote untie); water bags on the chipper by

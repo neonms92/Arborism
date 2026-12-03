@@ -1,4 +1,4 @@
-// Host only: tether ropes, water bags, the spigot and its garden hose (D186). The layout is world.water
+// Host only: tether ropes, water bags, the spigot and its garden hose (D187). The layout is world.water
 // (model/water.js), changed by events; here are the rules.
 //
 //   - A flying drone's {tether} puts a rope over the first wood thick enough straight below it (TETHER_REACH): tied

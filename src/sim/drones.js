@@ -123,7 +123,7 @@ export class Drones {
       const h = this.sweep(p, prev, cur, st.clear);
       if (h !== null) { this.end(p, 'crash', cur, this.what(h)); continue; }
       if (sim.lines.touches(prev, cur, CFG.DRONE_R)) { this.end(p, 'crash', cur, 'a power line'); continue; }
-      // ropes (D186): it breaks, and so does the rope (a tether comes down with its bags: the remote untie; the rigging
+      // ropes (D187): it breaks, and so does the rope (a tether comes down with its bags: the remote untie; the rigging
       // line is cut as a saw cuts it). A water bag only breaks the drone (the balloon does not burst)
       const rr = CFG.DRONE_R + CFG.ROPE_RADIUS, A = (v) => [v.x, v.y, v.z];
       const tw = sim.water.spans().find(([a, b]) => segDist(prev, cur, A(a), A(b)) < rr);

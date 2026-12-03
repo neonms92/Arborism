@@ -60,7 +60,7 @@ export class ChipperView {
     this.saladGeo = saladGeometry();
     this.saladMat = lam(0x3fae3a);
     for (const c of S.SALADS) { const m = new THREE.Mesh(this.saladGeo, this.saladMat); m.position.set(...c); rack.push(m); }
-    // the bag rack beside it (D186): the same open box, a heap of limp latex water bags in it
+    // the bag rack beside it (D187): the same open box, a heap of limp latex water bags in it
     const BR = S.BAG_RACK;
     rack.push(box({ c: [BR.c[0], BR.c[1] - BR.h[1] + T, BR.c[2]], h: [BR.h[0], T, BR.h[2]] }, grey));
     rack.push(box({ c: [BR.c[0], BR.c[1], BR.c[2] + BR.h[2] - T], h: [BR.h[0], BR.h[1], T] }, grey));

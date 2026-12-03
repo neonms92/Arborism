@@ -13,7 +13,7 @@ const dz = (v) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEA
 
 // standard gamepad button index -> counter name
 // Movement is ESDF (E forward, S left, D back, F right). There are no tools: what a button does depends on what is looked at.
-// Q / LB: the camera drone (launch, park, fly again: src/drone.js); T (or D-pad down) while it flies: a tether rope (D186). Z opens the sticker dialog (stickerui.js).
+// Q / LB: the camera drone (launch, park, fly again: src/drone.js); T (or D-pad down) while it flies: a tether rope (D187). Z opens the sticker dialog (stickerui.js).
 // Enter / Start opens the chat box (view/chat.js, D172); while it is open the game takes no input, and the pad's
 // buttons work the box instead (CHAT_PAD).
 const PAD = { 0: 'jump', 1: 'drop', 2: 'interact', 3: 'rig', 4: 'drone', 5: 'punch', 12: 'wrapUp', 13: 'wrapDn' };
