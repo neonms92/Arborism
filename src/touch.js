@@ -244,13 +244,14 @@ Touch.prototype.droneButtons = function () {
   const b = this.b, view = this.drone;
   this.ropeMode = false; this.saw = false; this.eating = false;
   this.slider.style.display = 'none';
-  for (const k of ['saw', 'eat', 'wup', 'wdn']) show1(b[k], false);
-  for (const k of ['act', 'jump', 'letgo', 'rig', 'punch', 'cut']) { show1(b[k], true); b[k].classList.remove('dim'); }
+  for (const k of ['saw', 'eat', 'wup']) show1(b[k], false);
+  for (const k of ['act', 'jump', 'letgo', 'rig', 'punch', 'cut', 'wdn']) { show1(b[k], true); b[k].classList.remove('dim'); }
+  b.wdn.textContent = 'Tether';             // {wrapDn} while flying: a rope over the branch below (D187)
   b.act.textContent = 'To case'; b.jump.textContent = 'Up'; b.letgo.textContent = 'Down'; b.cut.textContent = 'Fast';
   b.rig.textContent = 'Top view'; b.punch.textContent = 'Iso view';
   b.rig.classList.toggle('on', view === 'top'); b.punch.classList.toggle('on', view === 'iso'); b.act.classList.toggle('on', view === 'case');
 };
-const LABELS = { jump: 'Jump', letgo: '⏳ Let go', cut: 'Cut', punch: 'Punch' };
+const LABELS = { jump: 'Jump', letgo: '⏳ Let go', cut: 'Cut', punch: 'Punch', wdn: 'Wrap −' };
 /** Back from the drone: the buttons' own captions again. */
 Touch.prototype.undrone = function () {
   for (const k in LABELS) this.b[k].textContent = LABELS[k];

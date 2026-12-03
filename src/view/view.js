@@ -38,6 +38,7 @@ import { WeedsView } from './weeds.js';
 import { Avatar, PLAYER_COLORS } from './avatar.js';
 import { GOE_NAME, GOE_COLOR } from '../model/loader.js';
 import { DroneView } from './drone.js';
+import { WaterView } from './water.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _c = new THREE.Color();
@@ -112,6 +113,7 @@ export class View {
     this.linesView = new LinesView(this.scene, world, this);       // power lines, and the flash when one snaps
     this.zonesView = new ZonesView(this.scene);                     // rings where fibre zones form, kerf debug labels (D159)
     this.lampsView = new LampsView(this.scene, world, this);       // streetlights, porch lights and windows at night
+    this.waterView = new WaterView(this.scene, this, world);     // tether ropes, water bags, the spigot and its hose (D187)
     this.droneView = new DroneView(this.scene, this);              // camera drones in the air, and buildings faded out of a drone's preset view
     // flying your drone (main.js sets these from src/drone.js): the camera's pose {p, yaw, pitch, fov} or null,
     // the buildings to fade, and how far the view must reach (a preset view looks from far off)
@@ -558,6 +560,7 @@ export class View {
       fp.position.set(0.26, -0.27, -0.62).applyQuaternion(this.camera.quaternion).add(this.camera.position);
       fp.quaternion.copy(this.camera.quaternion).multiply(_fpTilt);
     }
+    this.waterView.update(dt, aux, me, this.camera, !this.droneCam && !!mePos);
     this.adaptDraw();
     this.sky.update(dt, aux, this.camera);
     this.scene.background.copy(this.sky.color); this.fog.color.copy(this.sky.color);

@@ -11,7 +11,8 @@ import { cleanStickers } from '../model/stickers.js';
 
 // drone: launch the camera drone (with one out, the pilot's own machine parks it and flies it again: src/drone.js)
 // respawn, buyChip and buyBin are the Tab menu's "Respawn player", "Buy a new chipper" and "Buy a new chip bin" buttons (no key or button of their own)
-const COUNTERS = ['jump', 'interact', 'drop', 'rig', 'punch', 'wrapUp', 'wrapDn', 'drone', 'respawn', 'buyChip', 'buyBin'];
+// tether: a flying drone puts a rope over the branch under it (sim/water.js, D187); D-pad down ({wrapDn}) does it too while flying
+const COUNTERS = ['jump', 'interact', 'drop', 'rig', 'punch', 'wrapUp', 'wrapDn', 'drone', 'tether', 'respawn', 'buyChip', 'buyBin'];
 export function blankInput() {
   const c = {}; for (const k of COUNTERS) c[k] = 0;
   // sy, sp: how far the saw is swung from straight-ahead-and-level (rad)
@@ -625,6 +626,7 @@ export class Players {
     }
     // the buttons fly the drone while it is up (on the pilot's machine), and the press that parks it is not for here either;
     // the Tab menu's buttons still act
+    if (p.drFly && (pressed.tether || pressed.wrapDn)) sim.water.tether(p);   // (D187)
     if (p.drFly || p.drWas) for (const k of COUNTERS) if (k !== 'respawn' && k !== 'buyChip' && k !== 'buyBin') pressed[k] = false;
     p.drWas = !!p.drFly;
     if (pressed.drone) sim.drones.launch(p);     // (with one out, {drone} is for the pilot's machine: it parks it or flies it again)
@@ -691,7 +693,7 @@ export class Players {
       this.ground(p, inp, dt, control, pressed, aim);
     }
     if (standHint && !p.grab && p.mode === MODE.GROUND) p.prompt = standHint;
-    if (p.drFly) p.prompt = DRONE_PROMPT;
+    if (p.drFly) { const tp = sim.water.dronePrompt(p); p.prompt = DRONE_PROMPT + (tp ? '   ' + tp : ''); }
     if (p.ch && !p.ch.seen) p.ch = null;          // the action stopped being possible: start again
     p.rtPrev = inp.rt;
     const v = p.body.linvel(); p.vPre.set(v.x, v.y, v.z);
@@ -860,6 +862,8 @@ export class Players {
     const reach = aim && aim.dist < CFG.REACH;
     // a tube salad in hand goes first: {interact} on another player gives it to them (it takes the press)
     const sal = this.salad(p, inp, pressed);
+    // water bags, tether ropes and the garden hose (sim/water.js, D187): in hand or looked at, they have {interact}
+    const wat = control ? sim.water.act(p, pressed, aim) : '';
     // G.O.E. (D118): {interact} on the red button on his right shoulder switches him off or on; switched off, anywhere else grabs him
     // {rig} takes the tail; {interact} keeps doing whatever it does here (the take-tail hint rides alongside)
     // (a G.O.E. can grab a limp body, to pick up what was knocked out of his hands, D179; never presses a button)
@@ -872,7 +876,8 @@ export class Players {
     const radio = !printer && !cab && !p.grab && !p.chips && !p.bot && !bot ? sim.goe.aimRadio(p) : -1;
     // holding loose wood or a limp body, looking at a G.O.E. who is up and about (anyone's): {interact} hands it to him (D178)
     const hand = p.grab && !p.bot ? sim.goe.aimHand(p) : null;
-    if (printer) {
+    if (wat) first = wat;
+    else if (printer) {
       const st = sim.goe.printerState();
       if (pressed.interact && st === 'print') { p.chLock.add('lanyard'); sim.goe.press(p); }
       first = st === 'print' ? '{interact}: print a G.O.E.' : st === 'busy' ? 'Printing a G.O.E....' : `${CFG.GOE_MAX} G.O.E.s are out already: no more`;

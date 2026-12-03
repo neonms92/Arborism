@@ -176,10 +176,13 @@ export class Chippers {
     for (const u of this.units) {
       if (!u.body) continue;
       // the salad rack (no collider of its own): the ray against its box, unless something not of this chipper is in front
-      const rt = u.rackHit(o, d);
-      if (rt !== null && rt <= far + 1e-3 + (u.cols.has(h) ? 2 : 0) && (!best || rt < best.dist)) {
-        const point = o.clone().addScaledVector(d, rt);
-        best = { u, point, dist: rt, local: u.toLocal(point), grip: false, rack: true };
+      // (and beside it the bag rack, D187: bags: true)
+      for (const bags of [false, true]) {
+        const rt = u.rackHit(o, d, bags ? SHAPE.BAG_RACK : SHAPE.RACK);
+        if (rt !== null && rt <= far + 1e-3 + (u.cols.has(h) ? 2 : 0) && (!best || rt < best.dist)) {
+          const point = o.clone().addScaledVector(d, rt);
+          best = { u, point, dist: rt, local: u.toLocal(point), grip: false, rack: !bags, bags };
+        }
       }
     }
     if (best) return best;
@@ -436,10 +439,10 @@ export class Chipper {
   mass() { return this.body ? this.body.mass() : CFG.CHIP_MASS; }
 
   /** How far along the ray from o (world, unit d) it meets the salad rack's box, or null. */
-  rackHit(o, d) {
+  rackHit(o, d, R = SHAPE.RACK) {
     if (!this.body) return null;
     const lo = this.toLocal(o), t = this.body.translation(), ld = this.toLocal({ x: t.x + d.x, y: t.y + d.y, z: t.z + d.z });
-    const R = SHAPE.RACK; let t0 = 0, t1 = 8;
+    let t0 = 0, t1 = 8;
     for (let i = 0; i < 3; i++) {
       const lo_ = R.c[i] - R.h[i] - lo[i], hi = R.c[i] + R.h[i] - lo[i];
       if (Math.abs(ld[i]) < 1e-9) { if (lo_ > 0 || hi < 0) return null; continue; }

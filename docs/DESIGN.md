@@ -1121,6 +1121,26 @@ the first spot along the street where both fit (`'loader'` event; `world.loader`
   tree share counts hauled wood with chipped wood ("Tree cleared" once any is
   hauled), and so do the tree sticker's chopped share and the 100 % sticker.
 
+### 6.5c Tether ropes, water bags and the garden hose (D187)
+
+A flying camera drone's {tether} puts a rope over the wood straight below it: the knot sits on the underside of the
+bark (a segment and a piece-local point, as rope nodes are), and the rope hangs straight down to its tie point,
+`TETHER_END` over the ground when it is made. It does not route over wood or collide; it only needs where its knot
+is (`segToWorld` on the host, `nodeWorld` in the view), so it does not depend on how wood collides.
+
+Water bags are latex balloons that never burst: a ball holding their water (radius from the litres), hung on a short
+neck under the tie point. The tie point is `min(L, knot height − neck − 2r − BAG_CLEAR)` under the knot, so a
+growing balloon is never let down to the ground (the rope's end "moves up"). Everyone works that out from the model
+(`model/water.js hangLayout`); only structural changes are events (`tether`, `bag`, `hose`, `spigot`), and running
+water goes out as `bagw` at 5 Hz with aux `wa` naming who fills and what drains. Hanging bags pull straight down on
+the wood at the knot through `sim.applyForce`, like any other load.
+
+A spigot stands outside the house nearest the job tree; its hose's end can be taken anywhere and is drawn along the
+ground the way its holder walked (each machine keeps that trail). With it in hand {interact} fills the bag looked at
+(`BAG_FILL`), and puts the hose down anywhere else. Without it, {interact} on a bag with water lets the water out
+(`BAG_DRAIN`), and on an empty one unties or picks it up. A drone that flies into a tether or the rigging line
+breaks, and the rope parts: a tether comes down and its bags drop where they hung (the remote untie).
+
 ### 6.6 Breakable structures: sheds, fences and houses
 
 Structures (`model/builds.js`, `sim/builds.js`, `view/builds.js`) are built
@@ -1399,6 +1419,8 @@ The HUD and lobby name controls for whichever device was touched last
 | On the rope tail: ease grip / haul in / wraps | left mouse / right mouse / ↑ ↓ | RT / LT / D-pad ↑ ↓ |
 | Settings menu | Tab | Back |
 | Take a tube salad (at a chipper's rack) / give it (looking at a player) | R | X |
+| Water bags and hose (D187): take a bag (chipper's bag rack), tie it on (a tether's end), put it down; take the hose (spigot), fill the bag looked at, put it down; with no hose, let a bag's water out, or untie / pick up an empty one | R | X |
+| Flying the drone: hang a tether rope over the branch below | T | D-pad ↓ |
 | Eat the tube salad in hand | left mouse | RT |
 | Respawn player | Tab menu button | Tab menu button |
 | Get on the grapple loader (looking at it) | R | X |

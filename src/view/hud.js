@@ -18,13 +18,14 @@ const NAMES = {
   eat: ['Left mouse', 'RT', 'Eat salad'],          // {throttle} with a tube salad in hand and the saw not planted
   wraps: ['Up / Down arrows', 'D-pad up / down', 'Wrap + / −'],
   drone: ['Q', 'LB', 'Drone'],                    // the camera drone: launch, park, fly again (also the button top right)
+  tether: ['T', 'D-pad down', 'Tether'],          // flying the drone: a rope over the branch under it (D187)
   menu: ['Tab', 'Back', '⚙'],
   chat: ['Enter', 'Start', 'the chat button'],   // the chat box (view/chat.js)
 };
 // on the rope tail the saw's buttons are not shown: the slider does their work
 const TOUCH_ROPE = { raise: 'Slider up', throttle: 'Slider down' };
 // flying the camera drone the buttons wear other captions (touch.js droneButtons)
-const TOUCH_DRONE = { jump: 'Up', drop: 'Down', throttle: 'Fast', rig: 'Top view', punch: 'Iso view', interact: 'To case', drone: 'Park' };
+const TOUCH_DRONE = { jump: 'Up', drop: 'Down', throttle: 'Fast', rig: 'Top view', punch: 'Iso view', interact: 'To case', drone: 'Park', tether: 'Tether' };
 // quantities: kind -> [SI unit, imperial factor, imperial unit, decimals]. Host text writes {kind:value} in SI.
 const UNITS = {
   speed: ['m/s', 2.23694, 'mph', 1],

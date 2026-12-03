@@ -363,14 +363,14 @@ const HELP = '{move} move / climb   {look} look   hold {interact}: spur in / mov
   'salad rack on the chipper: {interact} takes a tube salad, {eat} eats it, {interact} on another player gives it (heals, even when DOWN)   ' +
   'grapple loader, a skid steer (parked in the street by the log truck): {interact} on it gets on, {move} drives, {interact} grabs and lifts overhead, then lets go and lowers, {jump} gets off; logs left in the truck are hauled away   ' +
   'on the rope tail: {throttle} ease, {raise} haul, {wraps} wraps   ' +
-  '{drone} (or the drone button, top right) launches your camera drone, parks it and flies it again; flying, {rig} sends it to a top view, {punch} to an isometric one, {interact} back to its case. It breaks on anything it touches but its case, or the ground taken slowly   ' +
+  '{drone} (or the drone button, top right) launches your camera drone, parks it and flies it again; flying, {rig} sends it to a top view, {punch} to an isometric one, {interact} back to its case, {tether} puts a tether rope over the branch below it. It breaks on anything it touches but its case, or the ground taken slowly   ' +
   '{chat} opens the chat box (on a Steam Deck, STEAM + X brings up the keyboard; the D-pad picks quick lines)   {menu} settings (Respawn player is in there)   Z: stickers';
 const TOUCH_HELP = '{move} move / climb   {look} look   the big button does what the prompt says (hold it to spur in or move the lanyard)   ' +
   'hold {drop} to let go of the tree   {rig}, {punch} and {raise} appear when they can be used; with the saw planted, {look} pivots the bar and hold {throttle} to press it in   ' +
   'at the chipper\'s salad rack the big button takes a tube salad; Eat salad eats it, and the big button gives it to a player you look at   ' +
   'on the grapple loader: {move} drives, the big button grabs and lifts, then lets go and lowers, {jump} gets off   ' +
   'on the rope tail: the slider hauls (up) and eases (down), {wraps}   ' +
-  'the drone button under {menu} launches your camera drone, parks it and flies it again; flying, Top view, Iso view and To case send it there. It breaks on anything it touches but its case, or the ground taken slowly   ' +
+  'the drone button under {menu} launches your camera drone, parks it and flies it again; flying, Top view, Iso view and To case send it there, Tether puts a rope over the branch below it. It breaks on anything it touches but its case, or the ground taken slowly   ' +
   'the chat button under the drone button opens the chat box   {menu} settings (Respawn player is in there)';
 let helpDevice = '', driveYaw = null;
 
@@ -380,7 +380,7 @@ function flyDrone(dt, inp) {
   droneQ = q;
   if (d && d.n !== pilot.n) {                      // the host put our case down: up it goes
     pilot.launch(inp, d);
-    hud.toast(describe('Drone up. {drone} parks it, {rig} top view, {punch} isometric view, {interact} back to its case', input.device));
+    hud.toast(describe('Drone up. {drone} parks it, {rig} top view, {punch} isometric view, {interact} back to its case, {tether} tether rope', input.device));
   } else if (!d && pilot.on) {                     // back in its case, or broken (the host says which)
     pilot.gone(inp); input.touch.undrone();
   } else if (press && pilot.on) {

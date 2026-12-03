@@ -60,6 +60,16 @@ export class ChipperView {
     this.saladGeo = saladGeometry();
     this.saladMat = lam(0x3fae3a);
     for (const c of S.SALADS) { const m = new THREE.Mesh(this.saladGeo, this.saladMat); m.position.set(...c); rack.push(m); }
+    // the bag rack beside it (D187): the same open box, a heap of limp latex water bags in it
+    const BR = S.BAG_RACK;
+    rack.push(box({ c: [BR.c[0], BR.c[1] - BR.h[1] + T, BR.c[2]], h: [BR.h[0], T, BR.h[2]] }, grey));
+    rack.push(box({ c: [BR.c[0], BR.c[1], BR.c[2] + BR.h[2] - T], h: [BR.h[0], BR.h[1], T] }, grey));
+    for (const sx of [-1, 1]) rack.push(box({ c: [BR.c[0] + sx * (BR.h[0] - T), BR.c[1], BR.c[2]], h: [T, BR.h[1], BR.h[2]] }, grey));
+    rack.push(box({ c: [BR.c[0], BR.c[1] - BR.h[1] * 0.55, BR.c[2] - BR.h[2] + T], h: [BR.h[0], 0.01, T] }, grey));
+    [[-0.1, 0xe8402a], [-0.03, 0x2f7fe0], [0.04, 0xf2c12e], [0.1, 0x3fb04a], [0.0, 0xe25fae]].forEach(([dx, c], i) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshPhongMaterial({ color: c, shininess: 70 }));
+      m.scale.set(1, 0.55, 1.6); m.position.set(BR.c[0] + dx, BR.c[1] - BR.h[1] + 0.03 + (i === 4 ? 0.03 : 0), BR.c[2] - 0.01); m.rotation.y = i; rack.push(m);
+    });
     parts.push(...rack);
     // the floodlights: a dark housing on a short bracket from the back hoop, its lens toward FLOOD_AIM. The lens is
     // named so each chipper's clone gets its own material (it glows with that chipper's lamps)
