@@ -33,6 +33,15 @@ export function cleanDrone(d) {
   return [d[0], d[1], d[2], d[3], d[4], Math.max(0, Math.min(100, d[5] || 0)), d[6] ? 1 : 0, v[0] * k, v[1] * k, v[2] * k];
 }
 const UP = new THREE.Vector3(0, 1, 0);
+/** Speed of the wood collider col at world point (px, py, pz) (zero on wood that does not move). */
+function woodVel(col, px, py, pz, out) {
+  const b = col.parent(); out.set(0, 0, 0);
+  if (!b) return out;
+  const lv = b.linvel(), av = b.angvel(), c = b.worldCom();
+  const rx = px - c.x, ry = py - c.y, rz = pz - c.z;
+  return out.set(lv.x + av.y * rz - av.z * ry, lv.y + av.z * rx - av.x * rz, lv.z + av.x * ry - av.y * rx);
+}
+const _e = new THREE.Vector3(), _f = new THREE.Vector3();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export class Players {
@@ -715,6 +724,55 @@ export class Players {
     return ok;
   }
 
+  /**
+   * The wood p's body rests on, if any (D185): n, the way the bark pushes on p (out of the bark, into p: the
+   * contacts' normals weighted by how hard each pushed last step; the one that points most up while none pushed),
+   * N, how hard (newtons), and col / seg, the wood touched with the hardest push. null when p touches no wood.
+   */
+  onBark(p) {
+    const sim = this.sim; let best = null, top = -2, big = -1;
+    const f = _f.set(0, 0, 0);
+    sim.rapier.contactPairsWith(p.col, (o) => {
+      const seg = sim.colSeg.get(o.handle); if (seg === undefined) return;
+      sim.rapier.contactPair(p.col, o, (man, flipped) => {
+        const k = man.numContacts(); if (!k) return;
+        let close = false, imp = 0;
+        for (let i = 0; i < k; i++) { if (man.contactDist(i) < 0.03) close = true; imp += man.contactImpulse(i); }
+        if (!close) return;
+        // the manifold's normal points from its first collider to its second: from p down into the bark
+        const nm = man.normal(), sg = flipped ? 1 : -1, nx = nm.x * sg, ny = nm.y * sg, nz = nm.z * sg;
+        f.x += nx * imp; f.y += ny * imp; f.z += nz * imp;
+        if (!best) best = { n: new THREE.Vector3(), N: 0, col: o, seg };
+        if (ny > top) { top = ny; if (imp <= 0 && big <= 0) best.n.set(nx, ny, nz); }
+        if (imp > big) { big = imp; best.col = o; best.seg = seg; }
+      });
+    });
+    if (!best) return null;
+    const fl = f.length();
+    if (fl > 1e-6) best.n.copy(f).divideScalar(fl);
+    best.N = fl / CFG.TICK;
+    return best;
+  }
+
+  /** Bark drags on p's sliding soles (D185): at most BOOT_BARK_MU x the push between them, against the slide; the wood gets it back. */
+  barkDrag(p, bark, dt, v) {
+    const sim = this.sim, body = p.body, n = bark.n, t = body.translation(), m = CFG.P_MASS;
+    // where the soles touch: the bottom of the capsule, along the normal
+    const px = t.x - n.x * CFG.P_RADIUS, py = t.y - CFG.P_HALF - n.y * CFG.P_RADIUS, pz = t.z - n.z * CFG.P_RADIUS;
+    const u = woodVel(bark.col, px, py, pz, _e);
+    // the slide: p's speed over the bark, along the bark
+    let sx = v.x - u.x, sy = v.y - u.y, sz = v.z - u.z;
+    const sn = sx * n.x + sy * n.y + sz * n.z; sx -= sn * n.x; sy -= sn * n.y; sz -= sn * n.z;
+    const sl = Math.hypot(sx, sy, sz); if (sl < 1e-5) return;
+    // the push between them: what the contacts carried last step, or at least the part of the weight into the bark
+    const N = Math.max(bark.N, m * CFG.GRAVITY * Math.max(0, n.y));
+    const cap = Math.max(0, CFG.BOOT_BARK_MU) * N * dt, want = m * sl, j = Math.min(cap, want) / sl;
+    if (j <= 0) return;
+    body.applyImpulse({ x: -sx * j, y: -sy * j, z: -sz * j }, true);
+    v.x -= sx * j / m; v.y -= sy * j / m; v.z -= sz * j / m;
+    sim.applyForce(bark.seg, { x: px, y: py, z: pz }, { x: sx * j / dt, y: sy * j / dt, z: sz * j / dt });
+  }
+
   ground(p, inp, dt, control, pressed, aim) {
     this.walk(p, inp, dt, control, pressed);
     if (control) this.act(p, inp, dt, pressed, aim);
@@ -722,16 +780,25 @@ export class Players {
 
   /** The legs: walking, standing on slopes and jumping, on the ground or on the rope tail. */
   walk(p, inp, dt, control, pressed) {
-    const sim = this.sim, body = p.body, t = body.translation(), v0 = body.linvel(), v = { x: v0.x, y: v0.y, z: v0.z };
+    const sim = this.sim, body = p.body, t0 = body.translation(), t = { x: t0.x, y: t0.y, z: t0.z }, v0 = body.linvel(), v = { x: v0.x, y: v0.y, z: v0.z };
     const hit = sim.rapier.castRayAndGetNormal(new sim.R.Ray(t, { x: 0, y: -1, z: 0 }), CFG.P_HALF + CFG.P_RADIUS + 0.12, true,
       undefined, undefined, undefined, body);
     // standing: ground under the middle, or anything under the body no steeper than WALK_SLOPE (the side of a ditch).
     // gn: the normal of what is stood on, for the legs below (read out before Rapier is called again)
     const gn = _a.set(0, 1, 0);
     if (hit) gn.set(hit.normal.x, hit.normal.y, hit.normal.z);
-    p.grounded = !!hit || this.footing(p, gn, CFG.WALK_SLOPE);
+    // boots on bark (D185): the soles grip bark with friction BOOT_BARK_MU, so on wood the legs stand on a face as
+    // steep as atan(BOOT_BARK_MU) when that is steeper than WALK_SLOPE. The bark's own contact normal is the support
+    // there (on a round limb the ray down from the middle sees a steeper face than the body rests on).
+    const bark = this.onBark(p), barkSlope = Math.max(CFG.WALK_SLOPE, Math.atan(Math.max(0, CFG.BOOT_BARK_MU)));
+    const onBark = !!bark && bark.n.y >= Math.cos(barkSlope) - 1e-3;
+    if (onBark && !(hit && gn.y >= Math.cos(barkSlope) - 1e-3)) gn.copy(bark.n);
+    p.grounded = onBark || !!hit || this.footing(p, gn, CFG.WALK_SLOPE);
     // what is under the middle can be steeper than the body stands on (an edge seen past a log): the legs then push across
-    if (gn.normalize().y < Math.cos(CFG.WALK_SLOPE) - 1e-3) gn.set(0, 1, 0);
+    if (gn.normalize().y < Math.cos(onBark ? barkSlope : CFG.WALK_SLOPE) - 1e-3) gn.set(0, 1, 0);
+    // past that (or with no control), bark still drags on the soles as they slide: up to BOOT_BARK_MU times the push
+    // between them, against the slide over the bark
+    if (bark && (!control || !p.grounded)) this.barkDrag(p, bark, dt, v);
     if (!control) { if (p.grounded) body.setLinvel({ x: v.x * 0.8, y: v.y, z: v.z * 0.8 }, true); return; }
     const speed = CFG.WALK * (p.inj >= INJ.HURT ? 0.45 : 1);
     const sy = Math.sin(inp.yaw), cy = Math.cos(inp.yaw);
@@ -748,7 +815,18 @@ export class Players {
       // The hold is a force, not an impulse, so the solver spreads it over the step as it does gravity (an impulse
       // that cancelled this step's gravity up front left the body creeping a few cm/s up the hill).
       const nx = gn.x, ny = gn.y, nz = gn.z, m = CFG.P_MASS, g = CFG.GRAVITY;
-      const wy = -(nx * wx + nz * wz) / ny;                                  // the walk, along the slope
+      let wy = -(nx * wx + nz * wz) / ny;                                    // the walk, along the slope
+      // on wood the walk climbs or drops as the wood's grain does (D185): on a round limb the face under the body
+      // tilts across the limb, and a walk along that face would run into the bark and be pushed off sideways
+      const wcol = onBark ? bark.col : hit && sim.colSeg.has(hit.collider.handle) ? hit.collider : null;
+      const wseg = wcol && sim.world.segs.get(sim.colSeg.get(wcol.handle));
+      if (wseg) {
+        const a = sim.segDirToWorld(wseg, segAxis(wseg), _d), ah = Math.hypot(a.x, a.z);
+        if (ah > 1e-3 && Math.abs(a.y) / ah <= Math.tan(barkSlope)) wy = a.y / ah * (wx * a.x + wz * a.z) / ah;
+        // ...and stands still on the wood, not in the air: a limb that sways or sags carries the walker with it
+        const u = woodVel(wcol, t.x, t.y - CFG.P_HALF - CFG.P_RADIUS, t.z, _e);
+        v.x -= u.x; v.y -= u.y; v.z -= u.z;
+      }
       const vn = v.x * nx + v.y * ny + v.z * nz;                             // v off the plane is the contact's business
       const ix = m * (wx - (v.x - vn * nx)), iy = m * (wy - (v.y - vn * ny)), iz = m * (wz - (v.z - vn * nz));
       const hx = -m * g * ny * nx, hy = m * g * (1 - ny * ny), hz = -m * g * ny * nz;   // −(gravity along the plane)

@@ -290,6 +290,7 @@ export const CFG = {
   STICKER_MAX: 40,         // most stickers a helmet carries (the oldest go first)
   WALK: 3.5, JUMP: 3.4,
   WALK_SLOPE: 0.785,       // rad (45°): ground up to this steep is stood on (the legs work on it)
+  BOOT_BARK_MU: 1.5,       // friction of boots on bark (D185): on wood the legs stand on faces up to atan(this) steep (56° at 1.5) if over WALK_SLOPE, and past that the bark drags on sliding soles with this times the push between them
   JUMP_SLOPE: 1.22,        // rad (70°): sliding on ground up to this steep (a ledge face), a jump still pushes off it
   CLIMB: 1.1,              // m/s along the stem
   AROUND: 1.4,             // m/s around the stem

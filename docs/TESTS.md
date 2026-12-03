@@ -251,6 +251,21 @@ player body, not a test force.
   folds more than 30° down. Between: not judged.
 - **Time:** 8 s.
 
+### FM-07 Standing and walking on a limb without a lanyard
+
+*Why:* climbers slipped off limbs too easily (owner, 2026-12-03, D185): a person must stand and walk on a level or
+gently sloping limb without sliding off.
+
+- **Scenario:** Limb(3 m, D, slope), taper 0.6. An 85 kg player is set down on the bark at 0.25 L, `tilt` round
+  the side of the limb (the body's capsule resting on the bark there). They stand for 12 s, or (`walk`) walk out
+  along the limb, `aim` off its line, from 2 s until 0.6 L and then stand.
+- **Parameters:** slope -15 – 15°, D 0.2 – 0.4 m, tilt 0 – 40° (25° at most when walking), walk 0 / 1, aim
+  -5 – 5° (must-pass). Explore: slope ±35°, D 0.08 – 0.5 m, tilt 0 – 65°, aim ±15°.
+- **Pass if:** they stay up on the limb; slide no more than 0.15 m further off its top line than the walk's own
+  drift; creep no more than 20 mm over the bark (in the wood's own frame) in the last 2.5 s; and, walking, get at
+  least 0.7 m out.
+- **Time:** 12 s.
+
 ### FM-05 Cracked but holding
 
 *Why:* "A limb cracks and sags but holds" (DESIGN 3.3) needs the live solver
