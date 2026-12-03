@@ -921,6 +921,23 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   Before the fix (main at PR #145, bark drawn as it was then): 9 / 100; a level cut 60 % through left the bark
   whole at every place the bar crossed it, and steep cuts left 20 – 50 % of the crossed bark standing.
 
+### FM-65 A drone hangs a tether over a limb; a water bag on it weighs on the limb and never touches the ground; flying into the rope brings it down
+
+*Why (owner, 2026-12-03, D185):* a tether button on the drone hangs a rope over a branch; water bags (latex
+balloons that never burst) tied to its end load the branch, and their tie point moves up the rope so the balloon
+never touches the ground; crashing a drone into the rope breaks it and unloads it.
+
+- **Scenario:** a level limb 3 m long and 20 cm thick, 4.5 m up. Player 1's drone flies (poses sent as the pilot's
+  machine sends them) over the limb X m out and presses {tether}. A bag with W litres is tied on; 3 s later the
+  drone flies out to the side, down to 2 m over the ground and level through the rope.
+- **Parameters:** W 5 – 200 L (explore 0 – 900: past about 570 L the ball no longer fits under the rope's end), X 1 –
+  2.5 m (explore 0.5 – 2.8).
+- **Pass if:** the press hung a rope; its end hung at `TETHER_END` over the ground (5 cm); the load on the limb at
+  the knot was the bag's weight (1 %); the limb gave under it; the ball's bottom stayed `BAG_CLEAR` (less 1 cm) or
+  more off the ground; flying into the rope broke the drone, brought the rope down, and left the bag on the ground
+  with all its water.
+- **Measured on 2026-12-03:** 21 / 21 must points (60 L at 2 m: the limb gave 14 mm, the ball 63 cm clear).
+
 ### FM-64 G.O.E. radio boxes: each new G.O.E. gets one; {interact} on it from the ground takes him over
 
 *Why (owner, 2026-12-02, D180):* radio boxes on the printer wall show who owns each G.O.E. and let anyone take him

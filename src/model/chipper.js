@@ -45,6 +45,8 @@ export const SHAPE = {
   // holding three tube salads standing up (SALADS: their centres; radius SALAD_R, half height SALAD_H). Players take
   // one with {interact}; the rack never runs out. It has no collider: it is reached by a ray against this box.
   RACK: { c: [0.6, 0.1, -0.74], h: [0.2, 0.14, 0.09] },
+  // The bag rack (D185): the same kind of box beside it, toward the hopper, full of empty water bags (latex balloons)
+  BAG_RACK: { c: [0.13, 0.1, -0.74], h: [0.17, 0.14, 0.09] },
   SALADS: [[0.47, 0.09, -0.76], [0.6, 0.09, -0.76], [0.73, 0.09, -0.76]], SALAD_R: 0.045, SALAD_H: 0.11,
   // The floodlights (D120): a pair of work lamps on the back hoop of the roll cage, one each side, aimed down past the
   // hopper at the ground beside it where the wood is fed. FLOOD_AT: where the lamp sits on the hoop (degrees from the
@@ -87,6 +89,7 @@ export function frameParts() {
   for (let i = 0; i + 1 < CHUTE.length; i++) cap(CHUTE[i], CHUTE[i + 1], CHUTE_R);
   out.push({ c: [0.75, 0.6, 0], h: [0.45, 0.15, 0.55] });                   // the engine cover
   out.push({ c: SHAPE.RACK.c, h: SHAPE.RACK.h });                            // the salad rack
+  out.push({ c: SHAPE.BAG_RACK.c, h: SHAPE.BAG_RACK.h });                    // the bag rack (D185)
   return out;
 }
 

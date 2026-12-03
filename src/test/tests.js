@@ -1315,6 +1315,64 @@ export const TESTS = [
     view: (p) => ({ target: [6 + TRUCK.RADIO.x[1], 2, 0.5], dist: 4, yaw: 0.3, pitch: 0.2 }),
   },
   {
+    id: 'FM-65', title: 'A drone hangs a tether over a limb; a water bag on it weighs on the limb and never touches the ground; flying into the rope brings it down', time: 12,
+    params: { W: P([5, 200], [0, 900], 60, 'L'), X: P([1, 2.5], [0.5, 2.8], 2, 'm') },
+    async run(env, p) {
+      // a limb 3 m long and 20 cm thick, level, 4.5 m up. Player 1's drone flies (as the pilot's machine sends it) over
+      // the limb X m out and presses {tether}; a bag with W litres is tied on (as {interact} would after the hose).
+      // Then the drone flies level through the rope 2 m over the ground
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, pl = sim.players, m0 = ctx.limb(3, 0.2, 0);
+      pl.add(1, 'Pilot', 0x3a9be8, [], false, [-6, 3]);
+      await ctx.run(0.5);
+      sim.drones.launch(pl.list.get(1));
+      await ctx.run(0.1);
+      const top = m0.pointAt(p.X).y + 0.1 + 0.5, q = pl.list.get(1);
+      let dr = [p.X, top, 0, 0, -0.3, 0, 0, 0, 0, 0], c = { ...q.input.c };
+      ctx.actions.push(() => { if (w.drones.has(1)) pl.setInput(1, { ...q.input, c: { ...c }, dr }); });
+      await ctx.run(0.2);
+      c = { ...c, tether: (c.tether || 0) + 1 };
+      await ctx.run(0.2);
+      const t = w.water.tethers[0], m = { tether: !!t, tieUp: NaN, load: NaN, sag: NaN, clear: NaN, broke: false, down: false, dropped: false, kept: NaN };
+      if (!t) return m;
+      const L0 = sim.water.layout(t), y0 = m0.pointAt(p.X).y;
+      m.tieUp = +(L0.tie[1] - sim.groundY(L0.tie[0], L0.tie[2])).toFixed(3);
+      const id = w.newId();
+      sim.emit({ t: 'bag', id, c: 0, w: p.W, at: { t: t.id } });
+      await ctx.run(3);
+      const L = sim.water.layout(t), e = L.bags[0];
+      const ld = sim.loads.filter((l) => l.seg === t.seg).reduce((a, l) => a + l.f[1], 0);
+      m.load = +(-ld / CFG.GRAVITY).toFixed(2);
+      m.sag = +(y0 - m0.pointAt(p.X).y).toFixed(5);
+      m.clear = +(e.c[1] - e.r - sim.groundY(e.c[0], e.c[2])).toFixed(3);
+      // through the rope, 2 m up, from 1.5 m one side to 1.5 m the other (+z)
+      const y2 = sim.groundY(L.tie[0], 0) + 2, t0 = ctx.t;
+      // (out to the side over the limb first, then down, then across)
+      const lerp = (a, b, k) => a + (b - a) * Math.min(1, Math.max(0, k));
+      ctx.actions.push(() => {
+        const s = ctx.t - t0;
+        dr = s < 0.4 ? [p.X, top, lerp(0, -1.5, s / 0.4), 0, 0, 0, 0, 0, 0, 0] : s < 0.8 ? [p.X, lerp(top, y2, (s - 0.4) / 0.4), -1.5, 0, 0, 0, 0, 0, 0, 0]
+          : [L.tie[0], y2, lerp(-1.5, 1.5, s - 0.8), 0, 0, 0, 0, 0, 0, 3];
+      });
+      await ctx.run(2.5, () => !w.drones.has(1));
+      m.broke = !w.drones.has(1);
+      m.down = !w.water.tethers.length;
+      const b = w.water.bags.find((x) => x.id === id);
+      m.dropped = !!(b && b.at.g); m.kept = b ? b.w : NaN;
+      return m;
+    },
+    judge: (m, p) => [
+      is('{tether} over the limb hangs a rope from it', m.tether, m.tether),
+      le('its end hangs at hand height (m over the ground)', Math.abs(m.tieUp - CFG.TETHER_END), 0.05),
+      le('the bag weighs on the limb at the knot (kg)', Math.abs(m.load - p.W - CFG.BAG_M0), 0.01 * p.W + 0.01),
+      ge('...and the limb gives under it (m)', m.sag, p.W >= 5 ? 1e-5 : -1e-3),
+      ge('the balloon stays off the ground however big (m clear)', m.clear, CFG.BAG_CLEAR - 0.01),
+      is('flying into the rope breaks the drone', m.broke, m.broke),
+      is('...and brings the rope down', m.down, m.down),
+      is('...with the bag on the ground, still full', m.dropped && Math.abs(m.kept - p.W) < 1e-6, `${m.dropped} ${m.kept}`),
+    ],
+    view: (p) => ({ target: [p.X, 2.5, 0], dist: 7, yaw: 0.5, pitch: 0.15 }),
+  },
+  {
     id: 'FM-61', title: 'The saw cuts the bark where the bar goes through it, at any angle', time: 20,
     params: {
       WOOD: P(list('trunk', 'limb'), list('trunk', 'limb'), 'trunk'),

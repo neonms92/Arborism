@@ -3541,3 +3541,47 @@ FM-05 19/19 (was 0/19). FM-10 110/113 (107), FM-11 81/81 (80), FM-12 29/49, FM-2
    of its strength: the fibres learn of the joint's pull over `LIVE_LOAD_TAU`, and the light piece is yanked
    first. People standing on limbs are not hurt by this (their weight acts on far more wood).
 
+
+## D185 — Drone tether ropes, water bags, the spigot and its garden hose (2026-12-03)
+
+**Owner's ask:** a tether button on the drone that hangs a rope over a branch (skipping the throw weight and the
+slipknot); a drone crashing into a rope breaks it and unloads it (the remote untie); water bags on the chipper by
+the tube salads, tied to the rope's end, filled from a garden hose off a spigot (carried as far as you like, put
+down in a small pile when used anywhere else), emptied by using a full bag without the hose, untied by using it
+empty, droppable and picked up again; bags are latex party balloons that never burst, so their size shows the
+weight; the tie point never lets a balloon touch the ground, and is cheated up the rope to keep it so.
+
+**Built (model/water.js, sim/water.js, view/water.js):**
+- `world.water` holds the spigot, the hose (coiled, in a hand, or in a pile), the tethers (knot on a segment,
+  piece-local like rope nodes, and rope length L) and the bags (litres, and tied / held / on the ground). Events
+  `spigot`, `hose`, `tether`, `bag`, `bagw`. Where a tether's end and its bags hang is worked out on every machine
+  from the knot's pose (`hangLayout`), so nothing about it is sent per frame. Water while it runs goes out as
+  `bagw` at 5 Hz; aux `wa` says who fills which bag and which let water out (the view draws the streams).
+- Tether: {tether} (T, D-pad down, touch "Tether") while flying casts straight down from the drone up to
+  `TETHER_REACH` for wood at least `TETHER_MIN_R` thick; the knot goes on the underside of the bark; the end hangs
+  `TETHER_END` over the ground. Wood standing straight up is refused (nothing to go over).
+- Loosely coupled to how wood collides (the one-shape work): the tether only needs a segment and a piece-local
+  point, placed and posed through `segToWorld` / `nodeWorld`; the rope hangs straight down and does not route
+  over wood or collide.
+- Hanging bags weigh on the wood at the knot, straight down, through `sim.applyForce` (a load on the standing tree,
+  a steady force on loose wood). A bag whose knot is too low for it to hang (its wood lying on the ground) sits on
+  the ground beside it and weighs nothing on it.
+- Balloon: radius from the water (a litre is a kilogram; 20 L is 34 cm across, 100 L 58 cm, 500 L about a metre),
+  `BAG_R0` limp when empty. The tie point is `min(L, knot height − neck − 2r − BAG_CLEAR)` below the knot.
+- A drone sweeping through a tether rope or the rigging line breaks (the usual crash: $200, sticker) and the rope
+  parts: a tether comes down with its bags dropped where they hung; the rigging line is cut as by a saw. Flying
+  into a water bag breaks only the drone. A running chain parts a tether rope as it does any rope.
+- The spigot stands just outside the wall of the house nearest the job tree, on the tree's side (else a few metres
+  from the trunk where there is room), placed by the host two ticks after the buildings (queries see them only
+  after a step). It has no collider, like the salad rack.
+- The hose is drawn along the ground the way its holder walked (each machine keeps that trail itself; walking
+  back within 0.8 m of a stretch pulls it in); a client that joins with the hose out sees it laid straight.
+
+**My choices (unreviewed):** {tether} on T / D-pad down / touch (the Wrap − button relabelled while flying);
+crashing into a rope also breaks the drone (the word was "crashing"); flying into a bag breaks the drone; the
+rigging line breaks too, not only tethers; `BAG_FILL` 0.4 L/s (24 L/min, a good spigot), `BAG_DRAIN` 1.5 L/s,
+`BAG_MAX` 1000 L, `TETHER_END` 1.2 m, `TETHER_MAX` 8, `BAG_COUNT` 12; several bags may hang from one tether in a
+bunch; the hose and a bag cannot both be in hand, and either one blocks grabbing wood ({interact} is theirs);
+filling stops when the holder walks off (reach + the bag's size); only one spigot and one hose; full bags cannot
+be picked up (let the water out first); the rack takes empty bags back; anyone down or leaving drops what they
+hold; a G.O.E. does nothing with any of it.

@@ -123,7 +123,7 @@ export function sawStep(sim, p, inp, dt, can, aim) {
   sw.ropeT = touching ? sw.ropeT + dt : 0;
   if (touching && sw.ropeT > CFG.ROPE_CUT_TIME) {
     sw.ropeT = 0;
-    if (touching === 'rope') sim.rope.cut(); else if (touching.line !== undefined) sim.lines.cut(touching.line, touching.k, p); else sim.players.cutLanyard(touching, p);
+    if (touching === 'rope') sim.rope.cut(); else if (touching.tether !== undefined) sim.water.cut(touching.tether); else if (touching.line !== undefined) sim.lines.cut(touching.line, touching.k, p); else sim.players.cutLanyard(touching, p);
   }
 }
 
@@ -131,6 +131,7 @@ export function sawStep(sim, p, inp, dt, can, aim) {
  *  whose lanyard it is | {line, k} (a live line: sawing through it shocks the sawyer)]. */
 function ropeSpans(sim, at, len = CFG.BAR_LEN) {
   const out = sim.rope.spans().map(([a, b]) => [a, b, 'rope']);
+  for (const [a, b, id] of sim.water.spans()) out.push([a, b, { tether: id }]);   // tether ropes (D185)
   if (at && sim.lines) out.push(...sim.lines.spans(at, len + 0.5));
   for (const q of sim.players.list.values()) {
     if (q.mode !== MODE.CLIMB) continue;

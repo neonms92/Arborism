@@ -465,6 +465,19 @@ export const CFG = {
   DRONE_LIGHTS: 2,         // how many drones nearest you shine real light (three lights each)
   DRONE_LIGHTS_PHONE: 1,   // the same on a phone or tablet
   DRONE_GHOST: 0.15,       // opacity of a building that stands between a top or isometric view and the tree
+  // tether ropes and water bags (model/water.js, sim/water.js, D185)
+  TETHER_REACH: 4,         // m below a flying drone that {tether} finds a branch to put a rope over
+  TETHER_MIN_R: 0.025,     // m: the thinnest wood a tether goes over (thinner is passed by: the weight slips off)
+  TETHER_END: 1.2,         // m over the ground that a new tether's end (its tie point) hangs: hand height
+  TETHER_MAX: 8,           // tethers up at once
+  BAG_FILL: 0.4,           // L/s a garden hose fills a bag at (24 L a minute: a good spigot on mains pressure)
+  BAG_DRAIN: 1.5,          // L/s out of a bag whose neck is let go
+  BAG_MAX: 1000,           // L: the most a bag takes (it never bursts; this is only a stop)
+  BAG_R0: 0.035,           // m: an empty bag's size (a limp balloon)
+  BAG_M0: 0.003,           // kg: the latex
+  BAG_NECK: 0.07,          // m from the tie point to the top of the ball
+  BAG_CLEAR: 0.1,          // m kept between a hanging ball and the ground: the tie point moves up the rope to keep it
+  BAG_COUNT: 12,           // bags out at once: a chipper's rack gives no more past this
 };
 
 // The values above as shipped, before the Tab menu loads saved settings over them (the test runner starts from these).
