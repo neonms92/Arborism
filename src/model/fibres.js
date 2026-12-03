@@ -16,7 +16,11 @@ export const INTACT = 0, CUT = 1;
 // not drawn and does not stop a saw.
 export const GONE_Z = 1e3;
 export const isGone = (b, i) => b.state[i] === CUT && b.zmin[i] <= -GONE_Z;
-export function setGone(b, i) { if (b.state[i] !== CUT) b.ncut++; b.state[i] = CUT; b.zmin[i] = -GONE_Z; b.zmax[i] = GONE_Z; }
+export function setGone(b, i) {
+  if (b.state[i] !== CUT) b.ncut++;
+  b.state[i] = CUT; b.zmin[i] = -GONE_Z; b.zmax[i] = GONE_Z;
+  if (b.sp) { b.sp[i] = null; b.se[i] = null; }
+}
 /** Fraction of a bundle's fibres that are really there (1 unless it has split lengthwise). */
 export function presence(b) { let g = 0; for (let i = 0; i < b.n; i++) if (isGone(b, i)) g++; return 1 - g / b.n; }
 
@@ -128,6 +132,13 @@ export function makeBundle(N, G = 0) {
     state: new Uint8Array(n),           // INTACT / CUT
     zmin: new Float32Array(n),          // for CUT fibres: axial extent of the wood removed (m from the segment base)
     zmax: new Float32Array(n),
+    // Everything the saw has taken out of each fibre (D188): sp[i] = [a0, b0, a1, b1, ...] m from the segment base, in
+    // order, any number of spans, each the middle of a kerf (as wide as the chain either side, gapOf) or the wood
+    // between two cuts that has fallen out; se[i] = the cut plane (index into pl) of each span's lower and upper edge,
+    // -1 not known. zmin..zmax is the one of them nearest the bundle's cut plane (at): what its fibres' solve uses.
+    // null: no fibre has more than its zmin..zmax (spansOf).
+    sp: null, se: null,
+    pl: null,                           // the planes the saw cut in: {z, u, v} (z = z + u X + v Y, X, Y the fibre's unit-radius place)
     lo: null, hi: null,                 // per-fibre drawn extent (m) once a split has trimmed them; null = whole segment
     sk: null,                           // per fibre [z0, z1]: where the saw went through it while a joint held the cut (D171), NaN = nowhere; null = none
     cg: null,                           // per fibre the slopes of the planes the saw cut its kerf's two edges in (setSlope, D171); null = none
@@ -182,13 +193,164 @@ export function slopeOf(b, i, which) {
   return b.cg && b.cg[k] === b.cg[k] ? [b.cg[k], b.cg[k + 1]] : null;
 }
 
-export function cutFibres(b, idx, z, g = null) {
-  for (let k = 0; k < idx.length; k++) {
-    const i = idx[k];
-    if (g) setSlope(b, i, g, b.state[i] === INTACT ? 2 : z[k] < b.zmin[i] ? 0 : z[k] > b.zmax[i] ? 1 : -1);
-    if (b.state[i] === INTACT) { b.state[i] = CUT; b.zmin[i] = b.zmax[i] = z[k]; b.ncut++; }
-    else { if (z[k] < b.zmin[i]) b.zmin[i] = z[k]; if (z[k] > b.zmax[i]) b.zmax[i] = z[k]; }
+/** The wood taken out of fibre i of bundle b: [a0, b0, a1, b1, ...] in order (D188). */
+export function spansOf(b, i) {
+  if (b.sp && b.sp[i]) return b.sp[i];
+  return b.state[i] === CUT ? [b.zmin[i], b.zmax[i]] : NONE;
+}
+const NONE = [];
+/** Does the wood taken out of fibre i reach [z0, z1] (within `pad` either side)? */
+export function inKerf(b, i, z0, z1 = z0, pad = 0) {
+  const sp = spansOf(b, i);
+  for (let k = 0; k < sp.length; k += 2) if (z1 > sp[k] - pad && z0 < sp[k + 1] + pad) return true;
+  return false;
+}
+/** Is fibre i taken out over the whole of [z0, z1]? */
+export function cutOver(b, i, z0, z1) {
+  const sp = spansOf(b, i);
+  for (let k = 0; k < sp.length; k += 2) if (sp[k] <= z0 + 1e-5 && sp[k + 1] >= z1 - 1e-5) return true;
+  return false;
+}
+function spanArrays(b) { if (!b.sp) { b.sp = new Array(b.n).fill(null); b.se = new Array(b.n).fill(null); } }
+/** Put fibre i's spans (and their edges' planes) in place, and its state and zmin..zmax from them. */
+export function setSpans(b, i, sp, se, zref) {
+  spanArrays(b);
+  const was = b.state[i] === CUT;
+  if (!sp || !sp.length) { b.sp[i] = null; b.se[i] = null; b.state[i] = INTACT; b.zmin[i] = b.zmax[i] = 0; if (was) b.ncut--; return; }
+  b.sp[i] = sp; b.se[i] = se || sp.map(() => -1);
+  b.state[i] = CUT; if (!was) b.ncut++;
+  primary(b, i, zref);
+}
+/** zmin..zmax of fibre i: of its spans, the one nearest zref (the bundle's cut plane). */
+export function primary(b, i, zref) {
+  const sp = b.sp && b.sp[i]; if (!sp || !sp.length || isGone(b, i)) return;
+  let best = 0, bd = Infinity;
+  for (let k = 0; k < sp.length; k += 2) { const d = zref < sp[k] ? sp[k] - zref : zref > sp[k + 1] ? zref - sp[k + 1] : 0; if (d < bd) { bd = d; best = k; } }
+  b.zmin[i] = sp[best]; b.zmax[i] = sp[best + 1];
+}
+/** Take [a, c] out of fibre i, its lower edge cut in plane pa and upper in pc: joined onto any span it reaches. */
+function addSpan(b, i, a, c, pa, pc, zref) {
+  if (isGone(b, i)) return;
+  const sp = spansOf(b, i).slice(), se = b.se && b.se[i] ? b.se[i].slice() : sp.map(() => -1), kw = CFG.KERF_WIDTH;
+  const out = [], oe = [];
+  let lo = a, hi = c, el = pa, eh = pc, placed = false;
+  for (let k = 0; k < sp.length; k += 2) {
+    if (sp[k + 1] < lo - kw) { out.push(sp[k], sp[k + 1]); oe.push(se[k], se[k + 1]); continue; }
+    if (sp[k] > hi + kw) { if (!placed) { out.push(lo, hi); oe.push(el, eh); placed = true; } out.push(sp[k], sp[k + 1]); oe.push(se[k], se[k + 1]); continue; }
+    if (sp[k] < lo) { lo = sp[k]; el = se[k]; }
+    if (sp[k + 1] > hi) { hi = sp[k + 1]; eh = se[k + 1]; }
   }
+  if (!placed) { out.push(lo, hi); oe.push(el, eh); }
+  setSpans(b, i, out, oe, zref);
+}
+/** The plane the fibres idx were cut in at z (the saw's slope g, dz per m across the stem, at radius R), as an index
+ *  into b.pl: an earlier plane if this lies in it (the same cut, a tick later), else a new one. -1: not a flat cut. */
+function cutPlane(b, Ly, idx, z, g, R) {
+  if (!idx.length) return -1;
+  const hu = g ? g[0] * R : 0, hv = g ? g[1] * R : 0;
+  let z0 = 0;
+  for (let k = 0; k < idx.length; k++) z0 += z[k] - hu * Ly.X[idx[k]] - hv * Ly.Y[idx[k]];
+  z0 /= idx.length;
+  // (one fibre and no slope: no plane can be told from it)
+  if (!g && idx.length < 2) return -1;
+  for (let k = 0; k < idx.length; k++) if (Math.abs(z[k] - (z0 + hu * Ly.X[idx[k]] + hv * Ly.Y[idx[k]])) > CFG.KERF_WIDTH) return -1;
+  if (!b.pl) b.pl = [];
+  for (let c = 0; c < b.pl.length; c++) { const q = b.pl[c]; if (Math.abs(q.z - z0) + Math.abs(q.u - hu) + Math.abs(q.v - hv) < CFG.KERF_WIDTH) return c; }
+  b.pl.push({ z: +z0.toFixed(4), u: +hu.toFixed(4), v: +hv.toFixed(4) });
+  return b.pl.length - 1;
+}
+
+/**
+ * Sever fibres idx[] at z[] (m from the segment base; a fibre listed twice is cut along the grain between the two).
+ * g: the slope of the plane the saw cut in; L, R: the segment's length and the radius there (D188).
+ * Each cut is a span of its own: two cuts through the same fibre leave the wood between them, unless the two cuts
+ * meet round it, so that it is cut free and falls out (a notch's wedge: closeWedges).
+ */
+export function cutFibres(b, idx, z, g = null, L = 0, R = 0) {
+  const Ly = layout(b.N, b.G), by = new Map();
+  for (let k = 0; k < idx.length; k++) {
+    const i = idx[k], r = by.get(i);
+    if (!r) by.set(i, [z[k], z[k]]); else { r[0] = Math.min(r[0], z[k]); r[1] = Math.max(r[1], z[k]); }
+  }
+  // (a cut along the grain is no plane across the stem)
+  const flat = [...by.values()].every((r) => r[1] - r[0] < 2 * CFG.KERF_WIDTH);
+  const fi = [], fz = [];
+  for (const [i, r] of by) { fi.push(i); fz.push((r[0] + r[1]) / 2); }
+  const c = flat ? cutPlane(b, Ly, fi, fz, g, R) : -1;
+  const zref = b.at * L;
+  for (const [i, r] of by) {
+    if (g) setSlope(b, i, g, b.state[i] === INTACT ? 2 : r[0] < b.zmin[i] ? 0 : r[1] > b.zmax[i] ? 1 : -1);
+    addSpan(b, i, r[0], r[1], c, c, zref);
+  }
+  closeWedges(b, Ly, zref);
+}
+
+/**
+ * Wood between two cuts through the same fibres falls out when the two cuts meet all round it (D188): a notch's two
+ * cuts meet along a line across the stem, and the wedge between them is free. It stays while anywhere round its
+ * edge the wood beside it still runs on between the two planes: two level cuts a hand apart, or a notch whose second
+ * cut has not yet reached the first. Each fibre's neighbours (ringGraph) stand for the wood round it.
+ */
+function closeWedges(b, Ly, zref) {
+  if (!b.sp || !b.pl) return;
+  const nb = neighbours(b.N, b.G), kw = CFG.KERF_WIDTH;
+  for (let pass = 0; pass < 4; pass++) {
+    let changed = false;
+    const tried = new Set();
+    for (let i = 0; i < b.n; i++) {
+      const sp = b.sp[i], se = b.se[i]; if (!sp || sp.length < 4) continue;
+      for (let k = 0; k + 2 < sp.length; k += 2) {
+        const c1 = se[k + 1], c2 = se[k + 2];
+        if (c1 < 0 || c2 < 0 || c1 === c2) continue;
+        const key = c1 * 4096 + c2; if (tried.has(key)) continue;
+        tried.add(key);
+        const P1 = b.pl[c1], P2 = b.pl[c2];
+        // the fibres with this piece of wood between those two cuts
+        const S = new Map();
+        for (let j = 0; j < b.n; j++) {
+          const sj = b.sp[j], ej = b.se[j]; if (!sj) continue;
+          for (let q = 0; q + 2 < sj.length; q += 2) if (ej[q + 1] === c1 && ej[q + 2] === c2) { S.set(j, q); break; }
+        }
+        // is any wood round it still there between the two planes?
+        let held = false;
+        for (const j of S.keys()) {
+          for (const m of nb[j]) {
+            if (S.has(m) || isGone(b, m)) continue;
+            const x = Ly.X[m], y = Ly.Y[m], za = P1.z + P1.u * x + P1.v * y + kw / 2, zb = P2.z + P2.u * x + P2.v * y - kw / 2;
+            if (zb - za <= kw) continue;
+            // (what of that stretch the fibre still has)
+            let left = zb - za;
+            const sm = spansOf(b, m);
+            for (let q = 0; q < sm.length; q += 2) left -= Math.max(0, Math.min(zb, sm[q + 1] + kw / 2) - Math.max(za, sm[q] - kw / 2));
+            if (left > kw) { held = true; break; }
+          }
+          if (held) break;
+        }
+        if (held || !S.size) continue;
+        for (const [j, q] of S) {
+          const sj = b.sp[j].slice(), ej = b.se[j].slice();
+          sj.splice(q + 1, 2); ej.splice(q + 1, 2);
+          setSpans(b, j, sj, ej, zref);
+        }
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) break;
+  }
+}
+
+const NEIGH = new Map();
+/** For each fibre of a bundle's layout, the fibres touching it (ringGraph): [j, ...]. */
+function neighbours(N, G) {
+  const key = N * 1000 + (G | 0);
+  let nb = NEIGH.get(key);
+  if (nb) return nb;
+  const gr = ringGraph(N, G), n = layout(N, G).n;
+  nb = Array.from({ length: n }, () => []);
+  for (let e = 0; e < gr.E; e++) { nb[gr.a[e]].push(gr.b[e]); nb[gr.b[e]].push(gr.a[e]); }
+  NEIGH.set(key, nb);
+  return nb;
 }
 
 /**
@@ -318,7 +480,11 @@ export function packBundle(b) {
   if (b.sk) for (let i = 0; i < b.n; i++) if (b.sk[2 * i] === b.sk[2 * i]) sk.push(i, +b.sk[2 * i].toFixed(4), +b.sk[2 * i + 1].toFixed(4));
   const cg = [];
   if (b.cg) for (let i = 0; i < b.n; i++) for (let w = 0; w < 2; w++) { const g = slopeOf(b, i, w); if (g) cg.push(i, w, +g[0].toFixed(3), +g[1].toFixed(3)); }
-  return { N: b.N, G: b.G, at: b.at, cut, lo: r(b.lo), hi: r(b.hi), sk, cg };
+  // (fibres with more than one span of wood taken out, and the planes their edges were cut in, D188)
+  const sp = [];
+  if (b.sp) for (let i = 0; i < b.n; i++) if (b.sp[i] && b.sp[i].length > 2 && !isGone(b, i)) sp.push([i, b.sp[i].map((v) => +v.toFixed(4)), b.se[i].slice()]);
+  const pl = b.pl ? b.pl.map((q) => [q.z, q.u, q.v]) : 0;
+  return { N: b.N, G: b.G, at: b.at, cut, lo: r(b.lo), hi: r(b.hi), sk, cg, sp, pl };
 }
 export function unpackBundle(o) {
   const b = makeBundle(o.N, o.G || 0);
@@ -328,5 +494,8 @@ export function unpackBundle(o) {
   if (o.hi) b.hi = Float32Array.from(o.hi);
   if (o.sk && o.sk.length) for (let k = 0; k < o.sk.length; k += 3) sawMark(b, [o.sk[k]], [o.sk[k + 1]], [o.sk[k + 2]]);
   if (o.cg && o.cg.length) for (let k = 0; k + 3 < o.cg.length; k += 4) setSlope(b, o.cg[k], [o.cg[k + 2], o.cg[k + 3]], o.cg[k + 1]);
+  if (o.pl) b.pl = o.pl.map((q) => ({ z: q[0], u: q[1], v: q[2] }));
+  // (zmin..zmax as packed: the span the bundle's solve uses)
+  if (o.sp) for (const [i, sp, se] of o.sp) { const z0 = b.zmin[i], z1 = b.zmax[i]; spanArrays(b); b.sp[i] = sp; b.se[i] = se; b.zmin[i] = z0; b.zmax[i] = z1; }
   return b;
 }

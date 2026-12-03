@@ -24,7 +24,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
 import { segAxis, segLen, segMass, segCentroidT, segParam, segRadius, lerp3, junctionStrength } from '../model/world.js';
-import { analyse, bundleBasis, layout, ringGraph, gapOf, barIn, makeBundle, fibreForces, isGone, INTACT, CUT } from '../model/fibres.js';
+import { analyse, bundleBasis, layout, ringGraph, gapOf, barIn, makeBundle, fibreForces, isGone, spansOf, INTACT, CUT } from '../model/fibres.js';
 import { Flex, frameApply, frameDir } from '../model/flex.js';
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -359,7 +359,9 @@ export class Structure {
         for (let i = 0; i < n; i++) { const d = (LJ.X[i] - x) ** 2 + (LJ.Y[i] - y) ** 2; if (d < bd) { bd = d; best = i; } }
         map[k] = best;
         if (gf.state[k] !== CUT || isGone(gf, k)) continue;
-        const a = off + gf.zmin[k], b = off + gf.zmax[k];
+        // (of its spans of wood taken out, the one nearest the face, D188)
+        const sp = spansOf(gf, k); let a = Infinity, b = -Infinity, bq = Infinity;
+        for (let q = 0; q < sp.length; q += 2) { const a1 = off + sp[q], b1 = off + sp[q + 1], d = a1 > 0 ? a1 : b1 < 0 ? -b1 : 0; if (d < bq) { bq = d; a = a1; b = b1; } }
         if (b < -reach || a > reach) continue;
         if (a < lo[best]) lo[best] = a;
         if (b > hi[best]) hi[best] = b;

@@ -13,7 +13,7 @@
 // loader: the grapple loader and the log truck, model/loader.js (null = none)
 // mark: the orange X sprayed on the job tree {c:[3] on its axis, n:[3] out to the paint}, piece-local (null = none)
 
-import { makeBundle, cutFibres, sawMark, setSlope, slopeOf, packBundle, unpackBundle, gridFor, layout, ringsOf, bundleBasis, CUT, isGone, setGone, presence } from './fibres.js';
+import { makeBundle, cutFibres, sawMark, setSlope, slopeOf, packBundle, unpackBundle, gridFor, layout, ringsOf, bundleBasis, CUT, isGone, setGone, presence, spansOf, setSpans, primary } from './fibres.js';
 import { CFG } from '../config.js';
 import { newPaving, crackPaver, packPaving, unpackPaving } from './pavers.js';
 import { addChips } from './chipper.js';
@@ -249,7 +249,8 @@ export class World {
       case 'cut': {                 // the saw severed fibres i[] at z[] (m from the segment base)
         const s = this.segs.get(ev.seg); if (!s) break;
         if (ev.at !== undefined) s.f.at = ev.at;
-        cutFibres(s.f, ev.i, ev.z, ev.g);
+        const zm = ev.z.reduce((a, x) => a + x, 0) / Math.max(1, ev.z.length), L = segLen(s);
+        cutFibres(s.f, ev.i, ev.z, ev.g, L, segRadius(s, Math.min(1, Math.max(0, zm / L))));
         break;
       }
       case 'kerf': {                // the saw cut fibres i[] at z[] of a segment whose cut a fibre zone's joint took (D171):
@@ -424,15 +425,34 @@ export class World {
       if (mk) { if ((mk[0] + mk[1]) / 2 < zc) sawMark(P, [i], [mk[0]], [mk[1]]); else sawMark(D, [i], [mk[0] - zc], [mk[1] - zc]); }
       if (old.state[i] !== CUT) continue;
       if (isGone(old, i)) { setGone(P, i); setGone(D, i); continue; }      // not in this wood on either side
-      const mid = (old.zmin[i] + old.zmax[i]) / 2;
       // parted at a saw cut: each side ends half a kerf back from where the bar went, the wood the chain took out
-      // (D171; before, the two faces met, and the bark ran on unbroken over the kerf)
-      if (parting) { P.hi[i] = Math.max(P.lo[i], old.zmin[i] - kh); D.lo[i] = Math.min(D.hi[i], old.zmax[i] - zc + kh); }
-      else if (mid < zc) { P.state[i] = CUT; P.zmin[i] = old.zmin[i]; P.zmax[i] = old.zmax[i]; P.ncut++; zp += mid; np++; }
-      else { D.state[i] = CUT; D.zmin[i] = old.zmin[i] - zc; D.zmax[i] = old.zmax[i] - zc; D.ncut++; zd += mid - zc; nd++; }
+      // (D171; before, the two faces met, and the bark ran on unbroken over the kerf). Its other cuts stay on the
+      // side they are on (D188).
+      const sp = spansOf(old, i), se = old.se && old.se[i] ? old.se[i] : sp.map(() => -1);
+      const ps = [], pe = [], ds = [], de = [];
+      for (let k = 0; k < sp.length; k += 2) {
+        if (parting && Math.abs(sp[k] - old.zmin[i]) < 1e-4 && Math.abs(sp[k + 1] - old.zmax[i]) < 1e-4) {   // (zmin/zmax are float32)
+          P.hi[i] = Math.max(P.lo[i], sp[k] - kh); D.lo[i] = Math.min(D.hi[i], sp[k + 1] - zc + kh);
+          continue;
+        }
+        const mid = (sp[k] + sp[k + 1]) / 2;
+        if (mid < zc) { ps.push(sp[k], sp[k + 1]); pe.push(se[k], se[k + 1]); if (!parting) { zp += mid; np++; } }
+        else { ds.push(sp[k] - zc, sp[k + 1] - zc); de.push(se[k], se[k + 1]); if (!parting) { zd += mid - zc; nd++; } }
+      }
+      // (a span the parting left behind its own face is gone with the wood the far side lost)
+      if (parting) {
+        for (let k = ps.length - 2; k >= 0; k -= 2) if (ps[k] >= P.hi[i]) { ps.splice(k, 2); pe.splice(k, 2); }
+        for (let k = ds.length - 2; k >= 0; k -= 2) if (ds[k + 1] <= D.lo[i]) { ds.splice(k, 2); de.splice(k, 2); }
+      }
+      if (ps.length) setSpans(P, i, ps, pe, 0);
+      if (ds.length) setSpans(D, i, ds, de, 0);
     }
+    // the planes the saw cut in go to both sides, each in its own place along its wood
+    if (old.pl) { P.pl = old.pl.map((q) => ({ ...q })); D.pl = old.pl.map((q) => ({ z: +(q.z - zc).toFixed(4), u: q.u, v: q.v })); }
     if (np) P.at = Math.min(0.96, zp / np / zc);
     if (nd) D.at = Math.min(0.96, zd / nd / (L - zc));
+    // (each fibre's solve uses its span nearest its bundle's new cut plane)
+    for (let i = 0; i < n; i++) { primary(P, i, P.at * zc); primary(D, i, D.at * (L - zc)); }
     // the wood below goes on bending as it was until its own load is next solved (host scratch; D159)
     if (old.e0 !== undefined) { P.e0 = old.e0; P.e1 = old.e1; P.e2 = old.e2; }
     s.f = P;
@@ -462,7 +482,16 @@ export class World {
       if (f.ncut) {
         if (!f.lo) { f.lo = new Float32Array(n); f.hi = new Float32Array(n).fill(L); }
         let gone = 0;
-        for (let i = 0; i < n; i++) if (f.state[i] === CUT) { if (isGone(f, i)) { gone++; continue; } f.lo[i] = Math.min(f.hi[i], f.zmax[i] + CFG.KERF_WIDTH / 2); f.state[i] = 0; }
+        for (let i = 0; i < n; i++) {
+          if (f.state[i] !== CUT) continue;
+          if (isGone(f, i)) { gone++; continue; }
+          // the wood starts above the kerf it parted at; a cut further up the fibre is still there (D188)
+          f.lo[i] = Math.min(f.hi[i], f.zmax[i] + CFG.KERF_WIDTH / 2);
+          const sp = spansOf(f, i), se = f.se && f.se[i] ? f.se[i] : sp.map(() => -1), ks = [], ke = [];
+          for (let k = 0; k < sp.length; k += 2) if (sp[k] > f.lo[i]) { ks.push(sp[k], sp[k + 1]); ke.push(se[k], se[k + 1]); }
+          if (ks.length) { setSpans(f, i, ks, ke, 0); gone++; }
+          else { f.state[i] = 0; if (f.sp) { f.sp[i] = null; f.se[i] = null; } }
+        }
         f.ncut = gone; f.at = 0;
       }
     }

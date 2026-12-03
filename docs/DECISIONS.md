@@ -3675,3 +3675,34 @@ bunch; the hose and a bag cannot both be in hand, and either one blocks grabbing
 filling stops when the holder walks off (reach + the bag's size); only one spigot and one hose; full bags cannot
 be picked up (let the water out first); the rack takes empty bags back; anyone down or leaving drops what they
 hold; a G.O.E. does nothing with any of it.
+
+## D188 — One shape for wood, step 1: every span of wood the saw took out of a fibre (2026-12-03)
+
+**Owner's choice:** move on to one shape for wood (plan doc, approved 2026-12-02), step 1 first: spans.
+
+**Before:** a fibre had one removed span, `zmin..zmax`, which every later cut through it widened. A notch's top cut
+and a back cut through the same fibres, or two level cuts a hand apart, took out all the wood between them, which
+was then neither drawn nor solved: wood the saw never went through vanished.
+
+**Built:**
+- `seg.f.sp[i]`: every span taken out of fibre i, in order (`[a0, b0, a1, b1, ...]`, m from the segment base);
+  `seg.f.se[i]`: the plane each span edge was cut in; `seg.f.pl`: the cut planes (`z + u X + v Y` in unit-radius
+  fibre coordinates). A new cut joins a span only within a kerf width of it. `zmin..zmax` stays, as the span nearest
+  the bundle's cut plane (`primary`), which the fibre solve keeps using.
+- Wood between two cuts falls out only when the two cuts meet all round it: no neighbouring fibre outside the cut
+  ones still has more than a kerf of wood between the two planes (`closeWedges`). A finished notch's wedge goes; a
+  half-made notch keeps it; two parallel cuts keep the disc between them unless both go right through (a cookie).
+- Readers: the saw's "already a kerf here" check (`inKerf`), the harness's covered check (`cutOver`), the bark (each
+  span a gap, each edge carried out to the skin along its own plane), splits and divides (each span goes to the side
+  it is on; the one the wood parted at becomes the two faces), the zone patch window (the span nearest the face), and
+  the network (`packBundle` sends fibres with more than one span, and the planes).
+
+**Found on the way:** `zmin`/`zmax` are float32 and spans plain numbers, so a parted span was not recognised by `===`
+and stayed behind as a cut on the stump side: a stray zone at the next joint down split a block of trunk off
+(FM-61 smoke 177 / 608 places left under bark, FM-13 failed). Compared within 1e-4 now.
+
+**Measured (must ranges, step cost aside), same as main for every one:** FM-61 31/33, FM-13 1/9, FM-05 19/19,
+FM-06 18/25, FM-11 81/81, FM-24 49/49, FM-12 29/49, FM-10 110/113, FM-14 17/81, FM-19 11/33. Smoke as main (FM-04,
+14, 19 fail there too; FM-22's idle p95 is at 1.2-1.9 ms on main as well, measured side by side).
+
+**Not yet:** collision still uses the segment's capsule (step 2, hulls per segment from these spans).
