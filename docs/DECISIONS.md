@@ -3457,6 +3457,39 @@ P_el, beyond fully plastic, which the fibres cannot do. So the measured break lo
 loads the limb, and neither load model is trustworthy yet. In game nothing hangs on joints from wood (players and
 ropes push with forces), so this is first a test-load problem. Left for the owner with the report.
 
+## D182 — Barber-chair slab as its own body; joints that share a body solved together (2026-12-02, stopped for the owner)
+
+**Owner's ask:** the slab PR must bring FM-19 to at least 14 / 33 with `RING_BOND` 0.5, and in game a back cut on a
+10°+ leaner with no notch should split up the trunk and leave the slab standing on the stump. If it can't, stop and
+say why.
+
+**Built (on the branch, not merged):**
+- `structure.slabOff`: when a crack has run up a moving stem from its zone and stops at segment s, the wood beside
+  it (zone up to s) becomes a body of its own, joined to the stem above by a new zone at s's base. s's fibres over
+  the split-off side meet no wood there and bear on nothing. Done at the start of the next step, before the solve
+  (this step's forces were found for the stem as one body: applied to the light slab they launched it at 32 m/s).
+- `structure.liveAll / liveSolve`: joints that pull on the same moving body are solved as one system (6 unknowns
+  per joint, coupled through each shared body's inverse mass, `crossMobility`), with the same active set. Solved
+  one at a time, the slab between its stump and the trunk was pulled apart by each joint in turn and its top zone
+  broke in 4 ticks. Each joint keeps its own working arrays. A joint alone is solved exactly as before.
+- `sim.js` split: wood that splits off moving wood starts at the speed its own centre had (each part's centre at
+  the old body's velocity at that point), not the old centre's speed.
+
+**Measured:** FM-19 6 / 33, unchanged. FM-10 105 / 113 (106 before), FM-11 79 / 81, FM-12 29 / 49, FM-14 20 / 81
+(all without step cost). Why the slab does not get FM-19 there:
+1. In 18 of the 27 misses the stem never splits at all: the worst shear reaches only 0.37-0.97 of `SHEAR` (thin and
+   short stems). A slab cannot help: it only exists once a crack has run.
+2. Where the crack runs a segment or two and stops (the other 9 misses), the slab separates, but its bottom (the hinge, where the back
+   cut reaches past the split line) has fewer whole fibres than its top (104 vs 151 in one run), and the test goes on
+   sawing the hinge for 5 s after the split starts. The bottom folds, the slab goes with the trunk.
+3. Where FM-19 passes, the crack runs all the way up (up to 9.4 m, 17 segments) and never stops, so there is never
+   a slab to stand: the split plane stays the same fibres all the way and cannot turn out through the bark.
+Questions for the owner are in the report.
+
+**Owner, 2026-12-03:** don't start the slab; fix limbs breaking early under climbers first (D184), then one shape
+for wood, then the barber chair on that shape. `slabOff` is taken out again; the shared solve of joints on one
+moving body, and the split speeds, stay (D184 builds on them).
+
 ## D183 — The loader's roll cage is one arch; rocking it free with the arms (2026-12-02)
 
 Owner: "Rework the loader's roll cage to be a single arch from the back left corner to the back right corner. If a
@@ -3489,3 +3522,55 @@ none: lying on its side, the arms swing in a plane parallel to the ground, so th
 **My calls (unreviewed):** the arch's plane, width (the platform's, inside the wheels) and height; the foot plates;
 LOADER_ROCK_T; the solid arms' sizes and mass; rocking does not hurt or move a player it swings into any differently
 from the loader's other parts; the threshold is measured on the loader's up axis (side, nose, back or roof alike).
+
+## D184 — Live wood feels what stands on it; held wood keeps only the speed it really has (2026-12-03)
+
+**Owner's ask:** limbs that climbers stand on must hold their real load; first find out whether the early breaks
+are the solver's or the test's.
+
+**Found: the solver's.** A live zone's fibre solve knew only its own pull, gravity and the other joints. A person
+standing on a limb loads it through Rapier's contacts, a hung weight through a Rapier joint: both act in Rapier's
+step, after the fibres have settled their pull, so every tick the wood arrived lower than the fibres had planned
+and they stretched further to catch it. An 85 kg person standing on a 3 m limb 16-20 cm thick (0.2-0.45 of its
+first-yield load) folded it and fell off; a test force applied directly held to twice that load.
+
+**Built:**
+- `structure.notePredicted / measureOthers / feedOthers`: after each Rapier step, each held body's speed is
+  compared with what its joints, gravity and its known pushes alone would have given it; the difference, smoothed
+  over `LIVE_LOAD_TAU` (0.033 s, two ticks; 0 turns it off), is taken to act again in the next solve. A person, a rope or the
+  ground pressing on live wood is then carried by its fibres.
+- `sim.applyForce` on moving wood is a steady force over the coming step (`sim.pushes`, put on in `pushStart` and
+  taken off in `pushEnd`), not a kick to its speed at once; the live solve adds the pushes on its bodies to what
+  will act (`pushSpeed`). Climbers on spurs, ropes, the chipper and the test loads all go through it.
+- The fibres' pull is split (post): the part that answers the speed the wood already has (`lamV`, solved with the
+  same system) is a kick at the start of the step, the rest a steady force. All of it as a steady force put the
+  wood in the right place but left it with 1/csub (1.6) times the speed it had, the other way, every tick: the wood
+  stood still with a phantom speed of metres a second that flipped each tick. A climber's weight eases off as the
+  wood under them drops, so it pumped that, and FM-05's held limbs never came to rest.
+- `structure.rehome`: when a zone nearer the root splits the wood a live joint hangs from, the joint's parent
+  follows its segment into the new body (a stale parent let the inner zone rejoin and drop the outer limb).
+- FM-04 loads with a dead weight (`weight`): the force all the time, easing off only as the point it rests on
+  drops faster than free fall, and judges the load at which the limb gives way: comes free or folds 30° down
+  (`GIVE_DROOP`). New FM-06: a real player standing on a limb.
+
+`LIVE_LOAD_TAU` is two ticks, not more: smoothed over 0.1 s, the fibres' answer lagged a person bouncing on the limb
+enough to feed the bounce (a 16 cm limb rocked a little more each time, snapped 6 of its 20 fibres and sagged 12°);
+over two ticks it damps out (0.1° sag). One tick gave the same counts.
+
+**Measured (must ranges, step cost aside):** FM-06 18/25: every limb that should hold the person (W <= 0.8 P_el)
+holds them and sags under 10° (before: 4 of them folded 27-70° and dropped the person); the 7 misses are 1-3 mm
+jumps where a zone forms as the person lands, and a 10 cm limb 2.2x past first yield that sags 7° and holds.
+FM-05 19/19 (was 0/19). FM-10 110/113 (107), FM-11 81/81 (80), FM-12 29/49, FM-24 49/49 as before; FM-14 17/81
+(19: two strap-life misses); FM-19 6/33 as before. FM-04 3/49.
+
+**Open findings:**
+1. **Limbs are now too strong under overload.** FM-04's limbs give way at 1.1-1.3 P_pl or not at all. The zone forms
+   near the root and the wood beyond a live zone is one rigid body that is never checked again, so the weaker
+   section further out (the analytic worst is about two thirds out) cannot fail. Fix: run the static fibre check
+   on moving wood held by a live joint, so further zones can form out along it.
+2. **FM-06 misses:** small jumps (1-3 mm) where a zone forms as the person lands; a 10 cm limb 2.2x past first
+   yield sags 7° but holds (should break: finding 1).
+3. **A heavy mass on a light tip piece** (the old hang load: 7 kg on 0.6 kg of wood) still tears the zone at a third
+   of its strength: the fibres learn of the joint's pull over `LIVE_LOAD_TAU`, and the light piece is yanked
+   first. People standing on limbs are not hurt by this (their weight acts on far more wood).
+

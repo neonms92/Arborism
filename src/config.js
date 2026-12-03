@@ -178,6 +178,7 @@ export const CFG = {
   INCLUDED_ANGLE: 0.45,    // rad: a fork tighter than this between stems of near the same size traps bark (included bark)
   INCLUDED_RATIO: 0.7,     // ...where the smaller stem is at least this fraction of the other's radius
   INCLUDED_STRENGTH: 0.45, // ...and that union is only this strong
+  LIVE_LOAD_TAU: 0.033,      // s, how quickly a live zone's fibres take up a load something else puts on their wood (a person, a rope; 0 = they never do, D184)
   ZONE_AT: 0.5,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157, D159)
   PULL_OUT: 1,             // how much of its pull a stretched fibre loses as it pulls out of the wood, by the time it snaps (0 = none) (D163)
   GAUGE_MIN: 0.02,         // m, the shortest stretch of grain a patch's fibres strain over (a thin hinge) (D163)

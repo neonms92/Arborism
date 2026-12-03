@@ -204,7 +204,9 @@ which it comes free, not where a fibre zone forms (D181: a zone forms at
 where a tip load stresses it most).
 
 - **Scenario:** Limb(L, D, 0°), taper 0.4. Tip load P ramped (over 10 s) to
-  1.3 × the fully plastic load of its worst section.
+  1.3 × the fully plastic load of its worst section. The load is a dead weight
+  the fibres feel at once (D184), as a person's: the force P all the time, easing
+  off only as the wood under it drops faster than it would fall.
 - **Parameters:**
 
   | Parameter | Must-pass | Explore |
@@ -220,15 +222,34 @@ where a tip load stresses it most).
   `P_el`), and the tip load that makes it fully plastic (tension side all at
   `MOR`, compression side all at `COMP`: `P_pl`); the smaller over the
   sections, and where (`analytic.js criticalTipLoad`).
-- **Measured:** the load when it comes free (`P_break`); `P_live`; where the
+- **Measured:** the load at which it gives way (`P_break`: it comes free, or
+  folds 30° down, D184); `P_live`; where the
   zone formed; which side the first snapped fibre is on; the snap order;
   time and droop between going live and coming free.
 - **Pass if:** 0.9 `P_el` <= `P_break` <= 1.1 `P_pl` *(proposed)*; the first
   fibre to snap is on the tension face; fibres snap in order of decreasing
-  tension-side distance (Spearman > 0.8); the limb comes free.
+  tension-side distance (Spearman > 0.8); the limb gives way.
 - **Time:** 20 s.
 - **View:** close-up of the breaking bundle, fibres coloured; snapped fibres
   dark.
+
+### FM-06 A person standing on a limb
+
+*Why:* limbs that climbers stand on must hold their real load (owner,
+2026-12-03). A person's weight reaches the wood through Rapier's contacts, which
+the fibre solve did not see (D184); this is the judge for that, with a real
+player body, not a test force.
+
+- **Scenario:** Limb(L, D, 0°), taper 0.4. An 85 kg player is put standing on
+  the bark at `at` × L and left for 8 s.
+- **Parameters:** L 2 – 4 m, D 0.1 – 0.25 m, at 0.5 – 0.9 (must-pass).
+- **Analytic:** the person's weight as a load at `at` × L, against the limb's
+  worst section (`criticalTipLoad` with `xa`): `ofEl` = W / `P_el`, `ofPl` =
+  W / `P_pl`.
+- **Pass if:** `ofEl` <= 0.8: the limb holds with no fibre snapped, sags less
+  than 10° more under them, and they stay on it. `ofPl` >= 1.25: it breaks or
+  folds more than 30° down. Between: not judged.
+- **Time:** 8 s.
 
 ### FM-05 Cracked but holding
 
@@ -823,10 +844,13 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   resets the camera to the test's view. Replay starts the run again and
   keeps the camera where you put it; "‹ Tests" or the phone's back gesture
   returns to the list. `?view=FM-10` opens a test's default point directly.
-- **FM-04 / FM-05 load** is a real hanging weight once the limb goes live:
-  a point mass of P / g on a ball joint at the tip (still ramping with P),
-  released when the limb comes free. The capped force before it faded as
-  the limb moved, so FM-04's limbs hung and never tore off. FM-22 runs last,
+- **FM-04 / FM-05 load** is a dead weight (`addLoadAt` `weight`, D184): the
+  force P all the time, live or not, easing off only as the point it rests on
+  accelerates downward (as a climber's does in players.js), and let go when the
+  limb comes free. It was a point mass on a ball joint at the tip, which the
+  fibre solve could not feel until D184, and which on a light tip piece (a
+  7 kg mass on 0.6 kg of wood) still tears the zone at a third of its strength:
+  the fibres learn of the joint's pull a few ticks late. FM-22 runs last,
   alone, so other workers do not inflate its timings.
 - **Cuts** go through the saw's own `sever()`. Fibres within
   `max(2 r, 0.15 m)` of a live joint's plane are that joint's fibres (cut with

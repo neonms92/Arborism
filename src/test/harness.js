@@ -300,8 +300,10 @@ export class Ctx {
    * ramps), so it keeps pulling as the limb tears instead of fading like a capped force. It lets go when the
    * wood comes free.
    * opts.braced: the force pushes off the standing wood (a felling wedge), so the 2 g cap on loose wood does not apply.
+   * opts.weight: a dead weight resting on the wood, as a person's is (D184): the force F all the time, rooted or
+   * loose, however the wood moves, until the wood comes free. (Unlike hang, no body: the fibres feel it at once.)
    */
-  addLoadAt(where, F, opts = {}) { const l = { where, F, on: true, hang: !!opts.hang, braced: !!opts.braced, w: null, wPiece: -1 }; this.loads.push(l); return l; }
+  addLoadAt(where, F, opts = {}) { const l = { where, F, on: true, hang: !!opts.hang, braced: !!opts.braced, weight: !!opts.weight, w: null, wPiece: -1 }; this.loads.push(l); return l; }
   hangWeight(l, s, p, mag) {
     const sim = this.sim, b = sim.bodies.get(s.piece), m = Math.max(0.01, mag / CFG.GRAVITY), I = { x: 1e-4 * m, y: 1e-4 * m, z: 1e-4 * m };
     if (l.w && l.wPiece === s.piece && sim.bodies.get(l.wPiece) === l.wBody) { l.w.setAdditionalMassProperties(m, { x: 0, y: 0, z: 0 }, I, { x: 0, y: 0, z: 0, w: 1 }, true); return; }
@@ -333,7 +335,7 @@ export class Ctx {
       const p = sim.segToWorld(s, at.p), f = l.F(this);
       if (l.hang && !piece.fixed) { const mag = Math.hypot(f[0], f[1], f[2]); this.hangWeight(l, s, p, mag); l.applied = mag; continue; }
       let k = 1;
-      if (!piece.fixed) {
+      if (!piece.fixed && !l.weight) {
         const b = sim.bodies.get(s.piece), v = b.linvel(), wv = b.angvel(), c = b.worldCom();
         const rx = p.x - c.x, ry = p.y - c.y, rz = p.z - c.z;
         const sp = Math.hypot(v.x + wv.y * rz - wv.z * ry, v.y + wv.z * rx - wv.x * rz, v.z + wv.x * ry - wv.y * rx);
@@ -348,6 +350,15 @@ export class Ctx {
           const cap = 2 * CFG.GRAVITY / (1 / b.mass() + q);
           if (mag * k > cap) k = cap / mag;
         }
+      }
+      if (l.weight && !piece.fixed) {
+        // a weight cannot pull the wood down faster than it falls itself: its push fades as the wood under it
+        // accelerates downward, as a climber's does (players.js)
+        const b = sim.bodies.get(s.piece), v = b.linvel(), wv = b.angvel(), c = b.worldCom();
+        const rx = p.x - c.x, rz = p.z - c.z, vy = v.y + wv.z * rx - wv.x * rz;
+        const ay = l.vy === undefined ? 0 : (vy - l.vy) / CFG.TICK;
+        l.vy = vy; l.ad = (l.ad || 0) + 0.1 * (-ay - (l.ad || 0));
+        k = Math.max(0, Math.min(1, 1 - l.ad / CFG.GRAVITY));
       }
       l.applied = k * Math.hypot(f[0], f[1], f[2]);
       if (k > 0) sim.applyForce(s.id, p, { x: f[0] * k, y: f[1] * k, z: f[2] * k });

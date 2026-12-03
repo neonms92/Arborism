@@ -100,6 +100,7 @@ export class Sim {
     this.loader = new Loader(this);   // the grapple loader and the log truck; made by the 'loader' event (grow)
     this.goe = new Goes(this);        // the groundbots: printed on the log truck when someone presses its button (D167)
     this.onLoads = null;              // optional fn(dt), called each tick where point loads go in (test harness)
+    this.pushes = new Map();          // body -> [Fx,Fy,Fz,Tx,Ty,Tz]: forces on loose wood for the coming step (applyForce, D184)
 
     if (opts.tree !== false) this.grow();
   }
@@ -251,6 +252,14 @@ export class Sim {
       if (!info.moved) return;
       if (ev.at > 0) this.structure.flex.trim(ev.seg, ev.at);       // the wood left below the cut keeps its own bend
       const old = this.bodies.get(info.oldPiece);
+      // wood that splits off moving wood moves as it did: each part's centre at the speed its point had (D182)
+      let v0 = null;
+      if (old.isDynamic()) { const lv = old.linvel(), av = old.angvel(), c = old.worldCom(); v0 = [lv.x, lv.y, lv.z, av.x, av.y, av.z, c.x, c.y, c.z]; }
+      const atCom = (b) => {
+        b.recomputeMassPropertiesFromColliders();
+        const c = b.worldCom(), rx = c.x - v0[6], ry = c.y - v0[7], rz = c.z - v0[8];
+        b.setLinvel({ x: v0[0] + v0[4] * rz - v0[5] * ry, y: v0[1] + v0[5] * rx - v0[3] * rz, z: v0[2] + v0[3] * ry - v0[4] * rx }, true);
+      };
       for (const id of info.moved) this.dropCollider(id);
       if (info.cutSeg !== info.root) { this.dropCollider(info.cutSeg); this.addCollider(this.world.segs.get(info.cutSeg), old); }
       // The new body starts where that wood actually was: the old body's pose, bent as its root segment was bent.
@@ -266,6 +275,8 @@ export class Sim {
       this.bodies.set(ev.newPiece, body);
       this.born.set(ev.newPiece, this.tick);
       for (const id of info.moved) this.addCollider(this.world.segs.get(id), body);
+      if (v0) { atCom(old); atCom(body); }
+      this.structure.rehome();
       this.players.onSplit(ev, info);
     } else if (ev.t === 'rejoin') {
       if (!info.moved) return;
@@ -379,8 +390,32 @@ export class Sim {
   applyForce(segId, p, f) {
     const s = this.world.segs.get(segId); if (!s) return;
     const piece = this.world.pieces.get(s.piece);
-    if (piece.fixed) this.loads.push({ seg: segId, p: [p.x, p.y, p.z], f: [f.x, f.y, f.z] });
-    else this.bodies.get(s.piece).applyImpulseAtPoint({ x: f.x * CFG.TICK, y: f.y * CFG.TICK, z: f.z * CFG.TICK }, p, true);
+    if (piece.fixed) { this.loads.push({ seg: segId, p: [p.x, p.y, p.z], f: [f.x, f.y, f.z] }); return; }
+    // On moving wood it is a steady force over the coming step, as gravity is, not a kick to its speed now: a live
+    // zone's fibres answer it in the same step (structure.livePrep reads these), and a kick that the fibres then
+    // took back as a force left the wood at rest but with a speed it never had (D184)
+    const b = this.bodies.get(s.piece); if (!b) return;
+    const c = b.worldCom(), rx = p.x - c.x, ry = p.y - c.y, rz = p.z - c.z;
+    let a = this.pushes.get(b); if (!a) this.pushes.set(b, a = [0, 0, 0, 0, 0, 0]);
+    a[0] += f.x; a[1] += f.y; a[2] += f.z;
+    a[3] += ry * f.z - rz * f.y; a[4] += rz * f.x - rx * f.z; a[5] += rx * f.y - ry * f.x;
+  }
+  /** Put this step's pushes on their bodies (Rapier keeps a body's force until it is taken off again: pushEnd). */
+  pushStart() {
+    if (!this.pushes.size) return null;
+    const alive = new Set(this.bodies.values()), on = [];
+    for (const [b, a] of this.pushes) {
+      if (!alive.has(b) || !b.isDynamic()) continue;
+      b.addForce({ x: a[0], y: a[1], z: a[2] }, true); b.addTorque({ x: a[3], y: a[4], z: a[5] }, true);
+      on.push([b, a]);
+    }
+    this.pushes = new Map();
+    return on;
+  }
+  pushEnd(on) {
+    if (!on) return;
+    const alive = new Set(this.bodies.values());
+    for (const [b, a] of on) if (alive.has(b)) { b.addForce({ x: -a[0], y: -a[1], z: -a[2] }, false); b.addTorque({ x: -a[3], y: -a[4], z: -a[5] }, false); }
   }
 
   /** A player's eyes and where they are looking (authoritative: from the host's own copy of the body). */
@@ -479,7 +514,10 @@ export class Sim {
     if (this.tick % 2 === 0) this.syncColliders();
     this.rollResist();
     this.solid.pre(dt);
+    const pushed = this.pushStart();
     this.rapier.step(this.eq, this.hooks);
+    this.pushEnd(pushed);
+    this.structure.measureOthers(dt);   // what else moved the wood live zones hold (D184)
     this.eq.drainContactForceEvents((e) => this.onContact(e));
     this.players.post(dt);
     this.builds.post();          // before pavers.post: it reads the velocities from before the step

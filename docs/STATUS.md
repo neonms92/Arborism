@@ -129,6 +129,16 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
+## Limbs hold the people standing on them (D184, 2026-12-03)
+
+A limb that a person stands on now carries them: the fibre solve feels what presses on live wood (people, ropes,
+weights, the ground), and held wood no longer buzzes with a speed it does not have. Headless: an 85 kg player on a
+3 m limb 16-20 cm thick held (it folded and dropped them before); every FM-06 limb rated to hold the person holds
+them. FM-05 (a cracked limb comes to rest) 19/19, was 0/19. Open: overloaded limbs are now too strong (they give way
+at 1.1-1.3 x their plastic load or not at all, because wood beyond a live zone is never checked again), see D184.
+To check in game: climb the job tree, walk out on a limb thicker than your thigh and stand near its end: it dips a
+little and holds. A thin limb (wrist-thick) far out bends a lot or breaks. Nothing should buzz or jitter under you.
+
 ## Ground pushes buried wood out (D177, 2026-12-02)
 
 The ground now pushes only on wood under its surface: by the volume under, growing e-fold every 10 cm deeper, with
