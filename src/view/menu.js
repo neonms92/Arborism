@@ -31,6 +31,7 @@ export const ROWS = [
   ['PUNCH_FORCE', 'Punch: force added per press (N)', 0, 3000, 10, 1, true],
   ['PUNCH_DECAY', 'Punch: how long each one lasts (s)', 0.02, 1, 0.01, 1, true],
   ['PUNCH_MAX', 'Punch: most force stacked presses reach (N)', 0, 20000, 100, 1, true],
+  ['BOOT_BARK_MU', 'Boots on bark: friction (stand on bark up to atan of this steep; higher grips more)', 0, 3, 0.05, 1, true],
   ['LEG_FORCE', 'Legs: most force you push or pull with (walking into things, or away from what you hold; N)', 50, 5000, 10, 1, true],
   ['GRAB_MAX', 'Pulling: force that tears what you hold out of your hands (N)', 50, 10000, 10, 1, true],
   ['GRAB_CONE', 'Grab assist: angle round the reticle that still grabs loose wood (°)', 0, 20, 0.5, Math.PI / 180, true],
