@@ -179,6 +179,7 @@ export const CFG = {
   INCLUDED_RATIO: 0.7,     // ...where the smaller stem is at least this fraction of the other's radius
   INCLUDED_STRENGTH: 0.45, // ...and that union is only this strong
   LIVE_LOAD_TAU: 0.033,      // s, how quickly a live zone's fibres take up a load something else puts on their wood (a person, a rope; 0 = they never do, D184)
+  INSIDE_N: 3,              // points inside each segment where its wood is checked for its weakest place, besides its base (0 = base only, D185)
   ZONE_AT: 0.5,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157, D159)
   PULL_OUT: 1,             // how much of its pull a stretched fibre loses as it pulls out of the wood, by the time it snaps (0 = none) (D163)
   GAUGE_MIN: 0.02,         // m, the shortest stretch of grain a patch's fibres strain over (a thin hinge) (D163)
@@ -290,7 +291,7 @@ export const CFG = {
   STICKER_MAX: 40,         // most stickers a helmet carries (the oldest go first)
   WALK: 3.5, JUMP: 3.4,
   WALK_SLOPE: 0.785,       // rad (45°): ground up to this steep is stood on (the legs work on it)
-  BOOT_BARK_MU: 1.5,       // friction of boots on bark (D185): on wood the legs stand on faces up to atan(this) steep (56° at 1.5) if over WALK_SLOPE, and past that the bark drags on sliding soles with this times the push between them
+  BOOT_BARK_MU: 1.5,       // friction of boots on bark (D186): on wood the legs stand on faces up to atan(this) steep (56° at 1.5) if over WALK_SLOPE, and past that the bark drags on sliding soles with this times the push between them
   JUMP_SLOPE: 1.22,        // rad (70°): sliding on ground up to this steep (a ledge face), a jump still pushes off it
   CLIMB: 1.1,              // m/s along the stem
   AROUND: 1.4,             // m/s around the stem

@@ -725,7 +725,7 @@ export class Players {
   }
 
   /**
-   * The wood p's body rests on, if any (D185): n, the way the bark pushes on p (out of the bark, into p: the
+   * The wood p's body rests on, if any (D186): n, the way the bark pushes on p (out of the bark, into p: the
    * contacts' normals weighted by how hard each pushed last step; the one that points most up while none pushed),
    * N, how hard (newtons), and col / seg, the wood touched with the hardest push. null when p touches no wood.
    */
@@ -754,7 +754,7 @@ export class Players {
     return best;
   }
 
-  /** Bark drags on p's sliding soles (D185): at most BOOT_BARK_MU x the push between them, against the slide; the wood gets it back. */
+  /** Bark drags on p's sliding soles (D186): at most BOOT_BARK_MU x the push between them, against the slide; the wood gets it back. */
   barkDrag(p, bark, dt, v) {
     const sim = this.sim, body = p.body, n = bark.n, t = body.translation(), m = CFG.P_MASS;
     // where the soles touch: the bottom of the capsule, along the normal
@@ -787,7 +787,7 @@ export class Players {
     // gn: the normal of what is stood on, for the legs below (read out before Rapier is called again)
     const gn = _a.set(0, 1, 0);
     if (hit) gn.set(hit.normal.x, hit.normal.y, hit.normal.z);
-    // boots on bark (D185): the soles grip bark with friction BOOT_BARK_MU, so on wood the legs stand on a face as
+    // boots on bark (D186): the soles grip bark with friction BOOT_BARK_MU, so on wood the legs stand on a face as
     // steep as atan(BOOT_BARK_MU) when that is steeper than WALK_SLOPE. The bark's own contact normal is the support
     // there (on a round limb the ray down from the middle sees a steeper face than the body rests on).
     const bark = this.onBark(p), barkSlope = Math.max(CFG.WALK_SLOPE, Math.atan(Math.max(0, CFG.BOOT_BARK_MU)));
@@ -816,7 +816,7 @@ export class Players {
       // that cancelled this step's gravity up front left the body creeping a few cm/s up the hill).
       const nx = gn.x, ny = gn.y, nz = gn.z, m = CFG.P_MASS, g = CFG.GRAVITY;
       let wy = -(nx * wx + nz * wz) / ny;                                    // the walk, along the slope
-      // on wood the walk climbs or drops as the wood's grain does (D185): on a round limb the face under the body
+      // on wood the walk climbs or drops as the wood's grain does (D186): on a round limb the face under the body
       // tilts across the limb, and a walk along that face would run into the bark and be pushed off sideways
       const wcol = onBark ? bark.col : hit && sim.colSeg.has(hit.collider.handle) ? hit.collider : null;
       const wseg = wcol && sim.world.segs.get(sim.colSeg.get(wcol.handle));

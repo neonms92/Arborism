@@ -253,7 +253,7 @@ player body, not a test force.
 
 ### FM-07 Standing and walking on a limb without a lanyard
 
-*Why:* climbers slipped off limbs too easily (owner, 2026-12-03, D185): a person must stand and walk on a level or
+*Why:* climbers slipped off limbs too easily (owner, 2026-12-03, D186): a person must stand and walk on a level or
 gently sloping limb without sliding off.
 
 - **Scenario:** Limb(3 m, D, slope), taper 0.6. An 85 kg player is set down on the bark at 0.25 L, `tilt` round

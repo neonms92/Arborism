@@ -3542,7 +3542,48 @@ FM-05 19/19 (was 0/19). FM-10 110/113 (107), FM-11 81/81 (80), FM-12 29/49, FM-2
    first. People standing on limbs are not hurt by this (their weight acts on far more wood).
 
 
-## D185 — Boots grip bark: a friction value for boot on bark; on wood the walk follows the grain and stands still on the wood (2026-12-03)
+## D185 — The weakest place inside a limb; cracks along a limb in a row (2026-12-03)
+
+**Owner's report:** limbs that switched to fibres held until the climber was stopped by "Too thin for spurs";
+many limbs pointing up never switched at all. Asked to fix D184's open finding 1 (wood beyond a crack never
+re-checked) before one shape for wood.
+
+**What the numbers say about the game's limbs:** over 184 limbs on 8 grown trees, an 85 kg climber standing
+anywhere spurs work (r >= `SPUR_MIN_R`), with the limb's own weight, loads its worst section to at most 31 % of its
+fully plastic moment (median 14 %); moving on spurs (`CLIMB_BOUNCE` 1.6) at most about 50 %. That reaches
+`ZONE_AT` on the squeezed side (COMP is 0.4 MOR), so zones form, but not breaking. With green-wood strength a sound
+limb a climber can spur into carries them, as real ones do; limbs pointing up carry less moment again (the lever is
+the horizontal reach). Real limbs that fail under climbers are dead or decayed, or take a shock load. Put to the
+owner as a choice: move on, add dead / decayed limbs, or weaker wood.
+
+**Built:**
+- `structure.insideStep`: besides its base, every standing segment is checked at `INSIDE_N` (3) points inside it,
+  by plain beam theory first (cheap); where that is highest, above its base and near a zone, that plane's fibres are
+  solved as the base's are and a zone forms there if they say so. Before, a tapered limb could only crack at a
+  segment's base, its thick end. The base's own bend is kept when a zone forms inside the segment.
+- Wood that parts from standing wood starts at the speed that wood had (`flex.at(.., prev)`: each segment keeps its
+  previous bend; `bentPose` of now and a tick ago). It started at rest while the limb was bending, and when cracks
+  formed one after another along a limb each new body was kicked: FM-05's held limbs had 6 mm jumps and 6 times the
+  peak motion.
+- A zone that forms inside a segment shortens it: joints that hung from the part beyond now hang from the new
+  segment (`rehome(ev)`). Left on the shortened one, their face moved to the wrong body once the wood below parted.
+- A chain of zones along one limb can go back to rigid wood, outermost first (`calmCheck` accepts a parent that is
+  itself held by a zone). Before, neither end of a chain could ever go back (FM-41: a 16 cm limb left loose after a
+  climber).
+
+**Not built (measured):** re-checking moving wood held by a zone (its weight less its own acceleration, plus pushes
+and contacts). Zones formed under a person standing on a light outer piece and tore at once (the fibres learn of a
+person through a contact a tick late: D184 finding 3), dropping people off limbs rated to hold them (FM-06 18 -> 15);
+counting only pushes, it still jumped where zones formed on moving wood (FM-05 18/19), and FM-04 broke no sooner.
+
+**Why FM-04's overloaded limbs still hold:** a live zone is 3-23 % stronger than the analytic plastic moment (the
+fibres' own bending, `mOwn`, largest for 7-fibre limbs), and a chain of zones shares the droop, so at the test's
+ceiling of 1.3 P_pl a thin limb sags 25-30° to where the lever is short enough and stays.
+
+**Measured (must ranges, step cost aside):** FM-05 19/19, FM-06 18/25, FM-11 81/81, FM-24 49/49, FM-12 29/49,
+FM-10 110/113, FM-14 17/81 as before; FM-19 11/33 (6); FM-04 8/49 (3). Smoke as main (FM-04, 14, 19 fail there too).
+
+## D186 — Boots grip bark: a friction value for boot on bark; on wood the walk follows the grain and stands still on the wood (2026-12-03)
 
 **Owner's ask:** climbers slip too easily walking on limbs without a lanyard; raise boot-on-bark friction so a
 level or gently sloping limb can be stood and walked on, with the value in config and the Tab menu.

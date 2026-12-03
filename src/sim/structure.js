@@ -111,18 +111,7 @@ export class Structure {
     if (f.ncut === f.n) { this.separate(s, false); return; }
     let F, M;
     if (f.at <= 0) { const b = this.beam.get(s.id); F = b.F; M = b.M; }
-    else {
-      // distal load at the cut plane: children + the rest of this segment + point loads beyond it
-      F = [0, 0, 0]; M = [0, 0, 0]; const acc = { F, M };
-      for (const k of w.kids(s.id)) {
-        const b = this.beam.get(k); if (!b) continue;
-        F[0] += b.F[0]; F[1] += b.F[1]; F[2] += b.F[2]; M[0] += b.M[0]; M[1] += b.M[1]; M[2] += b.M[2];
-      }
-      const tc = segCentroidT(s, f.at, 1);
-      addWeight(acc, frameApply(this.flex.at(s.id, tc), lerp3(s.a, s.b, tc)), segMass(s, f.at, 1));
-      if (s.leaf) addWeight(acc, frameApply(this.flex.at(s.id, 1), s.b), s.leaf);
-      for (const l of sim.loads) if (l.seg === s.id && segParam(s, l.p) >= f.at) addLoad(acc, l);
-    }
+    else ({ F, M } = this.distalAt(s, f.at));
     // resolve the load in the bundle's own (bent) position and directions
     const fr = this.flex.at(s.id, f.at), a0 = segAxis(s), b0 = bundleBasis(a0);
     const ax = frameDir(fr, a0), u = frameDir(fr, b0.u), v = frameDir(fr, b0.v), C = frameApply(fr, lerp3(s.a, s.b, f.at)), cxF = cross(C, F);
@@ -137,6 +126,7 @@ export class Structure {
     // a branch union is stronger (collar) or weaker (included bark) than the wood either side of it
     const k = f.at <= 0 && s.parent >= 0 ? junctionStrength(w, s) : 1;
     if (zoneLoad(f) > CFG.ZONE_AT * k && (s.parent >= 0 || f.ncut > 0)) { this.separate(s, true, f.maxT / CFG.MOR >= -f.minC / CFG.COMP ? 'stretched' : 'squeezed'); return; }
+    if (this.insideStep(s)) return;
     // the saw has gone deep: the wood either side of the kerf moves as two bodies held by what is left, so the
     // kerf opens or sags shut as the wood itself does, and is drawn that way (D159)
     if (f.ncut > 0 && CFG.ZONE_SAW < 1) {
@@ -144,6 +134,71 @@ export class Structure {
       for (let i = 0; i < f.n; i++) if (f.state[i] === CUT && !isGone(f, i)) real++;
       if (real >= CFG.ZONE_SAW * f.n) this.separate(s, true, 'saw');
     }
+  }
+
+  /** The load on segment s's wood at a plane t along it from everything beyond it: its children, the rest of the segment and point loads past t. */
+  distalAt(s, t) {
+    const sim = this.sim, w = sim.world, F = [0, 0, 0], M = [0, 0, 0], acc = { F, M };
+    for (const k of w.kids(s.id)) {
+      const b = this.beam.get(k); if (!b) continue;
+      F[0] += b.F[0]; F[1] += b.F[1]; F[2] += b.F[2]; M[0] += b.M[0]; M[1] += b.M[1]; M[2] += b.M[2];
+    }
+    const tc = segCentroidT(s, t, 1);
+    addWeight(acc, frameApply(this.flex.at(s.id, tc), lerp3(s.a, s.b, tc)), segMass(s, t, 1));
+    if (s.leaf) addWeight(acc, frameApply(this.flex.at(s.id, 1), s.b), s.leaf);
+    for (const l of sim.loads) if (l.seg === s.id && segParam(s, l.p) >= t) addLoad(acc, l);
+    return acc;
+  }
+
+  /**
+   * The weakest place inside a whole segment (D185). Its fibres were only checked at its base, the thick end of a
+   * tapering stem: a limb under a load near its tip is most stressed about two thirds out, and a segment there can
+   * be a metre long, so the wood broke at a segment's base or not at all, well past its strength. The stress along
+   * the segment is estimated from its section (plain beam theory, cheap) at INSIDE_N points; where it is highest and
+   * above its base, and getting near a zone, that plane's fibres are solved as the base's are, and a zone forms
+   * there if they say so. Returns true if one did.
+   */
+  insideStep(s) {
+    const f = s.f;
+    if (!(CFG.INSIDE_N > 0) || f.at > 0 || f.ncut) return false;
+    const a0 = segAxis(s);
+    const est = (t, F, M) => {
+      const fr = this.flex.at(s.id, t), ax = frameDir(fr, a0), C = frameApply(fr, lerp3(s.a, s.b, t)), cxF = cross(C, F);
+      const Mc = [M[0] - cxF[0], M[1] - cxF[1], M[2] - cxF[2]], N = dot(F, ax), mn = dot(Mc, ax);
+      const Mb = Math.hypot(Mc[0] - mn * ax[0], Mc[1] - mn * ax[1], Mc[2] - mn * ax[2]), R = segRadius(s, t), A = Math.PI * R * R, Sm = Math.PI * R * R * R / 4;
+      return Math.max((N / A + Mb / Sm) / CFG.MOR, (-N / A + Mb / Sm) / CFG.COMP);
+    };
+    const b0 = this.beam.get(s.id); if (!b0) return false;
+    const e0 = est(0, b0.F, b0.M);
+    let best = e0, tb = 0, Fb = null;
+    // (not within a diameter of its base, which its base's own check covers, nor within two of a fibre zone at its
+    // top: that zone's patch already takes in that wood, D163)
+    const L = segLen(s);
+    let face = false; for (const j of this.live.values()) if (j.parentSeg === s.id) { face = true; break; }
+    for (let k = 1; k <= CFG.INSIDE_N; k++) {
+      const t = k / (CFG.INSIDE_N + 1), D2 = 2 * segRadius(s, t);
+      if (t * L < D2 || (face && (1 - t) * L < 2 * D2)) continue;
+      const d = this.distalAt(s, t), e = est(t, d.F, d.M);
+      if (e > best) { best = e; tb = t; Fb = d; }
+    }
+    if (!tb || best < 1.02 * e0 || best < 0.7 * CFG.ZONE_AT) return false;
+    // solve the fibres there (keeping what the base's solve left on the bundle, if no zone forms)
+    const keep = { e0: f.e0, e1: f.e1, e2: f.e2, maxT: f.maxT, minC: f.minC, load: f.load, closed: f.closed, Lf: f.Lf, sgn: f.sgn ? f.sgn.slice() : null };
+    const back = () => { Object.assign(f, keep); if (keep.sgn) f.sgn.set(keep.sgn); f.at = 0; };
+    f.at = tb;
+    const fr = this.flex.at(s.id, tb), bs = bundleBasis(a0);
+    const ax = frameDir(fr, a0), u = frameDir(fr, bs.u), v = frameDir(fr, bs.v), C = frameApply(fr, lerp3(s.a, s.b, tb)), cxF = cross(C, Fb.F);
+    const Mc = [Fb.M[0] - cxF[0], Fb.M[1] - cxF[1], Fb.M[2] - cxF[2]];
+    const R = segRadius(s, tb), ok = analyse(f, R, dot(Fb.F, ax), dot(Mc, u), dot(Mc, v), segLen(s));
+    if (ok && zoneLoad(f) <= CFG.ZONE_AT) { back(); return false; }
+    this.cutLoad = { seg: s.id, p: C, f: Fb.F, m: Mc };
+    if (!ok) this.separate(s, false);
+    else this.separate(s, true, f.maxT / CFG.MOR >= -f.minC / CFG.COMP ? 'stretched' : 'squeezed');
+    // The wood between the segment's base and the new zone still bends as its base's check left it: its strains are
+    // what place everything beyond it (model/flex.js), and taking the zone's strains for them moved the new body
+    // off its path as it formed.
+    if (s.f) { s.f.e0 = keep.e0; s.f.e1 = keep.e1; s.f.e2 = keep.e2; }
+    return true;
   }
 
   /** Where a segment is, in words for a toast: "the trunk 1.2 m up" or "a limb 6.0 m up" (above the tree's base). */
@@ -263,7 +318,9 @@ export class Structure {
       if (sim.tick - last > CFG.ZONE_TOAST_GAP / CFG.TICK) { this.told.set(s.id, sim.tick); sim.toast(`Fibres taking over (${why}): ${where}`); }
     }
     const fr = this.bentPose(s, at, O, at > 0 ? this.flex.at(s.id, at) : this.flex.joint(s.id));
-    sim.partFrame = fr ? { q: fr.q.slice(), t: fr.t.slice() } : null;      // where this wood is right now, bend included
+    // and where it was a tick ago: standing wood that bends is moving, and the body starts at the speed it had (D185)
+    const f0 = fr && this.bentPose(s, at, O, at > 0 ? this.flex.at(s.id, at, true) : this.flex.joint(s.id, true), true);
+    sim.partFrame = fr ? { q: fr.q.slice(), t: fr.t.slice(), q0: f0 ? f0.q : null, t0: f0 ? f0.t : null } : null;      // where this wood is right now, bend included
     sim.partLive = !!j;      // (the wood is still held by its fibres: awards waits for it to part, D176)
     sim.emit({ t: 'split', seg: s.id, at, newSeg, newPiece });
     sim.partLive = false;
@@ -365,13 +422,13 @@ export class Structure {
    * as the static solve gave it, so the fibres that carry on that solve's forces hold it where it is instead of
    * springing it straight.
    */
-  bentPose(s, at, O, fr) {
+  bentPose(s, at, O, fr, prev = false) {
     if (!fr) return fr;
     const w = this.sim.world, straight = [0, 0, 0], bent = [0, 0, 0];
     let M = 0;
     const add = (g, t0) => {
       const m = segMass(g, t0, 1), tc = segCentroidT(g, t0, 1), p = lerp3(g.a, g.b, tc);
-      const parts = [[m, p, this.flex.at(g.id, tc)], [g.leaf || 0, g.b, this.flex.at(g.id, 1)]];
+      const parts = [[m, p, this.flex.at(g.id, tc, prev)], [g.leaf || 0, g.b, this.flex.at(g.id, 1, prev)]];
       for (const [mm, pp, f] of parts) {
         if (!mm) continue;
         const ps = frameApply(fr, pp), pb = frameApply(f, pp);
@@ -969,7 +1026,9 @@ export class Structure {
    */
   calmCheck(id, j, dt, Ft, Fc, P, Ow, nv) {
     const sim = this.sim, w = sim.world;
-    if (P.isDynamic() || !(CFG.ZONE_BACK > 0) || j.angle > CFG.ZONE_BACK_ANGLE) { j.calm = 0; return; }
+    // (held to the standing tree: directly, or through a zone nearer the root, which can only go back once this one
+    // has, D185; a chain of zones along one limb otherwise never went back)
+    if ((P.isDynamic() && !this.live.has(j.parent)) || !(CFG.ZONE_BACK > 0) || j.angle > CFG.ZONE_BACK_ANGLE) { j.calm = 0; return; }
     let worst = 0;
     for (let i = 0; i < j.count; i++) {
       if (j.st[i] !== ELASTIC) { j.calm = 0; return; }
@@ -992,9 +1051,22 @@ export class Structure {
    * zone forming below the first), the parent segment is now in the new body: the joint follows it (D184). Left on
    * the old body it solved against the wrong wood, and the zone below could turn rigid again under it and drop it.
    */
-  rehome() {
+  rehome(ev = null) {
     const w = this.sim.world;
-    for (const j of this.live.values()) {
+    for (const [id, j] of this.live) {
+      // A segment cut short (a zone formed inside it, D185): a joint that hung from the part beyond the cut, its face at
+      // the old tip, now hangs from the new segment that carries that tip. Left on the shortened one, its face was
+      // placed through the wrong body once the wood below parted too, and the wood beyond jumped.
+      if (ev && ev.at > 0 && j.parentSeg === ev.seg) {
+        const old = w.segs.get(ev.seg), ns = w.segs.get(ev.newSeg);
+        if (old && ns && segParam(old, j.O) > 1 + 1e-6) {
+          const set = this.noHit.get(ev.seg); if (set) { set.delete(id); if (!set.size) this.noHit.delete(ev.seg); }
+          let set2 = this.noHit.get(ev.newSeg); if (!set2) this.noHit.set(ev.newSeg, set2 = new Set());
+          set2.add(id);
+          j.parentSeg = ev.newSeg;
+          this.sim.segCol.get(ev.newSeg)?.setActiveHooks(this.sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
+        }
+      }
       const ps = w.segs.get(j.parentSeg);
       if (ps && ps.piece !== j.parent && w.pieces.has(ps.piece)) { j.parent = ps.piece; this.rootOf.set(j.rootSeg, ps.piece); }
     }

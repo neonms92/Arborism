@@ -129,14 +129,23 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
-## Boots grip bark (D185, 2026-12-03)
+## The weakest place inside a limb (D185, 2026-12-03)
+
+A limb can now crack anywhere along it, not only where two segments meet, and cracks that form one after another
+along a limb no longer kick the wood beyond them. Such a chain goes back to rigid wood once the load is off. Checked
+against the grown trees: a climber loads a sound limb to at most about a third of its breaking point (half while
+moving), so sound limbs hold climbers, as real ones do; the owner is choosing between moving on, dead / decayed
+limbs, or weaker wood (D185). To check in game: climb out a limb and bounce: it may crack (toast) part way out
+rather than at a joint, and nothing jumps when it does; step off and it goes rigid again.
+
+## Boots grip bark (D186, 2026-12-03)
 
 Standing and walking on limbs with no lanyard: boots now grip bark with a friction value, `BOOT_BARK_MU` (1.5,
 Tab menu → "Boots on bark: friction"). On wood you stand on a face up to atan of it (56° at 1.5; it was 45° and then
 nothing, so a little off the top of a round limb you slid straight off), and past that the bark still drags on your
 soles. On wood the walk follows the limb's slope and holds you still on the wood, not in the air, so a limb that sways
 carries you and you no longer creep downhill. Ground is unchanged. Headless: new FM-07 47/49 (2 misses where a walker
-is bounced at a join between segments on a 20 cm limb, see D185); smoke as on main. To check in game: climb onto a
+is bounced at a join between segments on a 20 cm limb, see D186); smoke as on main. To check in game: climb onto a
 level or gently sloping limb, unclip, stand a little off its top line: you stay put. Walk out along it and stop: you
 stop on the limb. Turn the value down in the Tab menu to feel the old slipperiness, up for more grip.
 
