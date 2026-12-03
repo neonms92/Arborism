@@ -129,6 +129,15 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
+## The weakest place inside a limb (D185, 2026-12-03)
+
+A limb can now crack anywhere along it, not only where two segments meet, and cracks that form one after another
+along a limb no longer kick the wood beyond them. Such a chain goes back to rigid wood once the load is off. Checked
+against the grown trees: a climber loads a sound limb to at most about a third of its breaking point (half while
+moving), so sound limbs hold climbers, as real ones do; the owner is choosing between moving on, dead / decayed
+limbs, or weaker wood (D185). To check in game: climb out a limb and bounce: it may crack (toast) part way out
+rather than at a joint, and nothing jumps when it does; step off and it goes rigid again.
+
 ## Limbs hold the people standing on them (D184, 2026-12-03)
 
 A limb that a person stands on now carries them: the fibre solve feels what presses on live wood (people, ropes,

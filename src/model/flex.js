@@ -47,24 +47,28 @@ export class Flex {
    */
   trim(segId, at) {
     const e = this.st.get(segId); if (!e || e.loose) return;
-    for (let k = 0; k < 3; k++) { e.phi[k] *= at; e.vel[k] *= at; }
+    for (let k = 0; k < 3; k++) { e.phi[k] *= at; e.vel[k] *= at; if (e.pphi) e.pphi[k] *= at; }
     e.L *= at;
     e.tip = this.at(segId, 1);
     this.ver++;
   }
 
-  /** Frame of the cross-section a fraction t (0..1) along a segment, or null if that wood is where it was grown. */
-  at(segId, t) {
+  /**
+   * Frame of the cross-section a fraction t (0..1) along a segment, or null if that wood is where it was grown.
+   * `prev`: where it was one update earlier (the wood's speed, for a body that parts from it: D185).
+   */
+  at(segId, t, prev = false) {
     const e = this.st.get(segId); if (!e) return null;
     if (e.loose) return { q: nlerp(e.base.q, e.tip.q, t), t: lerp3(e.base.t, e.tip.t, t) };
+    const phi = prev && e.pphi ? e.pphi : e.phi, ext = prev && e.pphi ? e.pext : e.ext, base = prev && e.pphi ? e.pbase : e.base;
     // even curvature from base to here: turned by t*phi about the stem centre at t, which has itself moved
     // along the stem by the fibres' mean stretch and sideways by the arc so far
-    const r = quatFromVec([e.phi[0] * t, e.phi[1] * t, e.phi[2] * t]), ax = e.ax, L = e.L;
+    const r = quatFromVec([phi[0] * t, phi[1] * t, phi[2] * t]), ax = e.ax, L = e.L;
     const c = [e.a[0] + ax[0] * L * t, e.a[1] + ax[1] * L * t, e.a[2] + ax[2] * L * t], rc = rot(r, c);
-    const side = cross(e.phi, ax), k = t * t * L / 2, m = e.ext * L * t;
+    const side = cross(phi, ax), k = t * t * L / 2, m = ext * L * t;
     const d = [c[0] - rc[0] + ax[0] * m + side[0] * k, c[1] - rc[1] + ax[1] * m + side[1] * k, c[2] - rc[2] + ax[2] * m + side[2] * k];
-    const bd = rot(e.base.q, d);
-    return { q: qmul(e.base.q, r), t: [bd[0] + e.base.t[0], bd[1] + e.base.t[1], bd[2] + e.base.t[2]] };
+    const bd = rot(base.q, d);
+    return { q: qmul(base.q, r), t: [bd[0] + base.t[0], bd[1] + base.t[1], bd[2] + base.t[2]] };
   }
   /** One rigid frame for a whole segment (its middle), for things that need the segment as a solid. */
   frame(segId) { return this.at(segId, 0.5); }
@@ -73,11 +77,12 @@ export class Flex {
    * disc's frame, carried through the bundle's own tilt and stretch. Fibres across that bundle then start at
    * exactly the lengths they had.
    */
-  joint(segId) {
+  joint(segId, prev = false) {
     const e = this.st.get(segId); if (!e || e.loose) return null;
-    const r = quatFromVec(e.phi), ra = rot(r, e.a), m = e.ext * e.L;
-    const bd = rot(e.base.q, [e.a[0] - ra[0] + e.ax[0] * m, e.a[1] - ra[1] + e.ax[1] * m, e.a[2] - ra[2] + e.ax[2] * m]);
-    return { q: qmul(e.base.q, r), t: [bd[0] + e.base.t[0], bd[1] + e.base.t[1], bd[2] + e.base.t[2]] };
+    const phi = prev && e.pphi ? e.pphi : e.phi, ext = prev && e.pphi ? e.pext : e.ext, base = prev && e.pphi ? e.pbase : e.base;
+    const r = quatFromVec(phi), ra = rot(r, e.a), m = ext * e.L;
+    const bd = rot(base.q, [e.a[0] - ra[0] + e.ax[0] * m, e.a[1] - ra[1] + e.ax[1] * m, e.a[2] - ra[2] + e.ax[2] * m]);
+    return { q: qmul(base.q, r), t: [bd[0] + base.t[0], bd[1] + base.t[1], bd[2] + base.t[2]] };
   }
 
   /**
@@ -166,6 +171,7 @@ export class Flex {
         let e = this.st.get(s.id);
         if (e && e.loose) e = null;
         if (!e) this.st.set(s.id, e = { phi: [0, 0, 0], vel: [0, 0, 0], ext: 0, extV: 0, base: IDENT, tip: IDENT });
+        e.pphi = e.phi.slice(); e.pext = e.ext; e.pbase = e.base;     // (where it was: at(.., prev))
         const L = segLen(s), ax = segAxis(s);
         e.ax = ax; e.L = L; e.a = s.a;
         const pl = plane(s), tg = [0, 0, 0];
