@@ -923,7 +923,7 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
 
 ### FM-65 A drone hangs a tether over a limb; a water bag on it weighs on the limb and never touches the ground; flying into the rope brings it down
 
-*Why (owner, 2026-12-03, D185):* a tether button on the drone hangs a rope over a branch; water bags (latex
+*Why (owner, 2026-12-03, D186):* a tether button on the drone hangs a rope over a branch; water bags (latex
 balloons that never burst) tied to its end load the branch, and their tie point moves up the rope so the balloon
 never touches the ground; crashing a drone into the rope breaks it and unloads it.
 

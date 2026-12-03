@@ -113,7 +113,7 @@ export class View {
     this.linesView = new LinesView(this.scene, world, this);       // power lines, and the flash when one snaps
     this.zonesView = new ZonesView(this.scene);                     // rings where fibre zones form, kerf debug labels (D159)
     this.lampsView = new LampsView(this.scene, world, this);       // streetlights, porch lights and windows at night
-    this.waterView = new WaterView(this.scene, this, world);     // tether ropes, water bags, the spigot and its hose (D185)
+    this.waterView = new WaterView(this.scene, this, world);     // tether ropes, water bags, the spigot and its hose (D186)
     this.droneView = new DroneView(this.scene, this);              // camera drones in the air, and buildings faded out of a drone's preset view
     // flying your drone (main.js sets these from src/drone.js): the camera's pose {p, yaw, pitch, fov} or null,
     // the buildings to fade, and how far the view must reach (a preset view looks from far off)

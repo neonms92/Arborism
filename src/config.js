@@ -179,6 +179,7 @@ export const CFG = {
   INCLUDED_RATIO: 0.7,     // ...where the smaller stem is at least this fraction of the other's radius
   INCLUDED_STRENGTH: 0.45, // ...and that union is only this strong
   LIVE_LOAD_TAU: 0.033,      // s, how quickly a live zone's fibres take up a load something else puts on their wood (a person, a rope; 0 = they never do, D184)
+  INSIDE_N: 3,              // points inside each segment where its wood is checked for its weakest place, besides its base (0 = base only, D185)
   ZONE_AT: 0.5,            // a stiff bundle becomes a fibre zone once a fibre reaches this fraction of MOR (stretched) or COMP (squeezed) (D157, D159)
   PULL_OUT: 1,             // how much of its pull a stretched fibre loses as it pulls out of the wood, by the time it snaps (0 = none) (D163)
   GAUGE_MIN: 0.02,         // m, the shortest stretch of grain a patch's fibres strain over (a thin hinge) (D163)
@@ -465,7 +466,7 @@ export const CFG = {
   DRONE_LIGHTS: 2,         // how many drones nearest you shine real light (three lights each)
   DRONE_LIGHTS_PHONE: 1,   // the same on a phone or tablet
   DRONE_GHOST: 0.15,       // opacity of a building that stands between a top or isometric view and the tree
-  // tether ropes and water bags (model/water.js, sim/water.js, D185)
+  // tether ropes and water bags (model/water.js, sim/water.js, D186)
   TETHER_REACH: 4,         // m below a flying drone that {tether} finds a branch to put a rope over
   TETHER_MIN_R: 0.025,     // m: the thinnest wood a tether goes over (thinner is passed by: the weight slips off)
   TETHER_END: 1.2,         // m over the ground that a new tether's end (its tie point) hangs: hand height

@@ -99,7 +99,7 @@ export class Sim {
     this.lines = new Lines(this);     // the power lines; made by the 'lines' event (grow)
     this.drones = new Drones(this);   // the camera drones' cases, and what the drones touch (D146)
     this.loader = new Loader(this);   // the grapple loader and the log truck; made by the 'loader' event (grow)
-    this.water = new Water(this);     // tether ropes, water bags, the spigot and its hose (D185)
+    this.water = new Water(this);     // tether ropes, water bags, the spigot and its hose (D186)
     this.goe = new Goes(this);        // the groundbots: printed on the log truck when someone presses its button (D167)
     this.onLoads = null;              // optional fn(dt), called each tick where point loads go in (test harness)
     this.pushes = new Map();          // body -> [Fx,Fy,Fz,Tx,Ty,Tz]: forces on loose wood for the coming step (applyForce, D184)
@@ -278,7 +278,19 @@ export class Sim {
       this.born.set(ev.newPiece, this.tick);
       for (const id of info.moved) this.addCollider(this.world.segs.get(id), body);
       if (v0) { atCom(old); atCom(body); }
-      this.structure.rehome();
+      else if (fr && fr.q0) {
+        // standing wood that bends is moving: the new body starts at the speed its wood had over the last tick (D185)
+        body.recomputeMassPropertiesFromColliders();
+        const cl = body.localCom(), c = new THREE.Vector3(cl.x, cl.y, cl.z), dt = CFG.TICK, rq = new THREE.Quaternion(or.x, or.y, or.z, or.w), rt = new THREE.Vector3(ot.x, ot.y, ot.z);
+        const pose = (q, t) => c.clone().applyQuaternion(new THREE.Quaternion(q[0], q[1], q[2], q[3])).add(new THREE.Vector3(t[0], t[1], t[2])).applyQuaternion(rq).add(rt);
+        const v = pose(fr.q, fr.t).sub(pose(fr.q0, fr.t0)).divideScalar(dt);
+        const dq = new THREE.Quaternion(fr.q[0], fr.q[1], fr.q[2], fr.q[3]).multiply(new THREE.Quaternion(fr.q0[0], fr.q0[1], fr.q0[2], fr.q0[3]).invert());
+        if (dq.w < 0) { dq.x = -dq.x; dq.y = -dq.y; dq.z = -dq.z; dq.w = -dq.w; }
+        const sn = Math.hypot(dq.x, dq.y, dq.z), ang = 2 * Math.atan2(sn, dq.w), k = sn > 1e-12 ? ang / sn / dt : 2 / dt;
+        const wv = new THREE.Vector3(dq.x * k, dq.y * k, dq.z * k).applyQuaternion(rq);
+        body.setLinvel({ x: v.x, y: v.y, z: v.z }, true); body.setAngvel({ x: wv.x, y: wv.y, z: wv.z }, true);
+      }
+      this.structure.rehome(ev);
       this.players.onSplit(ev, info);
     } else if (ev.t === 'rejoin') {
       if (!info.moved) return;
@@ -504,7 +516,7 @@ export class Sim {
     this.contactRaw.clear();
 
     this.rope.step(dt);          // rope first: the saw and the fibres both need this tick's rope state
-    this.water.step(dt);         // tether ropes: the water bags' weight is a load on the wood (D185)
+    this.water.step(dt);         // tether ropes: the water bags' weight is a load on the wood (D186)
     this.lines.step(dt);         // power lines: their pull is a load on standing poles, and a force on loose wood
     this.goe.step(dt);           // G.O.E. writes his input as a person's arrives: before the players move
     this.players.pre(dt);

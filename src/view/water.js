@@ -1,4 +1,4 @@
-// Tether ropes, water bags, the spigot and its garden hose as drawn (model/water.js, sim/water.js, D185). No game rules:
+// Tether ropes, water bags, the spigot and its garden hose as drawn (model/water.js, sim/water.js, D186). No game rules:
 // everything comes from world.water, the wood's pose and the players' bodies, and aux.wa says where water runs.
 //
 //   - a tether: a rope in the pilot's shirt colour, cinched round the branch at its knot and hanging straight down

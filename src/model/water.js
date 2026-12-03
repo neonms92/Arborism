@@ -1,4 +1,4 @@
-// Tether ropes and water bags (D185). Plain data, part of the world model.
+// Tether ropes and water bags (D186). Plain data, part of the world model.
 //
 // A tether is a rope a camera drone put over a branch (the pilot flies over it and presses {tether}: in life a throw
 // weight goes over and the climber on the ground cinches a slipknot; that part is skipped). It is tied round the wood

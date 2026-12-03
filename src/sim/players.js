@@ -11,7 +11,7 @@ import { cleanStickers } from '../model/stickers.js';
 
 // drone: launch the camera drone (with one out, the pilot's own machine parks it and flies it again: src/drone.js)
 // respawn, buyChip and buyBin are the Tab menu's "Respawn player", "Buy a new chipper" and "Buy a new chip bin" buttons (no key or button of their own)
-// tether: a flying drone puts a rope over the branch under it (sim/water.js, D185); D-pad down ({wrapDn}) does it too while flying
+// tether: a flying drone puts a rope over the branch under it (sim/water.js, D186); D-pad down ({wrapDn}) does it too while flying
 const COUNTERS = ['jump', 'interact', 'drop', 'rig', 'punch', 'wrapUp', 'wrapDn', 'drone', 'tether', 'respawn', 'buyChip', 'buyBin'];
 export function blankInput() {
   const c = {}; for (const k of COUNTERS) c[k] = 0;
@@ -617,7 +617,7 @@ export class Players {
     }
     // the buttons fly the drone while it is up (on the pilot's machine), and the press that parks it is not for here either;
     // the Tab menu's buttons still act
-    if (p.drFly && (pressed.tether || pressed.wrapDn)) sim.water.tether(p);   // (D185)
+    if (p.drFly && (pressed.tether || pressed.wrapDn)) sim.water.tether(p);   // (D186)
     if (p.drFly || p.drWas) for (const k of COUNTERS) if (k !== 'respawn' && k !== 'buyChip' && k !== 'buyBin') pressed[k] = false;
     p.drWas = !!p.drFly;
     if (pressed.drone) sim.drones.launch(p);     // (with one out, {drone} is for the pilot's machine: it parks it or flies it again)
@@ -784,7 +784,7 @@ export class Players {
     const reach = aim && aim.dist < CFG.REACH;
     // a tube salad in hand goes first: {interact} on another player gives it to them (it takes the press)
     const sal = this.salad(p, inp, pressed);
-    // water bags, tether ropes and the garden hose (sim/water.js, D185): in hand or looked at, they have {interact}
+    // water bags, tether ropes and the garden hose (sim/water.js, D186): in hand or looked at, they have {interact}
     const wat = control ? sim.water.act(p, pressed, aim) : '';
     // G.O.E. (D118): {interact} on the red button on his right shoulder switches him off or on; switched off, anywhere else grabs him
     // {rig} takes the tail; {interact} keeps doing whatever it does here (the take-tail hint rides alongside)

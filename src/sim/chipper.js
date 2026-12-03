@@ -176,7 +176,7 @@ export class Chippers {
     for (const u of this.units) {
       if (!u.body) continue;
       // the salad rack (no collider of its own): the ray against its box, unless something not of this chipper is in front
-      // (and beside it the bag rack, D185: bags: true)
+      // (and beside it the bag rack, D186: bags: true)
       for (const bags of [false, true]) {
         const rt = u.rackHit(o, d, bags ? SHAPE.BAG_RACK : SHAPE.RACK);
         if (rt !== null && rt <= far + 1e-3 + (u.cols.has(h) ? 2 : 0) && (!best || rt < best.dist)) {
