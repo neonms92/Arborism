@@ -79,14 +79,16 @@ export function plasticMoment(R, St, Sc, n = 400) {
  * cap(r) (N·m, the moment its section of radius r carries), and where along it that section is (m from the root).
  * A tapered limb is not most stressed at its root: with taper 0.4 a tip load stresses it most about two thirds out.
  */
-export function criticalTipLoad({ L, D, taper = 0.4, rho, g, cap, n = 300 }) {
+export function criticalTipLoad({ L, D, taper = 0.4, rho, g, cap, n = 300, xa = L }) {
+  // (xa: where along the limb the load acts, the tip by default; sections beyond it carry only their own wood)
   const r = (x) => D / 2 * (1 - (1 - taper) * x / L), dx = L / n;
   let best = Infinity, at = 0;
   for (let k = 0; k < n; k++) {
     const x = k * dx;
+    if (x >= xa - 1e-9) break;
     let ms = 0;
     for (let q = k; q < n; q++) { const xm = (q + 0.5) * dx; ms += rho * g * Math.PI * r(xm) ** 2 * dx * (xm - x); }
-    const P = (cap(r(x)) - ms) / (L - x);
+    const P = (cap(r(x)) - ms) / (xa - x);
     if (P < best) { best = P; at = x; }
   }
   return { P: best, at };
