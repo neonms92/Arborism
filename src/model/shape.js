@@ -1,0 +1,170 @@
+// The solid shape of wood, for collision (DESIGN.md 3.5; one shape for wood, step 2, D197). Pure: the sim makes
+// Rapier colliders from it (sim.addCollider), and the engine tests check it against the bark.
+//
+// The wood is what the fibres say is there (model/bark.js fibreSpans), inside the bark skin (1.075 x the fibre
+// radius, as view/wood.js draws it), plus the collar where a branch flares into its parent. A segment is cut into
+// slices along its length at every cut face and trimmed end. A slice no fibre is missing from is one convex hull:
+// two rings round the stem, just outside the skin so the hull's flats touch it. A slice the saw has been through is
+// split into sectors round the stem, one hull each, made of the corners of the fibres' cells that are there, so a
+// notch is an open wedge, a kerf a gap and a lengthwise half a half. Hulls are convex, so a sector's hull fills in
+// any hollow inside its own sector and slice; sectors and slices are small enough that this stays near the bark.
+
+import { CFG } from '../config.js';
+import { layout, bundleBasis } from './fibres.js';
+import { fibreSpans } from './bark.js';
+
+const TAU = Math.PI * 2;
+const SKIN = 1.075;            // the bark's radius over the fibres' (view/wood.js skinOf)
+const CLUSTER = 0.02;          // m: cut edges closer than this along a segment are one cut face
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const segLen = (s) => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]);
+const axisOf = (s) => { const d = sub(s.b, s.a), l = Math.hypot(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
+/** Polynomial smooth minimum (view/wood.js): a fillet of size k where a and b meet. */
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+function capsule(x, a, b, ra, rb) {
+  const ab = sub(b, a), l2 = dot(ab, ab) || 1e-9, t = clamp01(dot(sub(x, a), ab) / l2);
+  return Math.hypot(x[0] - a[0] - ab[0] * t, x[1] - a[1] - ab[1] * t, x[2] - a[2] - ab[2] * t) - (ra + (rb - ra) * t);
+}
+/** The bark's radius along s, z m from its base. */
+export const skinR = (s, z, L = segLen(s)) => (s.r0 + (s.r1 - s.r0) * clamp01(z / L)) * SKIN;
+
+/**
+ * Where a branch's first segment s flares into its parent (the collar the bark draws, view/wood.js): a function of a
+ * point, < 0 inside the wood of the parent's stem and the branch with the fillet between them, and the reach of the
+ * fillet from the union; null for a stem that carries on, a tight fork (included bark: a crease, no fillet), or a
+ * branch too small to have one.
+ */
+function collarOf(world, s) {
+  if (!world || s.parent < 0) return null;
+  const P = world.segs.get(s.parent);
+  if (!P || P.piece !== s.piece || world.stemNext(P.id) === s.id) return null;
+  const pa = axisOf(P), sa = axisOf(s), rb = skinR(s, 0);
+  const ang = Math.acos(Math.max(-1, Math.min(1, dot(pa, sa))));
+  if (CFG.INCLUDED_STRENGTH !== 1 && ang < CFG.INCLUDED_ANGLE && s.r0 / Math.max(1e-6, P.r1) > CFG.INCLUDED_RATIO) return null;
+  const reach = rb * 2.6;
+  if (reach < 0.2) return null;
+  const J = P.b, cId = world.stemNext(P.id), C = cId !== undefined && cId !== null ? world.segs.get(cId) : null;
+  const Lp = segLen(P), Ls = segLen(s);
+  const stemD = (x) => Math.min(capsule(x, P.a, P.b, skinR(P, 0, Lp), skinR(P, Lp, Lp)),
+    C && C.piece === s.piece ? capsule(x, C.a, C.b, skinR(C, 0), skinR(C, segLen(C))) : Infinity);
+  const fade = (x) => { const d = Math.hypot(x[0] - J[0], x[1] - J[1], x[2] - J[2]) / reach; if (d >= 1) return 0; if (d <= 0.4) return 1; const t = (d - 0.4) / 0.6; return 1 - t * t * (3 - 2 * t); };
+  const k = 0.8 * rb, br = (x) => capsule(x, J, s.b, rb, skinR(s, Ls, Ls));
+  return { F: (x) => { const w = fade(x) * k; return w > 1e-5 ? smin(stemD(x), br(x), w) : Math.min(stemD(x), br(x)); }, reach, rb };
+}
+
+/**
+ * The convex hulls of segment s's wood: [{p: Float32Array of [x,y,z] points (piece-local, unbent), t: where along
+ * the segment it sits (0..1, for placing it on bent wood), w: its share of the segment's wood (by fibre volume)}].
+ * world: for the collar (optional). Empty when no wood is left.
+ */
+export function hullsOf(s, world = null) {
+  const f = s.f, L = segLen(s), ax = axisOf(s), { u, v } = bundleBasis(ax), Ly = layout(f.N, f.G), n = Ly.n, M = Ly.M;
+  const rf = (z) => s.r0 + (s.r1 - s.r0) * clamp01(z / L);
+  const at = (z, x, y) => { const r = rf(z); return [s.a[0] + ax[0] * z + (u[0] * x + v[0] * y) * r, s.a[1] + ax[1] * z + (u[1] * x + v[1] * y) * r, s.a[2] + ax[2] * z + (u[2] * x + v[2] * y) * r]; };
+  const thick = rf(L / 2) * SKIN > 0.1, sides = thick ? 12 : 8, out = 1 / Math.cos(Math.PI / sides);
+  const col = collarOf(world, s);
+
+  // what is left of each fibre, and the places along the segment where any of it starts or stops
+  const spans = new Array(n);
+  let whole = true;
+  const edges = [];
+  for (let i = 0; i < n; i++) {
+    const sp = fibreSpans(s, i, L); spans[i] = sp;
+    if (sp.length !== 1 || sp[0][0] > 1e-4 || sp[0][1] < L - 1e-4) whole = false;
+    for (const [a, b] of sp) { if (a > 1e-4 && a < L - 1e-4) edges.push(a); if (b > 1e-4 && b < L - 1e-4) edges.push(b); }
+  }
+  const cuts = [];               // [z0, z1] of each cut face (a slanted cut spans a range of z)
+  edges.sort((a, b) => a - b);
+  for (const z of edges) { const c = cuts[cuts.length - 1]; if (c && z - c[1] < CLUSTER) c[1] = z; else cuts.push([z, z]); }
+  const bounds = new Set([0, L]);
+  for (const [a, b] of cuts) { bounds.add(a); bounds.add(b); }
+  if (col) for (const q of [0.8, 1.6]) { const z = q * col.rb; if (z < L - 0.05) bounds.add(z); }
+  let zs = [...bounds].sort((a, b) => a - b).filter((z, k, a) => k === 0 || z - a[k - 1] > 1e-4);
+
+  // is every fibre there all through z0..z1?
+  const full = (z0, z1) => { if (whole) return true; for (let i = 0; i < n; i++) if (!spans[i].some(([a, b]) => a <= z0 + 1e-4 && b >= z1 - 1e-4)) return false; return true; };
+  // a ring round the stem at z, just outside the bark (pushed out onto the collar where there is one)
+  const ring = (z, pts) => {
+    const R = skinR(s, z, L);
+    for (let k = 0; k < sides; k++) {
+      const a = (k + 0.5) / sides * TAU, e = [u[0] * Math.cos(a) + v[0] * Math.sin(a), u[1] * Math.cos(a) + v[1] * Math.sin(a), u[2] * Math.cos(a) + v[2] * Math.sin(a)];
+      const c = [s.a[0] + ax[0] * z, s.a[1] + ax[1] * z, s.a[2] + ax[2] * z];
+      let r = R;
+      if (col) {
+        const F = (t) => col.F([c[0] + e[0] * t, c[1] + e[1] * t, c[2] + e[2] * t]);
+        if (F(R) < 0) {
+          const maxT = R + col.reach * 0.6; let t0 = R, t1 = R, ok = false;
+          for (let q = 1; q <= 6; q++) { t1 = R + (maxT - R) * q / 6; if (F(t1) >= 0) { ok = true; break; } t0 = t1; }
+          if (ok) { for (let q = 0; q < 7; q++) { const tm = (t0 + t1) / 2; if (F(tm) >= 0) t1 = tm; else t0 = tm; } r = t1; } else r = maxT;
+        }
+      }
+      r *= out;
+      pts.push(c[0] + e[0] * r, c[1] + e[1] * r, c[2] + e[2] * r);
+    }
+  };
+  // fibre i's cell (unit radius): its ring's inner and outer edge and its angular half-width
+  const cell = (i) => { const k = Ly.ring[i], m = Ly.cnt[k]; return [Ly.edge[k], k === M - 1 ? Ly.edge[k + 1] * SKIN / Math.cos(Math.min(1.2, Math.PI / Math.max(3, m))) : Ly.edge[k + 1], m === 1 ? Math.PI : Math.PI / m, Math.atan2(Ly.Y[i], Ly.X[i])]; };
+
+  const slices = [];
+  for (let k = 0; k + 1 < zs.length; k++) slices.push({ z0: zs[k], z1: zs[k + 1], full: full(zs[k], zs[k + 1]) });
+  // at most HULL_MAX hulls: fewer sectors first, then merge the shortest neighbouring slices
+  const cap = CFG.HULL_MAX || 24;
+  let S = thick ? 8 : 4;
+  const count = () => slices.reduce((c, q) => c + (q.full ? 1 : S), 0);
+  if (count() > cap) S = 4;
+  while (count() > cap && slices.length > 1) {
+    let best = 0, bl = Infinity;
+    for (let k = 0; k + 1 < slices.length; k++) { const l = slices[k + 1].z1 - slices[k].z0; if (l < bl) { bl = l; best = k; } }
+    const a = slices[best], b = slices[best + 1];
+    slices.splice(best, 2, { z0: a.z0, z1: b.z1, full: a.full && b.full });
+  }
+
+  const hulls = [];
+  for (const q of slices) {
+    const zm = (q.z0 + q.z1) / 2, t = clamp01(zm / L);
+    if (q.full) {
+      const za = q.z0 + (q.z0 === 0 ? 0.004 : 0), zb = q.z1 - (q.z1 === L ? 0.004 : 0);
+      if (col) {
+        const pts = []; ring(za, pts); ring(zb, pts);
+        hulls.push({ p: Float32Array.from(pts), t, w: n * (q.z1 - q.z0) });
+        continue;
+      }
+      // uncut wood with no collar: a round cylinder at the bark's radius at its middle. (A hull's flat end is met by
+      // Rapier at no more than 4 of its corners, so a stem stood on its stump on two hull ends sits on one side of
+      // its face and tips over; and a person standing on a hull's ridge slides off it. Cutting one segment's
+      // cylinder into shorter ones to follow the taper left steps that a person standing there felt: FM-06.)
+      const k = 1;
+      for (let j = 0; j < k; j++) {
+        const z0 = za + (zb - za) * j / k, z1 = za + (zb - za) * (j + 1) / k, zc = (z0 + z1) / 2, pts = [];
+        ring(z0, pts); ring(z1, pts);
+        hulls.push({ p: Float32Array.from(pts), t: clamp01(zc / L), w: n * (z1 - z0), cyl: { r: skinR(s, zc, L), h: Math.max(0.005, (z1 - z0) / 2), c: [s.a[0] + ax[0] * zc, s.a[1] + ax[1] * zc, s.a[2] + ax[2] * zc], ax } });
+      }
+      continue;
+    }
+    // sectors round the stem: each fibre cell's corners that fall in the sector, at both ends of what is left of it
+    for (let k = 0; k < S; k++) {
+      const p0 = k / S * TAU, p1 = (k + 1) / S * TAU, pts = [];
+      let w = 0;
+      for (let i = 0; i < n; i++) {
+        const [ri, ro, hw, th] = cell(i);
+        // the part of the cell's angle range inside the sector
+        let c = th; const mid = (p0 + p1) / 2;
+        while (c - mid > Math.PI) c -= TAU; while (mid - c > Math.PI) c += TAU;
+        const a0 = Math.max(p0, c - hw), a1 = Math.min(p1, c + hw);
+        if (a1 <= a0 + 1e-6) continue;
+        for (const [sa, sb] of spans[i]) {
+          const a = Math.max(sa, q.z0), b = Math.min(sb, q.z1);
+          if (b - a < 1e-4) continue;
+          w += (b - a) * (a1 - a0) / (2 * hw);
+          for (const z of [a, b]) for (const r of ri > 0 ? [ri, ro] : [ro]) for (const g of [a0, a1]) pts.push(...at(z, r * Math.cos(g), r * Math.sin(g)));
+          if (ri === 0) { pts.push(...at(a, 0, 0), ...at(b, 0, 0)); }
+        }
+      }
+      if (pts.length >= 12 && w > 0) hulls.push({ p: Float32Array.from(pts), t, w });
+    }
+  }
+  return hulls;
+}

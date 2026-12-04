@@ -126,9 +126,9 @@ export class Structure {
     let wmin = Infinity; for (const s of segs) { const om = this.flex.om.get(s.id); if (om > 0 && om < wmin) wmin = om; }
     const kc = Math.min(1, dt / Math.max(dt, CFG.IMPACT_TAU, Number.isFinite(wmin) ? Math.PI / (2 * wmin) : 0));
     for (const s of segs) {
-      const col = sim.segCol.get(s.id); if (!col) continue;
+      if (!sim.segCol.has(s.id)) continue;
       let F = [0, 0, 0], M = [0, 0, 0], P = [0, 0, 0], J = 0;
-      sim.rapier.contactPairsWith(col, (oc) => {
+      for (const col of sim.colsOf(s.id)) sim.rapier.contactPairsWith(col, (oc) => {
         sim.rapier.contactPair(col, oc, (man, flipped) => {
           const n = man.normal(), nx = n.x, ny = n.y, nz = n.z, sg = flipped ? 1 : -1;
           for (let i = 0, k = man.numContacts(); i < k; i++) {
@@ -496,8 +496,7 @@ export class Structure {
     let set = this.noHit.get(parentSeg); if (!set) this.noHit.set(parentSeg, set = new Set());
     set.add(newPiece);
     this.rootOf.set(newSeg, parent);
-    sim.segCol.get(parentSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
-    sim.segCol.get(newSeg)?.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
+    sim.hookOn(parentSeg); sim.hookOn(newSeg);
   }
 
   /**
@@ -632,17 +631,11 @@ export class Structure {
     this.parting = this.parting.filter(({ id, j }) => {
       const a = w.segs.get(j.rootSeg), b = w.segs.get(j.parentSeg);
       if (a && b && sim.bodies.has(a.piece) && sim.bodies.has(b.piece)) {
-        const ca = sim.segCol.get(a.id), cb = sim.segCol.get(b.id);
         let deep = 0;
-        const probe = (c, piece) => {
-          if (!c) return;
-          for (const s of w.segsOf(piece)) {
-            const o = sim.segCol.get(s.id); if (!o || o === c) continue;
-            const hit = c.contactCollider(o, 0);
-            if (hit && -hit.distance > deep) deep = -hit.distance;
-          }
+        const probe = (id, piece) => {
+          for (const s of w.segsOf(piece)) { if (s.id === id) continue; const d = sim.depthIn(id, s.id); if (d > deep) deep = d; }
         };
-        probe(ca, b.piece); probe(cb, a.piece);                 // the pairs the joint's filter covers
+        probe(a.id, b.piece); probe(b.id, a.piece);                 // the pairs the joint's filter covers
         // still inside each other where they were joined: let them come apart, but only ever further apart.
         // Sinking deeper than they already were is not coming apart, so from then on they collide.
         if (j.partDepth === undefined) j.partDepth = deep;
@@ -668,29 +661,29 @@ export class Structure {
       const a = sim.segToWorld(s, s.a, _pa), b = sim.segToWorld(s, s.b, _pb);
       return [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, a.distanceTo(b) / 2 + Math.max(s.r0, s.r1)];
     };
-    const other = w.segsOf(parent).map((s) => ({ s, c: sim.segCol.get(s.id), o: ball(s) })).filter((x) => x.c);
+    const other = w.segsOf(parent).filter((s) => sim.segCol.has(s.id)).map((s) => ({ s, o: ball(s) }));
     for (const s of w.segsOf(piece)) {
-      const c = sim.segCol.get(s.id); if (!c) continue;
+      if (!sim.segCol.has(s.id)) continue;
       const m = ball(s);
       for (const x of other) {
         if (s.id === rootSeg && x.s.id === parentSeg) continue;           // the joint itself (rootOf, checkParting)
         const d = Math.hypot(m[0] - x.o[0], m[1] - x.o[1], m[2] - x.o[2]);
         if (d > m[3] + x.o[3]) continue;
-        const hit = c.contactCollider(x.c, 0);
-        if (!hit || -hit.distance <= lim) continue;
-        this.born.push({ a: s.id, b: x.s.id, piece: live ? piece : null, d0: live ? undefined : -hit.distance });
+        const deep = sim.depthIn(s.id, x.s.id);
+        if (deep <= lim) continue;
+        this.born.push({ a: s.id, b: x.s.id, piece: live ? piece : null, d0: live ? undefined : deep });
         for (const [p, q] of [[s.id, x.s.id], [x.s.id, s.id]]) { let set = this.inside.get(p); if (!set) this.inside.set(p, set = new Set()); set.add(q); }
-        c.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS); x.c.setActiveHooks(sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
+        sim.hookOn(s.id); sim.hookOn(x.s.id);
       }
     }
   }
   checkInside() {
     const sim = this.sim, w = sim.world, lim = CFG.PART_OVERLAP;
     this.born = this.born.filter((e) => {
-      const ca = sim.segCol.get(e.a), cb = sim.segCol.get(e.b), sa = w.segs.get(e.a), sb = w.segs.get(e.b);
-      let keep = !!(ca && cb && sa && sb && sa.piece !== sb.piece);
+      const sa = w.segs.get(e.a), sb = w.segs.get(e.b);
+      let keep = !!(sim.segCol.has(e.a) && sim.segCol.has(e.b) && sa && sb && sa.piece !== sb.piece);
       if (keep && !(e.piece !== null && this.live.has(e.piece))) {
-        const hit = ca.contactCollider(cb, 0), deep = hit ? -hit.distance : 0;
+        const deep = sim.depthIn(e.a, e.b);
         if (e.d0 === undefined) e.d0 = deep;
         keep = deep > lim && deep <= e.d0 + lim;
         if (keep) e.d0 = Math.min(e.d0, deep);
@@ -1231,7 +1224,7 @@ export class Structure {
           let set2 = this.noHit.get(ev.newSeg); if (!set2) this.noHit.set(ev.newSeg, set2 = new Set());
           set2.add(id);
           j.parentSeg = ev.newSeg;
-          this.sim.segCol.get(ev.newSeg)?.setActiveHooks(this.sim.R.ActiveHooks.FILTER_CONTACT_PAIRS);
+          this.sim.hookOn(ev.newSeg);
         }
       }
       const ps = w.segs.get(j.parentSeg);

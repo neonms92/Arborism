@@ -201,7 +201,7 @@ export class Loader {
   /** Every collider of piece id into collision groups g. */
   groups(id, g) {
     const sim = this.sim;
-    for (const s of sim.world.segsOf(id)) sim.segCol.get(s.id)?.setCollisionGroups(g);
+    for (const s of sim.world.segsOf(id)) for (const c of sim.colsOf(s.id)) c.setCollisionGroups(g);
   }
 
   // ---- frames ----
