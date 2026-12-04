@@ -3723,3 +3723,36 @@ lands within 5 cm of the reticle point.
 
 **My choices (unreviewed):** things that are not wood block the aim.
 
+## D190 — Water balloons stretch into teardrops and burst (2026-12-04)
+
+**Owner's ask:** balloons morph from a sphere to a teardrop from 100 L to 1000 L; using the hose on a balloon attaches
+it there until the player removes it; pop with a splash at capacity, when a drone crashes into the rope or balloon,
+when the tethered branch falls, or on a strong enough impact. Overrides D187's "never burst".
+
+**Built:**
+- Shape (`model/water.js bagShape`): one lathe outline `x = sin t · sin(t/2)^m, y = e cos t` (t from the neck), m from 0
+  to `BAG_TEAR` and e from 1 to 1 + `BAG_STRETCH` as the water goes `BAG_TEAR_W0` → `BAG_TEAR_W1`, in 32 steps, scaled
+  so its volume is the water (by discs). `hangLayout` hangs it by its real height; hit tests (look, drone, knocks) treat
+  it as an upright ellipsoid / capsule of its width and height. The view builds one lathe per step.
+- Hose: `world.water.hose = {b: bag id}` while its end is in a bag's neck: the bag fills with nobody holding it, until
+  {interact} on that bag takes the hose back into the hand or the bag bursts (the hose lies where it was). Drawn round
+  the balloon to a brass nozzle in the neck. The per-player fill map and aux `wa.f` are gone.
+- Bursts (`sim/water.js pop`): the `bag` event deletes it with `pop: {c, w, col}`; every machine's view splashes from
+  that. Causes: `BAG_MAX`; a drone through the bag or its rope (the rope parts too); the tethered wood breaking off (no
+  longer rooted nor held by a live joint: a cracked limb still hanging on its fibres has not fallen), once the knot has
+  dropped `BAG_CLEAR` for a bag already down as low as it hangs, else `BAG_FALL`; the bag's own speed (from where its
+  layout puts it each tick) changing by `BAG_POP_DV` in a tick; a non-fixed body first touching it at `BAG_HIT_V`
+  relative (judged only on first touch, since a bag is not a body and things pass through it); a parted rope (saw)
+  dropping it from a height where `sqrt(2 g h)` reaches `BAG_POP_DV`. Bags under `BAG_POP_MIN` never burst.
+- Splash (view only): the water in the balloon's shape for 0.06 s, then falling and spreading; 30 – 260 drops thrown
+  from its skin; five latex scraps; a wet patch over the ground's own shape, radius 0.4 + 0.09 √litres m, drying in
+  `BAG_PUDDLE_T`.
+
+**My choices (unreviewed):** `BAG_POP_DV` 3 m/s, `BAG_HIT_V` 4 m/s (a walk is 3.5: walking into one does not burst it,
+a falling log or a jump onto it does), `BAG_FALL` 0.5 m, `BAG_STRETCH` 0.35 (a full one is 1.1 m wide, 1.9 m tall),
+puddle 40 s; a saw parting a tether only bursts bags that drop hard enough; wood gone from under a tether (chipped,
+hauled) bursts its bags; the hose in a bag is not walked off with (no length limit); the fill rate stays 0.4 L/s, so a
+bag takes 42 minutes to burst full from empty; no sound (the game has none); a toast for full, drone and branch bursts,
+none for knocks. Bags in a hand are never knocked.
+
+**Measured:** FM-66 25 / 25, FM-65 21 / 21 must; smoke as main (FM-04, 14, 19 fail there too).

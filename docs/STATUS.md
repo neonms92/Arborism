@@ -94,6 +94,19 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Water balloons stretch and burst (D190, 2026-12-04)
+
+- Balloons are balls up to 100 L and stretch into a teardrop, narrow at the neck, by 1000 L (1.1 m wide, 1.9 m tall).
+- {interact} with the hose on a bag puts its end in the neck; it stays there filling until someone takes it out
+  ({interact} on the bag) or the bag bursts at `BAG_MAX` (1000 L; at 0.4 L/s that is 42 min from empty: the Tab menu's
+  fill rate speeds it up). The hose then lies where the bag was.
+- Bursts: full; a drone into the bag or its rope; the branch the rope is on breaks off and falls; the bag's own speed
+  jumping 3 m/s in a tick; anything moving touching it at 4 m/s; a parted rope dropping it hard enough. A splash: drops,
+  latex scraps, the water's body falling, a wet patch that dries in 40 s.
+- FM-66 25 / 25 must, FM-65 21 / 21. Smoke as main (FM-04, 14, 19 fail there too). Solo console clean; a guest over a
+  local PeerServer saw the hose in the bag, the burst and the splash. Screenshots `water/balloons-stretch.png`,
+  `water/balloon-burst.png`, `water/burst-wet-patch.png`. Not played by a person.
+
 ## Drone: home at once, pieces keep momentum (D173, 2026-12-02)
 
 {interact} (To case) while flying the drone gives the pilot their own eyes back in the same frame; the drone flies

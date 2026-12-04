@@ -1129,18 +1129,28 @@ bark at that spot (a segment and a piece-local point, as rope nodes are), and th
 `TETHER_END` over the ground when it is made. It does not route over wood or collide; it only needs where its knot
 is (`segToWorld` on the host, `nodeWorld` in the view), so it does not depend on how wood collides.
 
-Water bags are latex balloons that never burst: a ball holding their water (radius from the litres), hung on a short
-neck under the tie point. The tie point is `min(L, knot height − neck − 2r − BAG_CLEAR)` under the knot, so a
-growing balloon is never let down to the ground (the rope's end "moves up"). Everyone works that out from the model
-(`model/water.js hangLayout`); only structural changes are events (`tether`, `bag`, `hose`, `spigot`), and running
-water goes out as `bagw` at 5 Hz with aux `wa` naming who fills and what drains. Hanging bags pull straight down on
-the wood at the knot through `sim.applyForce`, like any other load.
+Water bags are latex balloons holding their water (a litre is a kilogram): a ball up to `BAG_TEAR_W0` (100 L),
+stretching into a teardrop, narrow at the neck, by `BAG_TEAR_W1` (1000 L) (`model/water.js bagShape`, D190: one
+outline `x = sin t · sin(t/2)^m, y = e cos t` scaled to hold the water), hung on a short neck under the tie point. The
+tie point is `min(L, knot height − neck − height − BAG_CLEAR)` under the knot, so a growing balloon is never let
+down to the ground (the rope's end "moves up"). Everyone works that out from the model (`model/water.js
+hangLayout`); only structural changes are events (`tether`, `bag`, `hose`, `spigot`), and running water goes out as
+`bagw` at 5 Hz with aux `wa` naming what drains. Hanging bags pull straight down on the wood at the knot through
+`sim.applyForce`, like any other load.
+
+Balloons burst (D190): at `BAG_MAX`; when a drone flies into one or into its tether rope; when the branch the rope
+is on breaks off (no longer rooted nor held by a live joint) and its knot has dropped `BAG_CLEAR` (a bag down as low
+as it hangs) or `BAG_FALL`; when the bag's own speed changes by `BAG_POP_DV` in a tick; when a moving body first
+touches it at `BAG_HIT_V` relative (an upright capsule round it, as bags are not bodies); and when a parted rope
+drops it fast enough. A burst is the `bag` event deleting it with `pop: {c, w, col}`; the view splashes from that
+(the water in the balloon's shape for a blink, drops, latex scraps, a wet patch drying in `BAG_PUDDLE_T`).
 
 A spigot stands outside the house nearest the job tree; its hose's end can be taken anywhere and is drawn along the
-ground the way its holder walked (each machine keeps that trail). With it in hand {interact} fills the bag looked at
-(`BAG_FILL`), and puts the hose down anywhere else. Without it, {interact} on a bag with water lets the water out
+ground the way its holder walked (each machine keeps that trail). With it in hand {interact} on a bag puts the hose's
+end in its neck (`hose: {b}`), where it stays filling it (`BAG_FILL`) until someone takes it out ({interact} on the bag)
+or the bag bursts (the hose then lies where the bag was); anywhere else {interact} puts the hose down. Without it, {interact} on a bag with water lets the water out
 (`BAG_DRAIN`), and on an empty one unties or picks it up. A drone that flies into a tether or the rigging line
-breaks, and the rope parts: a tether comes down and its bags drop where they hung (the remote untie).
+breaks, and the rope parts: a tether comes down and its bags burst.
 
 ### 6.6 Breakable structures: sheds, fences and houses
 

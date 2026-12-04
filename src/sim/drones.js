@@ -123,13 +123,16 @@ export class Drones {
       const h = this.sweep(p, prev, cur, st.clear);
       if (h !== null) { this.end(p, 'crash', cur, this.what(h)); continue; }
       if (sim.lines.touches(prev, cur, CFG.DRONE_R)) { this.end(p, 'crash', cur, 'a power line'); continue; }
-      // ropes (D187): it breaks, and so does the rope (a tether comes down with its bags: the remote untie; the rigging
-      // line is cut as a saw cuts it). A water bag only breaks the drone (the balloon does not burst)
+      // ropes (D187): it breaks, and so does the rope (a tether comes down and its bags burst, D190; the rigging line is
+      // cut as a saw cuts it). A water bag breaks the drone and bursts (D190)
       const rr = CFG.DRONE_R + CFG.ROPE_RADIUS, A = (v) => [v.x, v.y, v.z];
       const tw = sim.water.spans().find(([a, b]) => segDist(prev, cur, A(a), A(b)) < rr);
       if (tw) { sim.water.cut(tw[2], 'drone'); this.end(p, 'crash', cur, 'a tether rope'); continue; }
       if (sim.rope.spans().some(([a, b]) => segDist(prev, cur, A(a), A(b)) < rr)) { sim.rope.cut(); this.end(p, 'crash', cur, 'the rigging rope'); continue; }
-      if (sim.water.balls().some((e) => segDist(prev, cur, e.c, e.c) < CFG.DRONE_R + e.r)) { this.end(p, 'crash', cur, 'a water bag'); continue; }
+      // (a balloon is an upright ellipsoid: squash the heights by its width over its height, and it is a ball)
+      const sq = (v, e) => [v[0], e.c[1] + (v[1] - e.c[1]) * e.r / e.h, v[2]];
+      const wb = sim.water.balls().find((e) => segDist(sq(prev, e), sq(cur, e), e.c, e.c) < CFG.DRONE_R + e.r);
+      if (wb) { if (sim.water.pop(wb.b, wb.c)) sim.toast('Splash! A drone burst a water bag'); this.end(p, 'crash', cur, 'a water bag'); continue; }
       moved.push([p, prev, cur]);
     }
     // two drones that touched on the way (flying or parked): both break

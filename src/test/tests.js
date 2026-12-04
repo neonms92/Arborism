@@ -1393,7 +1393,8 @@ export const TESTS = [
       const ld = sim.loads.filter((l) => l.seg === t.seg).reduce((a, l) => a + l.f[1], 0);
       m.load = +(-ld / CFG.GRAVITY).toFixed(2);
       m.sag = +(y0 - m0.pointAt(p.X).y).toFixed(5);
-      m.clear = +(e.c[1] - e.r - sim.groundY(e.c[0], e.c[2])).toFixed(3);
+      m.clear = +(e.c[1] - e.h - sim.groundY(e.c[0], e.c[2])).toFixed(3);
+      m.held = w.water.bags.some((x) => x.id === id);
       // through the rope, 2 m up, from 1.5 m one side to 1.5 m the other (+z)
       const y2 = sim.groundY(L.tie[0], 0) + 2, t0 = ctx.t;
       // (out to the side over the limb first, then down, then across)
@@ -1407,7 +1408,7 @@ export const TESTS = [
       m.broke = !w.drones.has(1);
       m.down = !w.water.tethers.length;
       const b = w.water.bags.find((x) => x.id === id);
-      m.dropped = !!(b && b.at.g); m.kept = b ? b.w : NaN;
+      m.dropped = !!(b && b.at.g); m.kept = b ? b.w : NaN; m.burst = !b;
       return m;
     },
     judge: (m, p) => [
@@ -1419,9 +1420,72 @@ export const TESTS = [
       ge('the balloon stays off the ground however big (m clear)', m.clear, CFG.BAG_CLEAR - 0.01),
       is('flying into the rope breaks the drone', m.broke, m.broke),
       is('...and brings the rope down', m.down, m.down),
-      is('...with the bag on the ground, still full', m.dropped && Math.abs(m.kept - p.W) < 1e-6, `${m.dropped} ${m.kept}`),
+      is('the bag hung whole for 3 s before that (D190)', m.held, m.held),
+      is('...and the drone breaking the rope burst the bag (D190; an empty one drops)', p.W >= CFG.BAG_POP_MIN ? m.burst : m.dropped, `${m.burst} ${m.dropped}`),
     ],
     view: (p) => ({ target: [p.X, 2.5, 0], dist: 7, yaw: 0.5, pitch: 0.15 }),
+  },
+  {
+    id: 'FM-66', title: 'Water balloons stretch into a teardrop as they fill, and burst full, when their branch falls, or when hit hard', time: 14,
+    params: {
+      HOW: P(list(0, 1, 2, 3), list(0, 1, 2, 3), 1, '(0 still, 1 full, 2 fall, 3 rock)'),
+      W: P([150, 900], [5, 990], 400, 'L'), H: P(list(0.15, 2), [0.05, 3], 2, 'm'),
+    },
+    async run(env, p) {
+      // a level limb 3 m long and 35 cm thick (it carries a tonne without cracking); a tether rope on it 2 m out (as
+      // {tether} puts one), a bag with W litres tied on. HOW 0 (still): 4 s of nothing. 1 (full): the hose put in it
+      // (as {interact} does) with BAG_MAX - W litres to go at a fill rate that takes 3 s. 2 (fall): the limb sawn right
+      // through 0.3 m from the stub. 3 (rock): a 20 kg stone dropped from H m over the bag's top.
+      const HOW = ['still', 'full', 'fall', 'rock'][p.HOW];
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, m0 = ctx.limb(3, 0.35, 0), W = sim.water;
+      await ctx.run(0.3);
+      const e0 = m0.segAt(2), s = e0.s, C = m0.pointAt(2), A = new THREE.Vector3(C.x, C.y - m0.R(2) - CFG.ROPE_RADIUS, C.z);
+      const tid = w.newId(), id = w.newId();
+      sim.emit({ t: 'tether', add: { id: tid, seg: s.id, p: Array.from(sim.segToLocal(s, A)).map((x) => +x.toFixed(3)), L: +(A.y - sim.groundY(A.x, A.z) - CFG.TETHER_END).toFixed(3), by: 1 } });
+      sim.emit({ t: 'bag', id, c: 2, w: p.W, at: { t: tid } });
+      const pops = [];
+      const was = sim.emit.bind(sim);
+      sim.emit = (ev) => { if (ev.t === 'bag' && ev.pop) pops.push(ev.pop); return was(ev); };
+      await ctx.run(0.5);
+      const L0 = W.layout(w.water.tethers[0]), e = L0.bags[0];
+      const m = { ratio: +(e.h / e.r).toFixed(3), vol: NaN, burst: false, popW: NaN, hose: '', t: NaN, clear: +(e.c[1] - e.h - sim.groundY(e.c[0], e.c[2])).toFixed(3) };
+      // the outline's volume, by discs, at its own scale (the shape holds the water it says)
+      const pts = e.sh.pts; let V = 0;
+      for (let i = 0; i + 1 < pts.length; i++) { const x = (pts[i][0] + pts[i + 1][0]) / 2 * e.sh.k; V += Math.PI * x * x * (pts[i][1] - pts[i + 1][1]) * e.sh.k; }
+      m.vol = +(V * 1000).toFixed(1);
+      const t0 = ctx.t, fill0 = CFG.BAG_FILL;
+      if (HOW === 'full') { CFG.BAG_FILL = (CFG.BAG_MAX - p.W) / 3; sim.emit({ t: 'hose', hose: { b: id } }); }
+      if (HOW === 'fall') m0.cut(() => [0.3, 0.3]);
+      if (HOW === 'rock') {
+        const top = e.c[1] + e.h, body = sim.rapier.createRigidBody(sim.R.RigidBodyDesc.dynamic().setTranslation(e.c[0], top + 0.12 + p.H, e.c[2]));
+        sim.rapier.createCollider(sim.R.ColliderDesc.ball(0.12).setDensity(20 / (4 / 3 * Math.PI * 0.12 ** 3)), body);
+      }
+      try { await ctx.run(4, () => pops.length > 0); } finally { CFG.BAG_FILL = fill0; sim.emit = was; }
+      m.burst = pops.length > 0 && !w.water.bags.some((x) => x.id === id);
+      m.t = +(ctx.t - t0).toFixed(2);
+      if (pops.length) m.popW = pops[0].w;
+      const hs = w.water.hose; m.hose = !hs ? 'spigot' : hs.p ? 'ground' : hs.b !== undefined ? 'bag' : 'hand';
+      return m;
+    },
+    judge: (m, p) => {
+      const HOW = ['still', 'full', 'fall', 'rock'][p.HOW];
+      const out = [
+        le('the balloon holds the water it has in it (L off)', Math.abs(m.vol - p.W), 0.02 * p.W),
+        p.W <= CFG.BAG_TEAR_W0 ? le('...a ball up to BAG_TEAR_W0 (height / width)', Math.abs(m.ratio - 1), 0.01)
+          : ge('...past BAG_TEAR_W0 drawn out into a teardrop (height / width)', m.ratio, 1 + 0.5 * Math.min(1, (p.W - CFG.BAG_TEAR_W0) / (CFG.BAG_TEAR_W1 - CFG.BAG_TEAR_W0)) * CFG.BAG_STRETCH),
+        ge('...and it hangs clear of the ground (m)', m.clear, CFG.BAG_CLEAR - 0.01),
+      ];
+      if (HOW === 'still') out.push(is('left alone it does not burst', !m.burst, m.burst));
+      if (HOW === 'full') out.push(is('the hose in it fills it until it bursts', m.burst, m.t), le('...at BAG_MAX (L off)', Math.abs(m.popW - CFG.BAG_MAX), 1), is('...leaving the hose on the ground', m.hose === 'ground', m.hose));
+      if (HOW === 'fall') out.push(is('the branch it hangs from sawn off: it bursts', m.burst, m.t));
+      if (HOW === 'rock') {
+        const v = Math.sqrt(2 * CFG.GRAVITY * p.H);
+        if (v >= CFG.BAG_HIT_V * 1.1) out.push(is(`a stone dropped on it at ${v.toFixed(1)} m/s bursts it`, m.burst, m.t));
+        else if (v <= CFG.BAG_HIT_V * 0.9) out.push(is(`a stone set on it at ${v.toFixed(1)} m/s does not`, !m.burst, m.burst));
+      }
+      return out;
+    },
+    view: (p) => ({ target: [2, 2.5, 0], dist: 7, yaw: 0.5, pitch: 0.15 }),
   },
   {
     id: 'FM-61', title: 'The saw cuts the bark where the bar goes through it, at any angle', time: 20,

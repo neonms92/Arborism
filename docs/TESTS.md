@@ -953,6 +953,27 @@ never touches the ground; crashing a drone into the rope breaks it and unloads i
   with all its water.
 - **Measured on 2026-12-03:** 21 / 21 must points (60 L at 2 m: the limb gave 14 mm, the ball 63 cm clear).
 
+### FM-66 Water balloons stretch into a teardrop as they fill, and burst full, when their branch falls, or when hit hard
+
+*Why (owner, 2026-12-04, D190):* balloons morph from a sphere to a teardrop from 100 L to 1000 L; the hose put on a
+balloon stays until removed; they burst at capacity, when a drone hits the rope or balloon, when the tethered
+branch falls, or on a strong enough impact, splashing.
+
+- **Scenario:** a level limb 3 m long and 35 cm thick (it carries a tonne without cracking); a tether 2 m out with a
+  bag of W litres tied on. HOW 0: 4 s of nothing. 1: the hose put in it with the fill rate set to reach `BAG_MAX` in
+  3 s. 2: the limb sawn through 0.3 m from the stub. 3: a 20 kg stone dropped from H m over the bag's top (bags are
+  not bodies: the stone goes through it).
+- **Parameters:** HOW 0 – 3, W 150 – 900 L (explore 5 – 990), H 0.15 or 2 m (explore 0.05 – 3).
+- **Pass if:** the balloon's outline holds W (2 %); it is a ball up to `BAG_TEAR_W0` and drawn out past it (height /
+  width at least 1 + half the stretch so far); it hangs `BAG_CLEAR` clear; left alone it does not burst; filled it
+  bursts at `BAG_MAX` leaving the hose on the ground; sawn off, it bursts; a stone at 10 % over `BAG_HIT_V` bursts
+  it, one 10 % under does not.
+- **Measured on 2026-12-04:** 25 / 25 must points (a sawn limb's bag burst 0.07 s after the cut; a stone from 2 m
+  burst it on first touch; 900 L is 1.66 times as tall as wide).
+
+FM-65 since D190: flying into the rope bursts the bag instead of dropping it full, and the bag hangs whole for 3 s
+first. 21 / 21.
+
 ### FM-64 G.O.E. radio boxes: each new G.O.E. gets one; {interact} on it from the ground takes him over
 
 *Why (owner, 2026-12-02, D180):* radio boxes on the printer wall show who owns each G.O.E. and let anyone take him
