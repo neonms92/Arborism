@@ -868,7 +868,7 @@ export class Players {
     const reach = aim && aim.dist < CFG.REACH;
     // a tube salad in hand goes first: {interact} on another player gives it to them (it takes the press)
     const sal = this.salad(p, inp, pressed);
-    // water bags, tether ropes and the garden hose (sim/water.js, D187): in hand or looked at, they have {interact}
+    // water bags, tether ropes, fire hoses and hydrants (sim/water.js, D187, D202): in hand or looked at, they have {interact}
     const wat = control ? sim.water.act(p, pressed, aim) : '';
     // G.O.E. (D118): {interact} on the red button on his right shoulder switches him off or on; switched off, anywhere else grabs him
     // {rig} takes the tail; {interact} keeps doing whatever it does here (the take-tail hint rides alongside)

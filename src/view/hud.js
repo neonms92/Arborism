@@ -15,7 +15,8 @@ const NAMES = {
   interact: ['R', 'X', 'Action'], drop: ['C', 'B', 'Let go'], jump: ['Space', 'A', 'Jump'],
   rig: ['W', 'Y', 'Rig'], punch: ['G', 'RB', 'Punch'],
   raise: ['Right mouse', 'LT', 'Saw'], throttle: ['Left mouse', 'RT', 'Cut'],
-  eat: ['Left mouse', 'RT', 'Eat salad'],          // {throttle} with a tube salad in hand and the saw not planted
+  eat: ['Left mouse', 'RT', 'Eat salad'],
+  spray: ['Left mouse', 'RT', 'Spray'],            // {throttle} with a coupled fire hose in hand and the saw not out (D202)          // {throttle} with a tube salad in hand and the saw not planted
   wraps: ['Up / Down arrows', 'D-pad up / down', 'Wrap + / −'],
   drone: ['Q', 'LB', 'Drone'],                    // the camera drone: launch, park, fly again (also the button top right)
   tether: ['T', 'D-pad down', 'Tether'],          // flying the drone: a rope over the branch under it (D187)

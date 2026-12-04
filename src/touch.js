@@ -52,6 +52,7 @@ const BUTTONS = [
   ['saw', 'Saw', null, null, ['r', 214, 22, 64]],
   ['cut', 'Cut', null, null, ['l', 24, 150, 84]],
   ['eat', 'Eat salad', null, null, ['r', 214, 96, 72]],     // holding a tube salad: it is {throttle} (left mouse) for the other devices
+  ['spray', 'Spray', null, null, ['l', 24, 150, 84]],       // holding a coupled fire hose (D202): {throttle} too, held
   ['wup', 'Wrap +', 'wrapUp', null, ['l', 104, 196, 56]],
   ['wdn', 'Wrap −', 'wrapDn', null, ['l', 104, 124, 56]],
 ];
@@ -94,10 +95,12 @@ export class Touch {
         if (hold) this.held[hold] = (this.held[hold] || 0) + 1;
         if (id === 'saw') { this.saw = !this.saw; }
         if (id === 'cut') this.cutting = true;
+        if (id === 'spray') this.spraying = true;
         if (id === 'eat') { this.eating = true; this.eatUntil = performance.now() + 200; }   // a quick tap still reaches the host
       }, () => {
         if (hold) this.held[hold] = Math.max(0, (this.held[hold] || 0) - 1);
         if (id === 'cut') this.cutting = false;
+        if (id === 'spray') this.spraying = false;
         if (id === 'eat') this.eating = false;
       });
     }
@@ -193,7 +196,7 @@ export class Touch {
     const t = { mx: this.mx, my: this.my, dx: this.dx, dy: this.dy, lt: 0, rt: 0, hi: !!this.held.hi, hd: !!this.held.hd, hu: !!this.held.hu };
     this.dx = this.dy = 0;
     if (this.ropeMode) { t.lt = Math.max(0, this.rope); t.rt = Math.max(0, -this.rope); }
-    else { t.lt = this.saw ? 1 : 0; t.rt = this.cutting || this.eating || performance.now() < (this.eatUntil || 0) ? 1 : 0; }
+    else { t.lt = this.saw ? 1 : 0; t.rt = this.cutting || this.eating || this.spraying || performance.now() < (this.eatUntil || 0) ? 1 : 0; }
     return t;
   }
 
@@ -230,6 +233,10 @@ export class Touch {
     const eat = !rope && !sawOut && !this.saw && a && a.hd ? actionLabel(pr, 'eat') : '';
     show1(b.eat, !!eat); if (eat) b.eat.textContent = eat;
     if (!eat) this.eating = false;
+    // a coupled fire hose in hand (D202): Spray, held, where Cut would be (the saw is not out)
+    const spray = !rope && !sawOut && !this.saw && has('spray');
+    show1(b.spray, spray);
+    if (!spray) this.spraying = false;
     show1(b.wup, tail); show1(b.wdn, tail);
     this.slider.style.display = rope ? 'block' : 'none';
     if (rope) this.sliderKnob.style.top = `${50 - this.rope * (50 - 24 / 1.7)}%`;
@@ -242,9 +249,9 @@ export class Touch {
  *  drone button under the gear (view/dronebtn.js) parks it. */
 Touch.prototype.droneButtons = function () {
   const b = this.b, view = this.drone;
-  this.ropeMode = false; this.saw = false; this.eating = false;
+  this.ropeMode = false; this.saw = false; this.eating = false; this.spraying = false;
   this.slider.style.display = 'none';
-  for (const k of ['saw', 'eat', 'wup']) show1(b[k], false);
+  for (const k of ['saw', 'eat', 'wup', 'spray']) show1(b[k], false);
   for (const k of ['act', 'jump', 'letgo', 'rig', 'punch', 'cut', 'wdn']) { show1(b[k], true); b[k].classList.remove('dim'); }
   b.wdn.textContent = 'Tether';             // {wrapDn} while flying: a rope over the branch below (D187)
   b.act.textContent = 'To case'; b.jump.textContent = 'Up'; b.letgo.textContent = 'Down'; b.cut.textContent = 'Fast';

@@ -140,6 +140,12 @@ export class LoaderView {
     // stakes along the sides
     for (let x = T.FLOOR.c[0] - T.FLOOR.h[0] + 0.3; x < T.FLOOR.c[0] + T.FLOOR.h[0]; x += 1.1) for (const s of [false, true]) box({ c: [x, T.SIDE.c[1], T.SIDE.c[2] + 0.06], h: [0.05, T.SIDE.h[1] + 0.05, 0.03] }, M.dark, s);
     for (const w of T.WHEELS) { const m = new THREE.Mesh(new THREE.CylinderGeometry(T.WHEEL_R, T.WHEEL_R, 0.4, 16).rotateX(Math.PI / 2), M.dark); m.position.set(...w); parts.push(m); }
+    // the fire hoses' drawer under the driver's side of the bed (D202): a steel box, a red front with a long handle
+    const D = T.DRAWER;
+    box(D, M.steel);
+    box({ c: [D.c[0], D.c[1], D.c[2] - D.h[2] - 0.01], h: [D.h[0] - 0.03, D.h[1] - 0.03, 0.012] }, M.red);
+    box({ c: [D.c[0], D.c[1] + D.h[1] * 0.45, D.c[2] - D.h[2] - 0.05], h: [D.h[0] * 0.6, 0.018, 0.018] }, M.grey);
+    for (const s of [-1, 1]) box({ c: [D.c[0] + s * D.h[0] * 0.6, D.c[1] + D.h[1] * 0.45, D.c[2] - D.h[2] - 0.03], h: [0.015, 0.015, 0.025] }, M.grey);
     for (const m of parts) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
     this.printer = new PrinterView(g, M);   // the G.O.E. printer between the bed and the cab (D167)
     this.logs = new THREE.Group(); g.add(this.logs);

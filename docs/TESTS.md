@@ -1001,6 +1001,27 @@ union stronger than the limb just out from it.
   fork first gives way anywhere.
 - **Measured (2026-12-04, D200):** 25 / 25.
 
+### FM-74 A fire hydrant breaks off when hit hard, flies up and leaves a fountain; a fire hose's jet pushes what it hits
+
+*Why (owner, 2026-12-04, D202):* hydrants have an impact tolerance; breaking one launches it into the sky and leaves
+a standpipe and fountain; spraying puts a token force on the shooter and the target. D203: the fountain lifts a
+chipper 10 ft in 4 s, the water company shuts it off gradually, and a saw, not the jet, bursts a bag.
+
+- **Scenario:** a hydrant on flat ground. HOW 0: a ball 0.4 m round, M kg, rolled at it at V m/s from 3 m off.
+  HOW 1: player 1, 4 m off, with a fire hose coupled to it, holds {spray} for 1.5 s at a 50 kg crate floating (no
+  gravity) 2 m ahead at nozzle height. HOW 2: the hydrant broken, a chipper set over the fountain with its centre
+  of mass on the standpipe's axis, for 4 s. HOW 3: player 1 looks at a 400 L bag 1.2 m ahead on the ground, holds
+  {raise}, then runs the chain.
+- **Parameters:** HOW 0 – 3, V 1 or 8 m/s, M 100 – 600 kg.
+- **Pass if:** HOW 0: under 0.6 `HYDRANT_BREAK_F` (M V / tick) it stands; over 2x it breaks, its top rises at least
+  half of `HYDRANT_LAUNCH_V`² / 2g, the standpipe and a running fountain are left, `HYDRANT_COST` is charged, and the
+  ball goes on past; then, jumped to the water company's arrival, half way through `FOUNTAIN_SHUT` the fountain still
+  runs about half open (within 0.1) and after it is dry. HOW 1: the crate's momentum along the jet is `HOSE_PUSH` ρ Q v t within 15 %, sideways under
+  0.3 m/s; the shooter gets the same share of the nozzle's push back within 5 %; the water is billed at
+  `WATER_PRICE_GAL` within 5 cents. HOW 2: the chipper's centre of mass rises 3.05 m (10 ft) within 0.6 m. HOW 3:
+  the saw is planted on the bag and the chain bursts it.
+- **Measured (2026-12-04, D202):** 25 / 25. **(D203):** 25 / 25; the chipper rises 3.13 m.
+
 ### FM-65 A drone hangs a tether over a limb; a water bag on it weighs on the limb and never touches the ground; flying into the rope brings it down
 
 *Why (owner, 2026-12-03, D187):* a tether button on the drone hangs a rope over a branch; water bags (latex

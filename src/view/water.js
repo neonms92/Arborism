@@ -1,27 +1,31 @@
-// Tether ropes, water bags, the spigot and its garden hose as drawn (model/water.js, sim/water.js, D187). No game rules:
-// everything comes from world.water, the wood's pose and the players' bodies, and aux.wa says where water runs.
+// Tether ropes, water bags, street hydrants and fire hoses as drawn (model/water.js, sim/water.js, D187, D202). No
+// game rules: everything comes from world.water, the wood's pose and the players' bodies, and aux.wa says where water
+// runs.
 //
 //   - a tether: a rope in the pilot's shirt colour, cinched round the branch at its knot and hanging straight down
 //     to its tie point (model/water.js hangLayout, the same sums the host does);
 //   - a bag: a latex balloon in one of BAG_COLORS, as big as the water in it (limp when empty), a ball that stretches
 //     into a teardrop as it fills past BAG_TEAR_W0 (model/water.js bagShape, D190), hanging on its neck under the tie
 //     point, sitting on the ground, or held in the left hand (yours low in the view);
-//   - the spigot: a copper standpipe with a brass tap and a red handle, its green hose coiled on it until someone
-//     takes the end. A hose out runs from the tap along the ground the way whoever has it walked (each machine keeps
-//     the trail itself; walking back over it pulls it in) to their hand, or to the pile it was put down in;
-//   - the hose's end in a bag's neck (D190), a brass nozzle there, the hose hanging from it to the ground;
-//   - water: a thin stream out of the neck of a bag letting water out; a burst bag's splash (the 'bag' event's pop):
+//   - a hydrant (D202): a red barrel on a flange, a silver bonnet and nut, two side outlets and a big front one; broken,
+//     an iron standpipe, and while the water runs a fountain out of it, FOUNTAIN_H high, raining back round it onto a
+//     wet patch. Its top, thrown into the sky, is a loose piece drawn by view/drone.js (hydrantTop here);
+//   - a fire hose: off-white, rolled up in hand or in a pile until it is coupled to a hydrant; coupled, it runs from a
+//     brass coupling on the outlet along the ground the way whoever has it walked (each machine keeps the trail itself;
+//     walking back over it pulls it in) to their hand, to the pile it was put down in, or into a bag's neck (D190);
+//   - water: a thin stream out of the neck of a bag letting water out; a hose's jet (aux.wa.s), from the nozzle along
+//     the holder's aim, falling until it meets what the host says it met, spray flying off there; a burst bag's splash (the 'bag' event's pop):
 //     the water keeping the balloon's shape for a blink and then falling, drops flying out, scraps of latex, and a wet
 //     patch on the ground that dries in BAG_PUDDLE_T.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { groundY } from '../model/terrain.js';
-import { hangLayout, bagsOn, bagRadius, bagShape, BAG_COLORS } from '../model/water.js';
+import { hangLayout, bagsOn, bagRadius, bagShape, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt } from '../model/water.js';
 
-const HOSE = 0x2f8a3c, COPPER = 0xa8623a, BRASS = 0xc9a23a, HANDLE = 0xc0392b, WATER = 0x8ccfff;
-const HOSE_R = 0.012, STEP = 1.2, BACK = 0.8;    // m: hose thickness; a trail point every STEP; walking within BACK of one pulls it in
-const TAP_H = 0.62;                               // m: the tap over the spigot's foot
+const HOSE = 0xe9e4d4, BRASS = 0xc9a23a, RED = 0xc62d22, SILVER = 0xc9cbc6, IRON = 0x4a4744, NOZZLE = 0x1e1e1e, WATER = 0x8ccfff;
+const HOSE_R = 0.024, STEP = 1.2, BACK = 0.8;    // m: hose thickness (a 1¾" line); a trail point every STEP; walking within BACK of one pulls it in
+const DROPS = 600;                                // spray drops drawn at once, for every jet and fountain
 const Y = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
 
@@ -44,26 +48,32 @@ export class WaterView {
     this.balloonGeo = this.geoFor(bagShape(0));
     this.bagMats = BAG_COLORS.map((c) => new THREE.MeshPhongMaterial({ color: c, shininess: 70, specular: 0x444444, transparent: true, opacity: 0.92 }));
     this.hoseMat = new THREE.MeshLambertMaterial({ color: HOSE });
+    this.brassMat = new THREE.MeshLambertMaterial({ color: BRASS });
     this.waterMat = new THREE.MeshLambertMaterial({ color: WATER, transparent: true, opacity: 0.55, depthWrite: false });
     this.bags = new Map();        // bag id -> mesh
     this.ropes = new Map();       // tether id -> {line, loop, mat, by}
-    this.spigot = null; this.spigotKey = '';
-    this.hose = new THREE.Mesh(new THREE.BufferGeometry(), this.hoseMat); this.hose.frustumCulled = false; this.group.add(this.hose);
-    this.coil = this.coilMesh(); this.group.add(this.coil);
-    this.trail = []; this.trailEnd = null; this.hoseKey = '';
+    this.hyds = new Map();        // hydrant id -> {g: its group, key: whole or broken}
+    this.hoses = new Map();       // hose id -> {line, coil, cup: the coupling, neck: its nozzle in a bag, trail, key}
     this.streams = [];            // thin cylinders of running water, reused
     this.fp = null;               // your own bag or hose end, low in the view
-    this.inNeck = this.nozzleMesh(); this.inNeck.visible = false; this.group.add(this.inNeck);
+    this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: WATER, transparent: true, opacity: 0.7, depthWrite: false }), DROPS);
+    this.drops.frustumCulled = false; this.drops.count = 0; this.group.add(this.drops);
+    this.dp = [];                 // spray drops flying: {p, v, t, r}
+    this.wets = new Map();        // hydrant id -> wet patch round its fountain
     this.splashes = [];           // bursts going on (D190)
     this.dropGeo = new THREE.IcosahedronGeometry(1, 0);
     this.scrapGeo = new THREE.PlaneGeometry(1, 0.7);
     this.wetMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }
   geoFor(sh) { let g = this.geos.get(sh.q); if (!g) { g = balloonGeometry(sh.pts); this.geos.set(sh.q, g); } return g; }
-  nozzleMesh() {
+  /** A fire hose nozzle, pointing up its own +y: a black barrel with a brass tip and a red bail, the hose out the back. */
+  nozzleMesh(tail = 0.12) {
     const g = new THREE.Group();
-    const n = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.08, 8), new THREE.MeshLambertMaterial({ color: BRASS })); g.add(n);
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(HOSE_R, HOSE_R, 0.1, 6), this.hoseMat); h.position.y = 0.09; g.add(h);
+    const n = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.03, 0.16, 10), new THREE.MeshLambertMaterial({ color: NOZZLE })); g.add(n);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.03, 10), this.brassMat); tip.position.y = 0.09; g.add(tip);
+    const bail = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.007, 5, 10, Math.PI), new THREE.MeshLambertMaterial({ color: RED })); bail.position.set(0, -0.02, 0.0); bail.rotation.y = Math.PI / 2; g.add(bail);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(HOSE_R + 0.008, HOSE_R + 0.008, 0.04, 10), this.brassMat); cup.position.y = -0.1; g.add(cup);
+    if (tail > 0) { const h = new THREE.Mesh(new THREE.CylinderGeometry(HOSE_R, HOSE_R, tail, 8), this.hoseMat); h.position.y = -0.12 - tail / 2; g.add(h); }
     return g;
   }
 
@@ -162,26 +172,28 @@ export class WaterView {
     }
   }
 
+  /** A rolled-up fire hose: a flat double roll, lying on its side (about 0.5 m across). */
   coilMesh() {
     const g = new THREE.Group();
-    for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.2 - i * 0.012, 0.014, 5, 18), this.hoseMat); t.rotation.x = Math.PI / 2; t.position.y = 0.015 + i * 0.026; g.add(t); }
-    return g;
-  }
-  spigotMesh(sp) {
-    const g = new THREE.Group(), m = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, TAP_H + 0.05, 8), m(COPPER)); post.position.y = (TAP_H + 0.05) / 2; g.add(post);
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.06, 10), m(0x9a9a92)); pad.position.y = 0.02; g.add(pad);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.09, 8), m(BRASS)); body.position.set(0, TAP_H, 0.04); body.rotation.x = Math.PI / 2; g.add(body);
-    const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.07, 8), m(BRASS)); spout.position.set(0, TAP_H - 0.04, 0.085); g.add(spout);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 6), m(BRASS)); stem.position.set(0, TAP_H + 0.045, 0.04); g.add(stem);
-    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 5, 10), m(HANDLE)); wheel.rotation.x = Math.PI / 2; wheel.position.set(0, TAP_H + 0.07, 0.04); g.add(wheel);
-    const hook = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.14), m(0x555555)); hook.position.set(0, 0.42, -0.08); g.add(hook);
-    g.position.fromArray(sp.p); g.rotation.y = sp.ry;
+    for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.24 - i * 0.045, HOSE_R, 6, 20), this.hoseMat); g.add(t); }
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(HOSE_R + 0.01, HOSE_R + 0.01, 0.07, 10), this.brassMat); c.position.set(0.26, 0, 0); c.rotation.z = Math.PI / 2; g.add(c);
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     return g;
   }
-  /** World point of the spigot's hose connection (under its spout). */
-  outlet(sp, out) { return out.set(Math.sin(sp.ry) * 0.085, TAP_H - 0.08, Math.cos(sp.ry) * 0.085).add(_w.fromArray(sp.p)); }
+  /** A hydrant (whole, or the standpipe a broken one left), its foot at the origin, its front outlet toward +z. */
+  hydrantMesh(broken) {
+    const g = new THREE.Group(), m = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true }), H = HYDRANT;
+    const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+    add(new THREE.CylinderGeometry(H.R + 0.07, H.R + 0.08, 0.05, 12), m(IRON), 0, 0.025, 0);
+    if (broken) {
+      add(new THREE.CylinderGeometry(H.STUB_R, H.STUB_R, H.STUB, 12, 1, true), m(IRON), 0, H.STUB / 2, 0);
+      add(new THREE.RingGeometry(H.STUB_R * 0.7, H.STUB_R, 12), m(0x2b2a28), 0, H.STUB, 0, -Math.PI / 2);
+      add(new THREE.TorusGeometry(H.STUB_R, 0.015, 5, 12), m(IRON), 0, H.STUB, 0, Math.PI / 2);
+      return g;
+    }
+    hydrantBody(g, m, add, 0);
+    return g;
+  }
 
   /** Where player id's hands are, as drawn: the left (bags) or the right (the hose's end). Null if not drawn. */
   hand(id, left, out) {
@@ -191,14 +203,17 @@ export class WaterView {
 
   update(dt, aux, me, camera, firstPerson) {
     const W = this.world.water, T = this.world.terrain;
-    // ---- the spigot ----
-    const sk = W.spigot ? W.spigot.p.join() + ',' + W.spigot.ry : '';
-    if (sk !== this.spigotKey) {
-      this.spigotKey = sk;
-      if (this.spigot) this.group.remove(this.spigot);
-      this.spigot = W.spigot ? this.spigotMesh(W.spigot) : null;
-      if (this.spigot) this.group.add(this.spigot);
+    // ---- hydrants ----
+    const hs = new Set();
+    for (const h of W.hydrants) {
+      hs.add(h.id);
+      const key = h.b ? 'b' : 'w'; let e = this.hyds.get(h.id);
+      if (e && e.key === key) continue;
+      if (e) this.dropMesh(e.g);
+      const g = this.hydrantMesh(!!h.b); g.position.fromArray(h.p); g.rotation.y = h.ry; this.group.add(g);
+      this.hyds.set(h.id, { g, key });
     }
+    for (const [id, e] of [...this.hyds]) if (!hs.has(id)) { this.dropMesh(e.g); this.hyds.delete(id); }
     // ---- tethers ----
     const live = new Set(), tie = new Map();      // tether id -> layout
     for (const t of W.tethers) {
@@ -253,34 +268,53 @@ export class WaterView {
     }
     for (const [id, m] of [...this.bags]) if (!seen.has(id)) { this.group.remove(m); this.bags.delete(id); }
 
-    // ---- the hose ----
-    const hs = W.hose, sp = W.spigot;
-    this.coil.visible = !!sp && (!hs || !!hs.p);
-    let end = null, hand = null, mid = null;
-    this.inNeck.visible = false;
-    if (hs && hs.h !== undefined) { hand = this.hand(hs.h, false, new THREE.Vector3()); if (hand) end = new THREE.Vector3(hand.x, groundY(T, hand.x, hand.z) + HOSE_R, hand.z); }
-    else if (hs && hs.b !== undefined) {              // in a bag's neck: up from the ground to it (the neck is up the balloon's own axis)
-      const e = at.get(hs.b), m = e && e[3];
-      if (m) {
-        m.updateMatrixWorld();
-        const top = m.geometry.userData.top ?? (m.geometry.userData.top = topOf(m.geometry));
-        hand = m.localToWorld(new THREE.Vector3(0, top - 0.3 + NOZZLE_UP, 0));
-        // round the balloon, on the spigot's side: down from over the neck past its widest to the ground
-        const c = m.position, ux = sp ? sp.p[0] - c.x : 1, uz = sp ? sp.p[2] - c.z : 0, ul = Math.hypot(ux, uz) || 1, o = e[1] + 0.06;
-        const sx = c.x + ux / ul * o, sz = c.z + uz / ul * o;
-        mid = [new THREE.Vector3(hand.x + ux / ul * 0.05, hand.y + 0.12, hand.z + uz / ul * 0.05), new THREE.Vector3(sx, Math.max(hand.y, c.y), sz), new THREE.Vector3(sx, c.y, sz)];
-        end = new THREE.Vector3(sx, groundY(T, sx, sz) + HOSE_R, sz);
-        this.inNeck.visible = true; this.inNeck.position.copy(hand); this.inNeck.quaternion.copy(m.quaternion);
+    // ---- fire hoses ----
+    const seenH = new Set(), coupled = new Map();      // hydrant id -> hoses on it, in id order (which outlet each is on)
+    for (const x of W.hoses) if (x.y >= 0) { const l = coupled.get(x.y) || []; l.push(x.id); coupled.set(x.y, l.sort((u, v) => u - v)); }
+    let myHose = null;
+    for (const x of W.hoses) {
+      seenH.add(x.id);
+      let e = this.hoses.get(x.id);
+      if (!e) {
+        e = { line: new THREE.Mesh(new THREE.BufferGeometry(), this.hoseMat), coil: this.coilMesh(), neck: this.nozzleMesh(0.1), cup: new THREE.Mesh(new THREE.CylinderGeometry(HOSE_R + 0.012, HOSE_R + 0.012, 0.07, 10), this.brassMat), trail: [], key: '' };
+        e.line.frustumCulled = false; e.line.castShadow = true;
+        this.group.add(e.line, e.coil, e.neck, e.cup); this.hoses.set(x.id, e);
       }
-    }
-    else if (hs && hs.p) end = new THREE.Vector3(hs.p[0], hs.p[1] + HOSE_R, hs.p[2]);
-    if (sp && !hs) { this.coil.position.set(sp.p[0] - Math.sin(sp.ry) * 0.12, sp.p[1] + 0.3, sp.p[2] - Math.cos(sp.ry) * 0.12); this.coil.rotation.set(Math.PI / 2, sp.ry, 0, 'YXZ'); this.coil.scale.setScalar(0.85); }
-    else if (hs && hs.p) { this.coil.position.fromArray(hs.p); this.coil.rotation.set(0, 0, 0); this.coil.scale.setScalar(1); }
-    this.hose.visible = !!(sp && end);
-    if (!sp || !end) { this.trail = []; }
-    else {
-      const O = this.outlet(sp, new THREE.Vector3()), foot = new THREE.Vector3(O.x, groundY(T, O.x, O.z) + HOSE_R, O.z);
-      const tr = this.trail, last = tr.length ? tr[tr.length - 1] : foot;
+      const hy = x.y >= 0 ? W.hydrants.find((h) => h.id === x.y) : null;
+      let end = null, hand = null, mid = null;
+      e.neck.visible = false; e.coil.visible = false;
+      if (x.h !== undefined) {
+        if (x.h === me && firstPerson) myHose = x;
+        hand = x.h === me && firstPerson ? null : this.hand(x.h, false, new THREE.Vector3());
+        const at = hand || (x.h === me ? camera.position.clone().add(_v.set(0, -0.8, 0)) : null);
+        if (at) end = new THREE.Vector3(at.x, groundY(T, at.x, at.z) + HOSE_R, at.z);
+        if (!hy && hand) {                                 // not coupled: carried rolled up, on its edge at the hand
+          e.coil.visible = true; e.coil.position.copy(hand).addScaledVector(Y, -0.2); e.coil.scale.setScalar(0.8);
+          const pm = this.view.players.get(x.h); if (pm) e.coil.quaternion.copy(pm.group.quaternion);
+        }
+      } else if (x.b !== undefined) {                      // its nozzle in a bag's neck: up from the ground to it (the neck is up the balloon's own axis)
+        const bm = this.bags.get(x.b);
+        if (bm && bm.visible) {
+          bm.updateMatrixWorld();
+          const top = bm.geometry.userData.top ?? (bm.geometry.userData.top = topOf(bm.geometry));
+          hand = bm.localToWorld(new THREE.Vector3(0, top - 0.3 + NOZZLE_UP, 0));
+          const c = bm.position, src = hy ? hy.p : [c.x + 1, 0, c.z], ux = src[0] - c.x, uz = src[2] - c.z, ul = Math.hypot(ux, uz) || 1, o = bagShape(this.level(x.b)).rx + 0.08;
+          const sx = c.x + ux / ul * o, sz = c.z + uz / ul * o;
+          mid = [new THREE.Vector3(hand.x + ux / ul * 0.05, hand.y + 0.14, hand.z + uz / ul * 0.05), new THREE.Vector3(sx, Math.max(hand.y, c.y), sz), new THREE.Vector3(sx, c.y, sz)];
+          end = new THREE.Vector3(sx, groundY(T, sx, sz) + HOSE_R, sz);
+          e.neck.visible = true; e.neck.position.copy(hand); e.neck.quaternion.copy(bm.quaternion).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), Math.PI));
+        }
+      } else if (x.p) {
+        end = new THREE.Vector3(x.p[0], x.p[1] + HOSE_R, x.p[2]);
+        if (!hy) { e.coil.visible = true; e.coil.position.set(x.p[0], x.p[1] + HOSE_R * 2, x.p[2]); e.coil.rotation.set(-Math.PI / 2, 0, x.id); e.coil.scale.setScalar(1); }
+      }
+      // coupled: from the outlet's coupling down to the ground, along the trail, to wherever its nozzle is
+      e.cup.visible = e.line.visible = !!(hy && end);
+      if (!hy || !end) { e.trail = []; continue; }
+      const out = hydrantOutlet(hy, (coupled.get(hy.id) || []).indexOf(x.id)), O = new THREE.Vector3().fromArray(out.p);
+      e.cup.position.copy(O).addScaledVector(_w.fromArray(out.d), 0.03); e.cup.quaternion.setFromUnitVectors(Y, _w);
+      const O2 = O.clone().addScaledVector(_w, 0.12), foot = new THREE.Vector3(O2.x, groundY(T, O2.x, O2.z) + HOSE_R, O2.z);
+      const tr = e.trail, last = tr.length ? tr[tr.length - 1] : foot;
       if (!tr.length && end.distanceTo(foot) > STEP) {          // (joined with the hose already out: lay it straight there)
         const n = Math.floor(end.distanceTo(foot) / STEP);
         for (let i = 1; i <= n; i++) { const v = foot.clone().lerp(end, i / (n + 1)); v.y = groundY(T, v.x, v.z) + HOSE_R; tr.push(v); }
@@ -288,19 +322,20 @@ export class WaterView {
       // walked back over it: the hose is pulled in to there
       for (let i = 0; i < tr.length - 1; i++) if (tr[i].distanceTo(end) < BACK) { tr.length = i + 1; break; }
       if (tr.length && foot.distanceTo(end) < BACK) tr.length = 0;
-      if (tr.length > 300) this.trail = tr.filter((_, i) => i % 2 === 0 || i === tr.length - 1);
-      const pts = [O, foot, ...this.trail, end];
+      if (tr.length > 300) e.trail = tr.filter((_, i) => i % 2 === 0 || i === tr.length - 1);
+      const pts = [O, O2, foot, ...e.trail, end];
       if (mid) pts.push(...mid.reverse());
       if (hand) pts.push(hand);
       const key = pts.map((v) => v.x.toFixed(2) + v.y.toFixed(2) + v.z.toFixed(2)).join();
-      if (key !== this.hoseKey) {
-        this.hoseKey = key;
+      if (key !== e.key) {
+        e.key = key;
         const clean = []; for (const v of pts) if (!clean.length || clean[clean.length - 1].distanceToSquared(v) > 1e-4) clean.push(v);
         if (clean.length < 2) clean.push(clean[0].clone().add(Y));
-        this.hose.geometry.dispose();
-        this.hose.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(clean, false, 'centripetal'), Math.min(600, clean.length * 4), HOSE_R, 5);
+        e.line.geometry.dispose();
+        e.line.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(clean, false, 'centripetal'), Math.min(600, clean.length * 4), HOSE_R, 6);
       }
     }
+    for (const [id, e] of [...this.hoses]) if (!seenH.has(id)) { this.group.remove(e.line, e.coil, e.neck, e.cup); e.line.geometry.dispose(); this.hoses.delete(id); }
 
     // ---- running water ----
     let k = 0;
@@ -333,12 +368,36 @@ export class WaterView {
         }
       }
     }
+    // hoses spraying (D202): from the nozzle along the holder's aim, as far as the host says the water got
+    for (const [id, tEnd] of (wa && wa.s) || []) {
+      const n = new THREE.Vector3(), d = new THREE.Vector3();
+      if (id === me && firstPerson) {
+        camera.getWorldDirection(d);
+        const yaw = Math.atan2(-d.x, -d.z);
+        n.copy(camera.position).add(_v.set(Math.cos(yaw) * 0.18, -0.35, -Math.sin(yaw) * 0.18)).addScaledVector(d, 0.45);
+      } else {
+        const a = aux.pl && aux.pl.find((q) => q.id === id), H = this.hand(id, false, n); if (!a || !H) continue;
+        const cp = Math.cos(a.pt); d.set(-Math.sin(a.yaw) * cp, Math.sin(a.pt), -Math.cos(a.yaw) * cp);
+        n.addScaledVector(d, 0.15);
+      }
+      this.jetArc(stream, n, d, CFG.HOSE_V, CFG.HOSE_FLOW, tEnd, dt);
+    }
+    // fountains out of broken hydrants: straight up and raining back down round the standpipe
+    const fl = new Map(((wa && wa.f) || []).map(([id, tH, g]) => [id, [tH, g === undefined ? 1 : g]])), wet = new Set();
+    for (const h of W.hydrants) {
+      if (!h.f) continue;
+      wet.add(h.id);
+      const c = fountainAt(h), fe = fl.get(h.id), g = fe ? fe[1] : 1, v = g * Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, CFG.FOUNTAIN_H)), tEnd = fe ? fe[0] : 2 * v / CFG.GRAVITY;
+      this.jetArc(stream, _w.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, g * CFG.FOUNTAIN_FLOW, Math.min(tEnd, v / CFG.GRAVITY), dt, true);
+      this.wetPatch(h, dt, true);
+    }
+    for (const [id] of this.wets) if (!wet.has(id)) this.wetPatch(W.hydrants.find((h) => h.id === id) || { id }, dt, false);
     for (let i = k; i < this.streams.length; i++) this.streams[i].visible = false;
+    this.stepDrops(dt);
     this.stepSplashes(dt);
 
     // ---- yours, in first person: the bag low left, the hose's end low right ----
     const fp = this.fp || (this.fp = this.fpMeshes());
-    const myHose = firstPerson && hs && hs.h === me;
     fp.bag.visible = !!mine; fp.nozzle.visible = !!myHose;
     if (mine) {
       const r = bagShape(mine.w).k;
@@ -349,19 +408,103 @@ export class WaterView {
       fp.bag.quaternion.copy(camera.quaternion);
     }
     if (myHose) {
-      fp.nozzle.position.set(0.22, -0.3, -0.55).applyQuaternion(camera.quaternion).add(camera.position);
-      fp.nozzle.quaternion.copy(camera.quaternion).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), -1.35));
+      fp.nozzle.position.set(0.2, -0.3, -0.55).applyQuaternion(camera.quaternion).add(camera.position);
+      fp.nozzle.quaternion.copy(camera.quaternion).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), -Math.PI / 2 + 0.12));
     }
   }
+
+  /** A jet from n (Vector3) along unit d at v m/s carrying Q L/s, drawn as stream pieces (stream: update's) for tEnd s
+   *  of flight; spray flies off where it ends (up: a fountain, its water fanning out at the top and raining down). */
+  jetArc(stream, n, d, v, Q, tEnd, dt, up = false) {
+    // (drawn wider than the solid water: the jet breaks up into spray round it, more the farther it goes)
+    const T = this.world.terrain, g = CFG.GRAVITY, r0 = Math.sqrt(Q / 1000 / Math.max(0.5, v) / Math.PI), w0 = Math.max(1.5, 2 * r0 / 0.014);
+    const N = Math.max(2, Math.min(40, Math.ceil(tEnd / 0.05))), at = (t) => new THREE.Vector3(n.x + d.x * v * t, n.y + d.y * v * t - g * t * t / 2, n.z + d.z * v * t);
+    let p0 = n.clone(), end = p0;
+    for (let i = 1; i <= N; i++) {
+      const t = tEnd * i / N, p1 = at(t), gy = groundY(T, p1.x, p1.z);
+      if (p1.y <= gy && !up) { p1.y = gy; stream(p0, p1, w0 * (1 + t * 3)); end = p1; break; }
+      stream(p0, p1, w0 * (1 + t * (up ? 1.2 : 3))); p0 = end = p1;
+    }
+    // spray off the end: a jet splashing off what it met; a fountain falling back all round
+    const k = Math.min(30, Math.round(Q * dt * (up ? 6 : 12) + Math.random()));
+    for (let i = 0; i < k && this.dp.length < DROPS; i++) {
+      const a = Math.random() * Math.PI * 2, s = up ? 0.5 + Math.random() * Math.sqrt(CFG.FOUNTAIN_H) : 0.5 + Math.random() * 2.5;
+      const vy = up ? Math.random() * 1.5 : Math.random() * 3;
+      this.dp.push({ p: end.clone(), v: new THREE.Vector3(Math.cos(a) * s - (up ? 0 : d.x * 0.5), vy, Math.sin(a) * s - (up ? 0 : d.z * 0.5)), t: 0, r: 0.012 + Math.random() * (up ? 0.03 : 0.02) });
+    }
+  }
+  stepDrops(dt) {
+    const T = this.world.terrain, M = new THREE.Matrix4(), S = new THREE.Vector3(), Q = new THREE.Quaternion();
+    let n = 0;
+    this.dp = this.dp.filter((d) => {
+      d.t += dt; d.v.y -= CFG.GRAVITY * dt; d.p.addScaledVector(d.v, dt);
+      if (d.t > 3 || d.p.y < groundY(T, d.p.x, d.p.z)) return false;
+      M.compose(d.p, Q, S.set(d.r, d.r * 1.6, d.r)); this.drops.setMatrixAt(n++, M);
+      return true;
+    });
+    this.drops.count = n; this.drops.instanceMatrix.needsUpdate = true;
+  }
+  /** The wet patch round a fountain: spreading while it runs (on), drying in BAG_PUDDLE_T once it stops. */
+  wetPatch(h, dt, on) {
+    let e = this.wets.get(h.id);
+    if (!e) {
+      if (!on || !h.p) return;
+      const geo = new THREE.CircleGeometry(1, 28); geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, this.wetMat.clone()); this.group.add(m);
+      e = { m, base: geo.attributes.position.array.slice(), f: 0.05, dry: 1, c: new THREE.Vector3().fromArray(h.p) };
+      this.wets.set(h.id, e);
+    }
+    if (on) { e.f = Math.min(1, e.f + dt / 20); e.dry = 1; } else e.dry -= dt / Math.max(1, CFG.BAG_PUDDLE_T);
+    if (e.dry <= 0) { this.group.remove(e.m); e.m.geometry.dispose(); e.m.material.dispose(); this.wets.delete(h.id); return; }
+    const T = this.world.terrain, a = e.m.geometry.attributes.position, R = Math.max(1, CFG.FOUNTAIN_H * 0.4) * e.f;
+    for (let i = 0; i < a.count; i++) {
+      const bx = e.base[3 * i], bz = e.base[3 * i + 2], wob = 1 + 0.15 * Math.sin(Math.atan2(bz, bx) * 5 + e.c.x * 7);
+      const x = e.c.x + bx * R * wob, z = e.c.z + bz * R * wob;
+      a.setXYZ(i, x, groundY(T, x, z) + 0.025, z);
+    }
+    a.needsUpdate = true; e.m.geometry.computeBoundingSphere();
+    e.m.material.opacity = 0.38 * Math.min(1, e.dry * 1.5);
+  }
+  level(id) { const b = this.world.water.bags.find((x) => x.id === id); return b ? b.w : 0; }
+  dropMesh(g) { this.group.remove(g); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   fpMeshes() {
     const bag = new THREE.Mesh(this.balloonGeo, this.bagMats[0]);
-    const nozzle = new THREE.Group();
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(HOSE_R, HOSE_R, 0.3, 6), this.hoseMat); h.position.y = -0.1; nozzle.add(h);
-    const n = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.08, 8), new THREE.MeshLambertMaterial({ color: BRASS })); n.position.y = 0.08; nozzle.add(n);
+    const nozzle = this.nozzleMesh(0.35);
     bag.visible = nozzle.visible = false;
     this.scene.add(bag, nozzle);
     return { bag, nozzle };
   }
+}
+
+/** A whole hydrant's body over its flange into group g (its foot at y0): the red barrel, the silver bonnet and nut,
+ *  the big front outlet (+z) and two side ones, each capped. m(colour): a material; add(geometry, material, x, y, z, rx, rz). */
+function hydrantBody(g, m, add, y0) {
+  const H = HYDRANT, red = m(RED), silver = m(SILVER);
+  add(new THREE.CylinderGeometry(H.R, H.R + 0.01, H.H - 0.05, 12), red, 0, y0 + 0.05 + (H.H - 0.05) / 2, 0);
+  add(new THREE.CylinderGeometry(H.R + 0.025, H.R + 0.025, 0.04, 12), silver, 0, y0 + H.H, 0);
+  add(new THREE.SphereGeometry(H.R + 0.005, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), silver, 0, y0 + H.H + 0.02, 0);
+  add(new THREE.CylinderGeometry(0.03, 0.035, 0.05, 5), silver, 0, y0 + H.H + H.R + 0.03, 0);
+  for (const [a, r] of [[0, 0.065], [Math.PI / 2, 0.042], [-Math.PI / 2, 0.042]]) {
+    const s = Math.sin(a), c = Math.cos(a), L = H.R + H.OUT_L, y = y0 + H.OUT_Y;
+    const o = add(new THREE.CylinderGeometry(r, r, H.OUT_L + 0.02, 10), red, s * (H.R + H.OUT_L / 2 - 0.01), y, c * (H.R + H.OUT_L / 2 - 0.01));
+    o.quaternion.setFromUnitVectors(Y, _v.set(s, 0, c));
+    const cap = add(new THREE.CylinderGeometry(r + 0.012, r + 0.012, 0.035, 5), silver, s * L, y, c * L);
+    cap.quaternion.setFromUnitVectors(Y, _v.set(s, 0, c));
+  }
+}
+/** The top of a broken hydrant, thrown into the sky (D202; drawn by view/drone.js as a loose piece): what was above
+ *  the standpipe, centred on the middle of that height (the host's body is). */
+export function hydrantTop() {
+  const g = new THREE.Group(), inner = new THREE.Group(), m = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+  const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; inner.add(o); return o; };
+  hydrantBody(inner, m, add, 0);
+  // (the barrel's broken bottom: what was under the standpipe's top is gone)
+  inner.children[0].geometry.dispose();
+  const H = HYDRANT, lo = H.STUB, hb = H.H - lo;
+  inner.children[0].geometry = new THREE.CylinderGeometry(H.R, H.R + 0.01, hb, 12, 1, true); inner.children[0].position.y = lo + hb / 2;
+  inner.position.y = -(lo + (H.TOP - lo) / 2);
+  g.add(inner);
+  return g;
 }
 
 /** The top of a balloon geometry (the tip of its neck), in its own units. */

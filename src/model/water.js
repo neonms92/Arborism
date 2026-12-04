@@ -13,10 +13,17 @@
 // under it), the tie point is moved up the rope as far as it takes (a cheat, the owner's). Everything here is worked
 // out from the model and the wood's pose, so every machine draws the same thing without anything sent.
 //
+// Fire hoses and street hydrants (D202, replacing D187's spigot and garden hose): hydrants stand along the streets;
+// fire hoses are rolled up in a wide drawer under the driver's side of the log truck's bed. A hose taken out is
+// coupled to a hydrant, and its nozzle sprays (or fills a bag). A hydrant hit hard enough breaks off: the water throws
+// it into the sky (a loose piece, like a broken drone's, world.droneBits k 'hyd') and goes on running out of the
+// standpipe left behind, a fountain, until the water company shuts it off.
+//
 // world.water = {
-//   spigot: {p: [x, y, z] its foot on the ground, ry: which way its tap faces} | null,
-//   hose: null (coiled on the spigot) | {h: player id holding its end} | {p: [x, y, z] lying in a pile there}
-//         | {b: bag id its end is in (filling it)},
+//   hydrants: [{id, p: [x, y, z] its foot on the ground, ry: which way its front outlet faces, b: 1 once broken,
+//              f: 1 while its fountain runs}],
+//   hoses: [{id, y: hydrant id it is coupled to (-1: none), and one of h: player id holding the nozzle |
+//            p: [x, y, z] lying in a pile there | b: bag id its nozzle is in (filling it)}] (in the drawer: not listed),
 //   tethers: [{id, seg, p: [3], L, by: player id of the pilot}],
 //   bags: [{id, c: colour index, w: litres, at: {t: tether id} | {h: player id} | {g: [x, y, z] on the ground}}],
 // }
@@ -26,7 +33,20 @@ import { groundY } from './terrain.js';
 
 export const BAG_COLORS = [0xe8402a, 0x2f7fe0, 0xf2c12e, 0x3fb04a, 0xe25fae, 0xf08a24, 0x8c5ad8, 0x2fc2c8];
 
-export function newWater() { return { spigot: null, hose: null, tethers: [], bags: [] }; }
+export function newWater() { return { hydrants: [], hoses: [], tethers: [], bags: [] }; }
+
+// A hydrant's shape, as the sim collides it and the view draws it (m, its foot at 0): a barrel, the bonnet on top, two
+// side outlets and a big front one (the steamer) facing +z of its own frame; broken, a standpipe stub is left.
+export const HYDRANT = { R: 0.13, H: 0.62, TOP: 0.82, OUT_Y: 0.45, OUT_L: 0.13, STUB: 0.14, STUB_R: 0.1 };
+/** Where outlet k (0 the front, 1 and 2 the sides) of hydrant h is, and which way it points: {p: [3], d: [3]} world. */
+export function hydrantOutlet(h, k) {
+  const a = h.ry + [0, Math.PI / 2, -Math.PI / 2][k % 3], s = Math.sin(a), c = Math.cos(a), r = HYDRANT.R + HYDRANT.OUT_L;
+  return { p: [h.p[0] + s * r, h.p[1] + HYDRANT.OUT_Y, h.p[2] + c * r], d: [s, 0, c] };
+}
+/** Where a broken hydrant's fountain comes out (the top of its standpipe). */
+export function fountainAt(h) { return [h.p[0], h.p[1] + HYDRANT.STUB, h.p[2]]; }
+/** The hose player id holds, or null. */
+export function hoseHeld(water, id) { return water.hoses.find((x) => x.h === id) || null; }
 
 /** m: the radius of a balloon with w litres in it (empty: BAG_R0, a deflated one). */
 export function bagRadius(w) {
@@ -106,8 +126,20 @@ export function bagHeld(water, id) { return water.bags.find((b) => b.at.h === id
 /** Apply a water event (world.apply hands them on). */
 export function applyWater(W, ev) {
   switch (ev.t) {
-    case 'spigot': W.spigot = ev.spigot; break;
-    case 'hose': W.hose = ev.hose || null; break;
+    case 'hydrants': W.hydrants = ev.list.map((h) => ({ ...h })); W.hp = 1; break;   // (hp: put up for this job)
+    case 'hydrant': {                // a hydrant broke off (b), or its fountain was shut off (dry)
+      const h = W.hydrants.find((x) => x.id === ev.id); if (!h) break;
+      if (ev.b) { h.b = 1; h.f = 1; for (const x of W.hoses) if (x.y === h.id) x.y = -1; }
+      if (ev.dry) h.f = 0;
+      break;
+    }
+    case 'hose': {                   // a hose out of the drawer, moved, coupled (y) or put back (del)
+      const i = W.hoses.findIndex((x) => x.id === ev.id);
+      if (ev.del) { if (i >= 0) W.hoses.splice(i, 1); break; }
+      const x = { id: ev.id, y: ev.y ?? (i >= 0 ? W.hoses[i].y : -1), ...ev.at };
+      if (i < 0) W.hoses.push(x); else W.hoses[i] = x;
+      break;
+    }
     case 'tether':
       if (ev.add) W.tethers.push(ev.add);
       if (ev.del !== undefined) W.tethers = W.tethers.filter((t) => t.id !== ev.del);

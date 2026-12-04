@@ -1,4 +1,4 @@
-// Host only: tether ropes, water bags, the spigot and its garden hose (D187). The layout is world.water
+// Host only: tether ropes, water bags, street hydrants and fire hoses (D187, D202). The layout is world.water
 // (model/water.js), changed by events; here are the rules.
 //
 //   - A flying drone's {tether} puts a rope on the wood at the camera's reticle (the first thing its aim meets, within
@@ -10,10 +10,24 @@
 //     at a tether's tie point ties it on, at the rack puts it back, anywhere else puts it down on the ground. A bag
 //     with water in it, tied or on the ground: {interact} lets the water out (and again stops it). An empty one:
 //     {interact} unties it (or picks it up) into the hand.
-//   - The spigot stands by the house nearest the job tree, its hose coiled on it. {interact} on it (or on the hose
-//     lying in a pile) takes the hose's end: as long as it needs to be. With it in hand, {interact} on a bag puts the
-//     hose in the bag's neck (D190): it stays there filling it (BAG_FILL) until someone takes it out ({interact} on the
-//     bag) or the bag bursts. In hand, {interact} on the spigot hangs it back up, anywhere else puts it down in a pile.
+//   - Fire hydrants stand along the streets, HYDRANT_SPACING apart, just off the asphalt (D202). Fire hoses are rolled
+//     up in the drawer under the driver's side of the log truck's bed: {interact} at its front takes one (HOSE_COUNT
+//     in all) or puts the one in hand back. {interact} on a hydrant couples the hose in hand to it (again uncouples
+//     it); a coupled hose is as long as it needs to be. Coupled, holding {spray} sprays: a jet of HOSE_FLOW at HOSE_V
+//     from the nozzle along the eyes' aim, falling as anything thrown does. Where it first meets something it pushes
+//     it, HOSE_PUSH of the jet's real push (water density x flow x speed there), and pushes the shooter back by the
+//     same share of the push at the nozzle: a token. Wood takes it as any other force (sim.applyForce); a jet goes
+//     through water bags (D203). With the nozzle in hand, {interact} on a bag puts it in
+//     the bag's neck (D190): it stays there filling it (BAG_FILL) until someone takes it out ({interact} on the bag) or
+//     the bag bursts. Anywhere else, {interact} puts the hose down in a pile.
+//   - A hydrant hit by anything moving but a person with HYDRANT_BREAK_F in a tick breaks off (what hit it goes on as
+//     if it had not been there): the water throws the top into the sky at HYDRANT_LAUNCH_V (a loose piece, like a
+//     broken drone's), the standpipe is left, and out of it a fountain FOUNTAIN_H high (FOUNTAIN_FLOW) runs until the
+//     water company comes FOUNTAIN_T later and closes the valve over FOUNTAIN_SHUT, the fountain
+//     sinking as it closes. It pushes what is over it by the same jet rule, with its own share FOUNTAIN_PUSH (enough
+//     to lift a chipper 10 ft in 4 s, owner, D203). Breaking one costs HYDRANT_COST and gives
+//     whoever sent what hit it a sticker; hydrant water is billed at WATER_PRICE_GAL, the fountain at FOUNTAIN_PRICE_S.
+//   - A chainsaw can be planted against a water bag looked at ({raise}); running it ({throttle}) bursts the bag (D203).
 //   - A bag bursts (D190), its water splashing out (drawn by the view from the 'bag' event's pop), when it reaches
 //     BAG_MAX; when a drone flies into it or into its tether rope; when the branch its rope is on breaks off and falls
 //     (once its knot has dropped BAG_FALL, or the bag is down as low as it hangs); when its own speed changes by
@@ -26,12 +40,14 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
 import { segRadius, segParam, segAxis, lerp3 } from '../model/world.js';
-import { hangLayout, bagsOn, bagHeld, bagRadius, bagShape, bagMass, BAG_COLORS } from '../model/water.js';
+import { hangLayout, bagsOn, bagHeld, bagRadius, bagShape, bagMass, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt, hoseHeld } from '../model/water.js';
+import { DRAWER_FRONT, frameToWorld } from '../model/loader.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const r3 = (v) => v.map((x) => +x.toFixed(3));
-const SPIGOT_AIM = [0, 0.55, 0], SPIGOT_R = 0.4;   // the spigot is reached by a ball this round round this point over its foot
-const PILE_R = 0.35;                               // ... and the hose's pile by one this round
+const HYD_AIM = 0.5, HYD_R = 0.4;                  // a hydrant is reached by a ball this round, this high over its foot
+const DRAWER_R = 0.5, DRAWER_H = 0.3;              // ... the hose drawer by an ellipsoid this wide and high round the middle of its front
+const PILE_R = 0.35;                               // ... and a hose's pile by one this round
 const TIE_R = 0.3;                                 // ... and a tether's tie point by one this round
 const GALLON = 3.785411784;                        // L in a US gallon (the water's price is per gallon, D192)
 const SEND = 12;                                   // ticks between 'bagw' events while water runs
@@ -44,13 +60,27 @@ export class Water {
     this.owed = 0;              // $ of hose water run into bags and not yet taken off the cash (D192)
     this.at = new Map();        // bag id -> [x, y, z] where it was drawn last (it drops from there)
     this.pos = new Map();       // player id -> [x, y, z] where they were last (what they held drops there)
-    this.spigotAt = -1;         // tick to put the spigot up at (queries see new buildings only after a step)
+    this.hydAt = -1;            // tick to put the hydrants up at (queries see new buildings only after a step)
+    this.hyd = new Map();       // hydrant id -> {k: 'whole' | 'stub', body, col}
+    this.hydCol = new Map();    // collider handle -> hydrant id
+    this.hits = new Map();      // hydrant id -> {F, o: the collider that pushed hardest} this step
+    this.pre = new Map();       // body handle -> [vx, vy, vz, wx, wy, wz] before this step, for bodies near a standing hydrant
+    this.spray = new Map();     // player id -> the tick they last held {spray} with a coupled hose
+    this.jets = new Map();      // player id -> s of flight until the jet met something (aux, for the view)
+    this.founts = new Map();    // hydrant id -> [s of flight of its fountain until it met something, valve open 0..1] (aux)
+    this.fountT = new Map();    // hydrant id -> s its fountain has run (host only: a new host starts the count again)
     this.mv = new Map();        // bag id -> {key: where it hangs or lies, c: [x, y, z] last tick, v: its speed then}
     this.touch = new Map();     // bag id -> Set of the handles of the moving colliders touching it last tick
     this.stood = new Map();     // tether id -> knot height while its wood stood | {y0: that height, ids: bags on it when the wood broke off}
   }
-  /** The bag the hose's end is in, or null. */
-  hoseBag() { const h = this.W.hose; return h && h.b !== undefined ? this.W.bags.find((b) => b.id === h.b) || null : null; }
+  /** The hose whose nozzle is in bag b, or null. */
+  hoseIn(b) { return this.W.hoses.find((x) => x.b === b.id) || null; }
+  /** Hydrant id, or null. */
+  hydrant(id) { return this.W.hydrants.find((h) => h.id === id) || null; }
+  /** Does hose x have water: coupled to a hydrant that still stands? */
+  live(x) { const h = x && x.y >= 0 ? this.hydrant(x.y) : null; return !!h && !h.b; }
+  /** Hose x moved: {h} | {p} | {b} (and coupled to y, if given). */
+  moveHose(x, at, y) { this.sim.emit({ t: 'hose', id: x.id, ...(y !== undefined ? { y } : {}), at }); }
   get W() { return this.sim.world.water; }
   level(b) { const v = this.lvl.get(b.id); return v === undefined ? b.w : v; }
 
@@ -81,7 +111,7 @@ export class Water {
   bagAt(b) { const e = this.bagPose(b); return e ? e.c : null; }
   hands(p) { const t = p.body.translation(); return [t.x, t.y + CFG.GRAB_HEIGHT, t.z]; }
 
-  // ---- the spigot ----
+  // ---- street hydrants (D202) ----
   /** Is a ball r round at (x, ground + y, z) clear of everything but the ground? */
   clear(x, z, r = 0.35, y = 0.6) {
     const sim = this.sim, at = { x, y: sim.groundY(x, z) + y, z };
@@ -90,34 +120,165 @@ export class Water {
       undefined, undefined, undefined, undefined, (c) => !c.isSensor() && c.handle !== sim.groundCol.handle);
     return !hit;
   }
-  /** Put the spigot up: just outside the wall of the house nearest the job tree, on the tree's side; with no house
-   *  near, a few metres from the trunk where there is room. Its tap faces the tree. */
-  placeSpigot() {
-    const sim = this.sim, w = sim.world;
-    let best = null, bd = 30;
-    for (const b of w.builds || []) {
-      if (b.kind.split(':')[0] !== 'house') continue;
-      const d = Math.hypot(b.p[0], b.p[2]); if (d < bd) { bd = d; best = b; }
-    }
-    let at = null;
-    if (best) {                 // from the tree toward the middle of the house: just short of the first of its wall that is met
-      const d = Math.hypot(best.p[0], best.p[2]), ux = best.p[0] / d, uz = best.p[2] / d, cm = sim.builds.colMod;
-      for (const h of [1.0, 0.5, 1.5]) {
-        const o = { x: ux * 1.0, y: sim.groundY(ux, uz) + h, z: uz * 1.0 };
-        const hit = sim.rapier.castRay(new sim.R.Ray(o, { x: ux, y: 0, z: uz }), d, true, undefined, undefined, undefined, undefined,
-          (c) => { const m = cm.get(c.handle); return !!m && m[0] === best.id; });
-        if (!hit) continue;
-        const k = Math.max(0, hit.timeOfImpact - 0.3), x = o.x + ux * k, z = o.z + uz * k;
-        if (this.clear(x, z, 0.2, 0.6)) { at = [x, z]; break; }
+  /** Put the hydrants up: along every street, on the verge just off its +z side, HYDRANT_SPACING apart, counted from a
+   *  spot 7 m along from the job tree (so one is always near the job), each moved along a little
+   *  where something is in the way. Their front outlets face the street. */
+  placeHydrants() {
+    const sim = this.sim, w = sim.world, list = [];
+    const streets = (!sim.flat && w.terrain && w.terrain.streets) || [], ax = 7;      // (the job tree stands at x 0)
+    const half = CFG.TERRAIN_SIZE / 2 - 4, S = Math.max(10, CFG.HYDRANT_SPACING);
+    for (const st of streets) {
+      const z = st.z1 + 0.5;
+      for (let k = Math.ceil((-half - ax) / S); ax + k * S <= half; k++) {
+        const x0 = ax + k * S;
+        for (const dx of [0, 1.5, -1.5, 3, -3, 4.5, -4.5]) {
+          const x = x0 + dx; if (Math.abs(x) > half) continue;
+          if (!this.clear(x, z, 0.4, 0.5)) continue;
+          list.push({ id: w.newId(), p: r3([x, sim.groundY(x, z), z]), ry: Math.PI });
+          break;
+        }
       }
     }
-    if (!at) for (const r of [4, 5.5, 7, 3]) {
-      for (let k = 0; k < 12 && !at; k++) { const a = k * Math.PI / 6 + 0.3, x = Math.sin(a) * r, z = Math.cos(a) * r; if (this.clear(x, z)) at = [x, z]; }
-      if (at) break;
+    sim.emit({ t: 'hydrants', list });
+  }
+  /** Bodies for the hydrants as the model has them: whole, or the standpipe a broken one left. */
+  syncHydrants() {
+    const sim = this.sim, R = sim.R, seen = new Set();
+    for (const h of this.W.hydrants) {
+      seen.add(h.id);
+      const k = h.b ? 'stub' : 'whole', e = this.hyd.get(h.id);
+      if (e && e.k === k) continue;
+      if (e) this.dropHydrant(h.id);
+      const body = sim.rapier.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(h.p[0], h.p[1], h.p[2]).setRotation({ x: 0, y: Math.sin(h.ry / 2), z: 0, w: Math.cos(h.ry / 2) }));
+      const hh = k === 'stub' ? HYDRANT.STUB / 2 : HYDRANT.TOP / 2, r = k === 'stub' ? HYDRANT.STUB_R : HYDRANT.R + 0.03;
+      const col = sim.rapier.createCollider(R.ColliderDesc.cylinder(hh, r).setTranslation(0, hh, 0).setFriction(0.6)
+        .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(300), body);
+      this.hyd.set(h.id, { k, body, col }); this.hydCol.set(col.handle, h.id);
     }
-    if (!at) at = [4, 4];
-    const ry = Math.atan2(-at[0], -at[1]);       // the tap faces the trunk
-    sim.emit({ t: 'spigot', spigot: { p: r3([at[0], sim.groundY(at[0], at[1]), at[1]]), ry: +ry.toFixed(3) } });
+    for (const id of [...this.hyd.keys()]) if (!seen.has(id)) this.dropHydrant(id);
+  }
+  /** Before the step: the velocities of the bodies near a standing hydrant (what breaks one goes on as it was going). */
+  near() {
+    const sim = this.sim; this.pre.clear();
+    for (const [, e] of this.hyd) {
+      if (e.k !== 'whole') continue;
+      const t = e.body.translation();
+      sim.rapier.intersectionsWithShape({ x: t.x, y: t.y + HYDRANT.TOP / 2, z: t.z }, { x: 0, y: 0, z: 0, w: 1 }, new sim.R.Ball(2.5), (c) => {
+        const b = c.parent(); if (!b || !b.isDynamic() || this.pre.has(b.handle)) return true;
+        const l = b.linvel(), lx = l.x, ly = l.y, lz = l.z, a = b.angvel();
+        this.pre.set(b.handle, [lx, ly, lz, a.x, a.y, a.z]);
+        return true;
+      });
+    }
+  }
+  dropHydrant(id) {
+    const e = this.hyd.get(id); if (!e) return;
+    this.hydCol.delete(e.col.handle); this.sim.rapier.removeRigidBody(e.body); this.hyd.delete(id);
+  }
+  /** From sim.onContact: anything moving but a person pushing on a standing hydrant counts toward breaking it. */
+  onContact(h1, h2, F) {
+    const sim = this.sim;
+    for (const [h, o] of [[h1, h2], [h2, h1]]) {
+      const id = this.hydCol.get(h); if (id === undefined) continue;
+      const e = this.hyd.get(id); if (!e || e.k !== 'whole') continue;
+      if (sim.colPlayer.has(o)) continue;
+      const oc = sim.rapier.getCollider(o), ob = oc && oc.parent(); if (!ob || ob.isFixed()) continue;
+      const hit = this.hits.get(id);
+      if (!hit) this.hits.set(id, { F, o, f: F }); else { hit.F += F; if (F > hit.f) { hit.f = F; hit.o = o; } }
+    }
+  }
+  /** After the physics step: hydrants hit hard enough break off. */
+  post() {
+    for (const [id, hit] of this.hits) if (hit.F >= CFG.HYDRANT_BREAK_F) this.breakHydrant(id, hit.o);
+    this.hits.clear();
+  }
+  /** Hydrant id breaks off, hit by collider o (or nothing): the water throws its top into the sky, the standpipe is
+   *  left with a fountain out of it, and what hit it goes on as if it had not been there. */
+  breakHydrant(id, o = -1) {
+    const sim = this.sim, h = this.hydrant(id); if (!h || h.b) return;
+    const oc = o >= 0 ? sim.rapier.getCollider(o) : null, ob = oc && oc.parent();
+    if (ob && ob.isDynamic()) { const v = this.pre.get(ob.handle) || sim.builds.preVel(ob); ob.setLinvel({ x: v[0], y: v[1], z: v[2] }, true); ob.setAngvel({ x: v[3], y: v[4], z: v[5] }, true); }
+    const a = Math.random() * Math.PI * 2, side = Math.random() * 1.5, up = Math.max(0, CFG.HYDRANT_LAUNCH_V);
+    for (const x of this.W.hoses) if (x.y === id && x.b !== undefined) this.sendLevel(this.W.bags.find((b) => b.id === x.b) || { id: -1 });
+    sim.emit({ t: 'hydrant', id, b: 1, bit: sim.world.newId(), p: r3([h.p[0], h.p[1] + HYDRANT.STUB + 0.05, h.p[2]]), v: r3([Math.cos(a) * side, up, Math.sin(a) * side]) });
+    this.fountT.set(id, 0);
+    if (o >= 0) sim.awards.broke('hydrant', o);   // a sticker for whoever sent what hit it
+    sim.damage.charge(CFG.HYDRANT_COST, 'A fire hydrant broke off and went up in the air');
+  }
+
+  // ---- jets of water (D202) ----
+  /**
+   * A jet of water from o (Vector3) along unit d at v m/s, Q L/s, falling as anything thrown does, for up to 4 s.
+   * The first thing it meets (skip: a body it passes) is pushed `push` of the jet's push there (water's density x
+   * flow x its speed there), along the water's way (wood as a force on it, a person or loose body as an impulse).
+   * Water bags are not in its way: it goes through them (owner, D203). Returns s of flight to where it met something
+   * (or the 4 s).
+   */
+  jet(o, d, v, Q, skip, push) {
+    const sim = this.sim, g = CFG.GRAVITY, dt = CFG.TICK, STEP = 0.04;
+    const vx = d.x * v, vy = d.y * v, vz = d.z * v;
+    const at = (t, out) => out.set(o.x + vx * t, o.y + vy * t - g * t * t / 2, o.z + vz * t);
+    const a = new THREE.Vector3().copy(o), b = new THREE.Vector3(), dir = new THREE.Vector3();
+    for (let t = STEP; t <= 4 + 1e-6; t += STEP) {
+      at(t, b); dir.subVectors(b, a); const L = dir.length(); if (L < 1e-6) continue; dir.divideScalar(L);
+      const hit = sim.rapier.castRay(new sim.R.Ray(a, dir), L, true, undefined, undefined, undefined, skip || undefined, (c) => !c.isSensor());
+      if (hit) {
+        const k = hit.timeOfImpact, th = t - STEP + STEP * k / L, ux = vx, uy = vy - g * th, uz = vz, sp = Math.hypot(ux, uy, uz) || 1;
+        const P = a.clone().addScaledVector(dir, k);
+        const F = Math.max(0, push) * Q * sp;     // N: water's density (1 kg/L) x flow x speed, times the share
+        const f = _b.set(ux / sp * F, uy / sp * F, uz / sp * F), h = hit.collider.handle;
+        const seg = sim.colSeg.get(h), pid = sim.colPlayer.get(h);
+        if (seg !== undefined) sim.applyForce(seg, P, f);
+        else {
+          const body = hit.collider.parent();
+          if (body && body.isDynamic()) {
+            if (pid !== undefined) body.applyImpulse({ x: f.x * dt, y: f.y * dt, z: f.z * dt }, true);
+            else body.applyImpulseAtPoint({ x: f.x * dt, y: f.y * dt, z: f.z * dt }, { x: P.x, y: P.y, z: P.z }, true);
+          }
+        }
+        return th;
+      }
+      a.copy(b);
+    }
+    return 4;
+  }
+  /** The water bag a ray from o (Vector3) along unit d meets first within max m: {b, c, t: m along} or null (a
+   *  chainsaw is planted against it, D203). */
+  bagOnRay(o, d, max) {
+    let best = null;
+    for (const e of this.balls()) { const t = rayEllipsoid(o, d, e.c, e.r, e.h); if (t !== null && t <= max && (!best || t < best.t)) best = { b: e.b, c: e.c, t }; }
+    return best;
+  }
+  /** Player p holding a coupled hose sprays this tick: the jet from the nozzle (in the right hand, held in front at
+   *  chest height) along their aim, and its push back on them. */
+  sprayFrom(p, dt) {
+    const sim = this.sim, { o, d } = sim.eye(p), yaw = p.input.yaw;
+    const n = o.clone().add(_a.set(Math.cos(yaw) * 0.18, -0.35, -Math.sin(yaw) * 0.18)).addScaledVector(d, 0.45);
+    this.jets.set(p.id, +this.jet(n, d, CFG.HOSE_V, CFG.HOSE_FLOW, p.body, CFG.HOSE_PUSH).toFixed(2));
+    const F = Math.max(0, CFG.HOSE_PUSH) * CFG.HOSE_FLOW * CFG.HOSE_V;
+    if (p.body.isDynamic()) p.body.applyImpulse({ x: -d.x * F * dt, y: -d.y * F * dt, z: -d.z * F * dt }, true);
+    this.owed += CFG.HOSE_FLOW * dt / GALLON * CFG.WATER_PRICE_GAL;
+  }
+  /** The fountains out of broken hydrants: each a jet straight up, FOUNTAIN_H high, until the water is shut off. */
+  fountains(dt) {
+    const sim = this.sim;
+    this.founts.clear();
+    for (const h of this.W.hydrants) {
+      if (!h.f) continue;
+      const t = (this.fountT.get(h.id) || 0) + dt; this.fountT.set(h.id, t);
+      // the water company comes FOUNTAIN_T after the break and closes the valve over FOUNTAIN_SHUT (owner, D203): g is
+      // how far open it still is; the jet's speed and flow go with it, so the fountain sinks to nothing
+      const T = CFG.FOUNTAIN_T, S = Math.max(0, CFG.FOUNTAIN_SHUT);
+      if (T > 0 && t - dt < T && t >= T) sim.toast('The water company is here, closing the broken hydrant\'s valve');
+      const g = T > 0 && t > T ? (S > 0 ? 1 - (t - T) / S : 0) : 1;
+      if (g <= 0.02) {
+        sim.emit({ t: 'hydrant', id: h.id, dry: 1 }); this.fountT.delete(h.id);
+        sim.toast('The water company shut off the broken hydrant\'s water'); continue;
+      }
+      const e = this.hyd.get(h.id), c = fountainAt(h), v = g * Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, CFG.FOUNTAIN_H));
+      this.founts.set(h.id, [+this.jet(_a.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, g * CFG.FOUNTAIN_FLOW, e && e.body, CFG.FOUNTAIN_PUSH).toFixed(2), +g.toFixed(3)]);
+      this.owed += g * CFG.FOUNTAIN_PRICE_S * dt;          // (owner, D203: $1 every quarter second)
+    }
   }
 
   // ---- the drone's tether ----
@@ -193,8 +354,8 @@ export class Water {
     const sim = this.sim, e = this.bagPose(b), w = this.level(b);
     c = c || (e ? e.c : this.at.get(b.id)); if (!c) return 0;
     if (w < CFG.BAG_POP_MIN) { this.toGround(b, c); return 0; }
-    const hb = this.hoseBag();
-    if (hb && hb.id === b.id) sim.emit({ t: 'hose', hose: { p: r3([c[0], sim.groundY(c[0], c[2]), c[2]]) } });
+    const hx = this.hoseIn(b);
+    if (hx) this.moveHose(hx, { p: r3([c[0], sim.groundY(c[0], c[2]), c[2]]) });
     this.drain.delete(b.id); this.lvl.delete(b.id); this.mv.delete(b.id); this.touch.delete(b.id); this.at.delete(b.id);
     sim.emit({ t: 'bag', id: b.id, del: 1, pop: { c: r3(c), w: +w.toFixed(1), col: b.c } });
     // a burst bag is paid for by what it could have held (D192)
@@ -214,15 +375,19 @@ export class Water {
   // ---- each tick (before the wood is solved: the bags' weight is a load on it) ----
   step(dt) {
     const sim = this.sim, w = sim.world, W = this.W, P = sim.players.list;
-    if (!W.spigot && w.segs.size) {
-      if (this.spigotAt < 0) this.spigotAt = sim.tick + 2;
-      else if (sim.tick >= this.spigotAt) { this.spigotAt = -1; this.placeSpigot(); }
+    if (!W.hp && w.segs.size) {
+      if (this.hydAt < 0) this.hydAt = sim.tick + 2;
+      else if (sim.tick >= this.hydAt) { this.hydAt = -1; this.placeHydrants(); }
     }
+    this.syncHydrants();
+    this.near();
     // what someone held drops where they are once they leave, go down, or are a G.O.E.
     const gone = (id) => { const q = P.get(id); return !q || q.box || q.bot; };
     for (const b of [...W.bags]) if (b.at.h !== undefined && gone(b.at.h)) this.toGround(b, this.pos.get(b.at.h) || [0, 0, 0], 0.3, 0.3);
-    if (W.hose && W.hose.h !== undefined && gone(W.hose.h)) { const c = this.pos.get(W.hose.h) || [0, 0, 0]; sim.emit({ t: 'hose', hose: { p: r3([c[0], sim.groundY(c[0], c[2]), c[2]]) } }); }
-    if (W.hose && W.hose.b !== undefined && !this.hoseBag()) sim.emit({ t: 'hose', hose: null });   // (its bag gone some other way: back on the spigot)
+    for (const x of [...W.hoses]) {
+      if (x.h !== undefined && gone(x.h)) { const c = this.pos.get(x.h) || [0, 0, 0]; this.moveHose(x, { p: r3([c[0], sim.groundY(c[0], c[2]), c[2]]) }); }
+      else if (x.b !== undefined && !W.bags.some((b) => b.id === x.b)) { const c = this.at.get(x.b) || [0, 0, 0]; this.moveHose(x, { p: r3([c[0], sim.groundY(c[0], c[2]), c[2]]) }); }   // (its bag gone some other way)
+    }
     this.pos.clear();
     for (const p of P.values()) { const t = p.body.translation(); this.pos.set(p.id, [t.x, t.y, t.z]); }
     // tethers whose wood is gone (chipped, hauled, a new tree): down, their bags where they were
@@ -249,16 +414,26 @@ export class Water {
       if (L.hang && m > 0) sim.applyForce(t.seg, L.A, _a.set(0, -m * CFG.GRAVITY, 0));
     }
     this.knocks(dt);
-    // water in and out: the hose fills the bag it is in until that bursts
+    // water in and out: a coupled hose fills the bag its nozzle is in until that bursts
     const bag = (id) => W.bags.find((b) => b.id === id);
-    const hb = this.hoseBag();
-    if (hb) {
+    const filling = new Set();
+    for (const x of [...W.hoses]) {
+      const hb = x.b !== undefined && this.live(x) ? bag(x.b) : null; if (!hb) continue;
+      filling.add(hb.id);
       const v0 = this.level(hb), v = v0 + CFG.BAG_FILL * dt;
       this.owed += Math.max(0, Math.min(v, CFG.BAG_MAX) - v0) / GALLON * CFG.WATER_PRICE_GAL;
       this.drain.delete(hb.id);
       if (v >= CFG.BAG_MAX) { this.lvl.set(hb.id, CFG.BAG_MAX); if (this.pop(hb)) sim.toast('A water bag filled until it burst!'); }
       else this.lvl.set(hb.id, v);
     }
+    // the hoses spraying (pressed last tick: the players move after this), and the fountains
+    this.jets.clear();
+    for (const [id, tk] of [...this.spray]) {
+      const p = P.get(id), x = hoseHeld(W, id);
+      if (!p || sim.tick - tk > 1 || !this.live(x)) { this.spray.delete(id); continue; }
+      this.sprayFrom(p, dt);
+    }
+    this.fountains(dt);
     for (const id of [...this.drain]) {
       const b = bag(id);
       if (!b || b.at.h !== undefined) { this.drain.delete(id); continue; }
@@ -274,8 +449,7 @@ export class Water {
       const l = [];
       for (const [id, v] of this.lvl) if (bag(id)) l.push([id, +v.toFixed(2)]);
       if (l.length) sim.emit({ t: 'bagw', l });
-      const hf = this.hoseBag();
-      for (const [id] of [...this.lvl]) { const b = bag(id); if (!b || (!this.drain.has(id) && !(hf && hf.id === id))) this.lvl.delete(id); }
+      for (const [id] of [...this.lvl]) { const b = bag(id); if (!b || (!this.drain.has(id) && !filling.has(id))) this.lvl.delete(id); }
     }
   }
 
@@ -320,7 +494,7 @@ export class Water {
 
   // ---- {interact} on the ground ----
   /** What the player p is looking at of all this within reach, nearer than the wood they look at: {k: 'bag' | 'tie' |
-   *  'pile' | 'spigot' | 'rack', ...} or null. */
+   *  'pile' | 'hyd' | 'drawer' | 'rack', ...} or null. */
   look(p, aim) {
     const sim = this.sim, W = this.W, { o, d } = sim.eye(p);
     let far = Math.min(CFG.REACH, aim ? aim.dist + 0.05 : Infinity), best = null;
@@ -328,32 +502,46 @@ export class Water {
     // (a bag first: the tie point's ball takes in a small one hanging under it)
     for (const e of this.balls()) ball(e.c, e.r + 0.08, { k: 'bag', b: e.b, c: e.c }, e.h + 0.08);
     if (!best) for (const t of W.tethers) { const L = this.layout(t); if (L) ball(L.tie, TIE_R, { k: 'tie', t }); }
-    if (W.hose && W.hose.p) ball([W.hose.p[0], W.hose.p[1] + 0.15, W.hose.p[2]], PILE_R, { k: 'pile' });
-    if (W.spigot) ball(W.spigot.p.map((x, i) => x + SPIGOT_AIM[i]), SPIGOT_R, { k: 'spigot' });
+    for (const x of W.hoses) if (x.p) ball([x.p[0], x.p[1] + 0.15, x.p[2]], PILE_R, { k: 'pile', x });
+    for (const h of W.hydrants) ball([h.p[0], h.p[1] + (h.b ? HYDRANT.STUB : HYD_AIM), h.p[2]], h.b ? 0.25 : HYD_R, { k: 'hyd', h });
+    const T = sim.world.loader && sim.world.loader.truck;
+    if (T) ball(frameToWorld(T.p, T.q, DRAWER_FRONT), DRAWER_R, { k: 'drawer' }, DRAWER_H);
     const ca = sim.chipper.aim(p);
     if (ca && ca.bags && ca.dist <= far) best = { k: 'rack', u: ca.u };
     return best;
   }
 
-  /** The buttons on the ground, where they are about bags, tethers or the hose. Returns the prompt ('' when none of
+  /** The buttons on the ground, where they are about bags, tethers or the hoses. Returns the prompt ('' when none of
    *  this is in hand or looked at: the other actions go on as before). Takes the {interact} press when it uses it. */
   act(p, pressed, aim) {
     const sim = this.sim, W = this.W;
     if (p.bot) return '';
-    const held = bagHeld(W, p.id), hose = !!(W.hose && W.hose.h === p.id), look = this.look(p, aim), go = pressed.interact;
+    const held = bagHeld(W, p.id), hose = hoseHeld(W, p.id), look = this.look(p, aim), go = pressed.interact;
     const use = () => { pressed.interact = false; p.chLock.add('lanyard'); };
     const vol = (b) => ` {vol:${this.level(b).toFixed(1)}}`;
     const t = p.body.translation(), yaw = p.input.yaw, front = [t.x - Math.sin(yaw) * 0.6, t.y, t.z - Math.cos(yaw) * 0.6];
     const full = !!(p.grab || p.chips > 0 || held || hose);
     if (hose) {
+      const wet = this.live(hose);
+      // {spray}: the trigger, while the saw is not out
+      if (wet && p.input.rt > 0.3 && !(p.saw && p.saw.on)) this.spray.set(p.id, sim.tick);
+      const spray = wet && !(p.saw && p.saw.on) ? '   {spray}: spray' : '';
+      const down = () => { if (go) { use(); this.moveHose(hose, { p: r3([front[0], sim.groundY(front[0], front[2]), front[2]]) }); } return '{interact}: put hose down'; };
       if (look && look.k === 'bag') {
         const b = look.b;
-        if (go) { use(); this.drain.delete(b.id); this.sendLevel(b); sim.emit({ t: 'hose', hose: { b: b.id } }); }
-        return '{interact}: put hose in bag' + vol(b);
+        if (!wet) return 'Couple the hose to a fire hydrant first   ' + down();
+        if (go) { use(); this.drain.delete(b.id); this.sendLevel(b); this.moveHose(hose, { b: b.id }); }
+        return '{interact}: put nozzle in bag' + vol(b);
       }
-      if (look && look.k === 'spigot') { if (go) { use(); sim.emit({ t: 'hose', hose: null }); } return '{interact}: hang hose up'; }
-      if (go) { use(); sim.emit({ t: 'hose', hose: { p: r3([front[0], sim.groundY(front[0], front[2]), front[2]]) } }); }
-      return '{interact}: put hose down';
+      if (look && look.k === 'hyd') {
+        const h = look.h;
+        if (h.b) return 'Broken hydrant: nothing to couple to   ' + down();
+        if (hose.y === h.id) { if (go) { use(); this.moveHose(hose, { h: p.id }, -1); } return '{interact}: uncouple hose' + spray; }
+        if (go) { use(); this.moveHose(hose, { h: p.id }, h.id); sim.toast('Hose coupled to the hydrant: hold {spray} to spray', p.id); }
+        return (hose.y >= 0 ? '{interact}: couple hose to this hydrant instead' : '{interact}: couple hose to hydrant') + spray;
+      }
+      if (look && look.k === 'drawer') { if (go) { use(); sim.emit({ t: 'hose', id: hose.id, del: 1 }); } return '{interact}: put hose back in the drawer'; }
+      return (wet ? '' : 'Couple the hose to a fire hydrant   ') + down() + spray;
     }
     if (held) {
       if (look && look.k === 'tie') {
@@ -366,16 +554,16 @@ export class Water {
     }
     if (!look) return '';
     if (look.k === 'bag') {
-      const b = look.b, hb = this.hoseBag();
-      if (hb && hb.id === b.id) {                    // the hose is in it, filling it: take it out into the hand
-        if (full) return 'Filling' + vol(b);
-        if (go) { use(); this.sendLevel(b); sim.emit({ t: 'hose', hose: { h: p.id } }); }
-        return '{interact}: take hose out' + vol(b);
+      const b = look.b, hx = this.hoseIn(b);
+      if (hx) {                                      // a hose's nozzle is in it, filling it: take it out into the hand
+        if (full) return (this.live(hx) ? 'Filling' : 'Hose in it, no water') + vol(b);
+        if (go) { use(); this.sendLevel(b); this.moveHose(hx, { h: p.id }); }
+        return '{interact}: take nozzle out' + vol(b);
       }
       if (this.level(b) > 0.005) {
         const on = this.drain.has(b.id);
         if (go) { use(); if (on) { this.drain.delete(b.id); this.sendLevel(b); } else this.drain.add(b.id); }
-        return (on ? '{interact}: stop the water' : '{interact}: let water out') + vol(b);
+        return (on ? '{interact}: stop the water' : '{interact}: let water out') + vol(b) + (p.saw && p.saw.on ? '' : '   {raise}: plant saw');
       }
       if (full) return '';
       if (go) { use(); this.drain.delete(b.id); this.sendLevel(b); sim.emit({ t: 'bag', id: b.id, w: 0, at: { h: p.id } }); }
@@ -384,25 +572,35 @@ export class Water {
     if (look.k === 'rack') {
       if (full) return '';
       if (W.bags.length >= CFG.BAG_COUNT) return `${CFG.BAG_COUNT} water bags are out already`;
-      if (go) { use(); const n = sim.world.newId(); sim.emit({ t: 'bag', id: n, c: n % BAG_COLORS.length, w: 0, at: { h: p.id } }); sim.toast('A water bag: tie it to a tether rope\'s end, then fill it with the hose from the spigot', p.id); }
+      if (go) { use(); const n = sim.world.newId(); sim.emit({ t: 'bag', id: n, c: n % BAG_COLORS.length, w: 0, at: { h: p.id } }); sim.toast('A water bag: tie it to a tether rope\'s end, then fill it with a fire hose from a hydrant', p.id); }
       return '{interact}: take water bag';
     }
-    if (look.k === 'pile' || look.k === 'spigot') {
-      if (W.hose && W.hose.h !== undefined) return look.k === 'spigot' ? `Spigot: ${sim.players.name(W.hose.h)} has the hose` : '';
-      if (full) return look.k === 'spigot' ? 'Spigot: hands full' : '';
-      if (go) { use(); sim.emit({ t: 'hose', hose: { h: p.id } }); }
-      return look.k === 'pile' ? '{interact}: pick up hose' : '{interact}: take hose';
+    if (look.k === 'drawer') {
+      if (full) return 'Hose drawer: hands full';
+      if (W.hoses.length >= CFG.HOSE_COUNT) return 'The hose drawer is empty';
+      if (go) { use(); sim.emit({ t: 'hose', id: sim.world.newId(), y: -1, at: { h: p.id } }); sim.toast('A fire hose: couple it to a fire hydrant by the street', p.id); }
+      return '{interact}: take a fire hose';
     }
+    if (look.k === 'pile') {
+      if (full) return '';
+      if (go) { use(); this.moveHose(look.x, { h: p.id }); }
+      return '{interact}: pick up hose';
+    }
+    if (look.k === 'hyd') return look.h.b ? (look.h.f ? 'Broken hydrant: the water runs until the water company shuts it off' : 'Broken hydrant') : 'Fire hydrant: bring a hose from the truck\'s drawer';
     return '';
   }
 
-  /** Small continuous state: who fills which bag, and which let water out (the view draws the water). */
+  /** Small continuous state: which bags let water out, how far each spraying hose's jet and each fountain flies (the
+   *  view draws the water). */
   aux() {
-    if (!this.drain.size) return 0;
-    return { d: [...this.drain] };
+    if (!this.drain.size && !this.jets.size && !this.founts.size) return 0;
+    const o = {};
+    if (this.drain.size) o.d = [...this.drain];
+    if (this.jets.size) o.s = [...this.jets];
+    if (this.founts.size) o.f = [...this.founts].map(([id, [tH, g]]) => [id, tH, g]);
+    return o;
   }
 }
-
 /** How far along the ray from o (unit d) it meets the upright ellipsoid r across and h up and down round c
  *  ([x, y, z]), or null (0 when o is inside). */
 function rayEllipsoid(o, d, c, r, h = r) {

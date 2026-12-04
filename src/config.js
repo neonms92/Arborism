@@ -377,7 +377,9 @@ export const CFG = {
   BIN_PRICE: 100,          // $ a new bin costs (the Tab menu's "Buy a new chip bin")
   SALAD_PRICE: 5,          // $ a tube salad costs, paid when someone eats it (D192)
   BAG_PRICE_L: 1,          // $ per litre a water bag could hold (BAG_MAX), paid when it bursts (D192)
-  WATER_PRICE_GAL: 0.01,   // $ per US gallon (3.785 L) of water the hose puts into a bag (D192)
+  WATER_PRICE_GAL: 0.01,   // $ per US gallon (3.785 L) of hydrant water through a fire hose, sprayed or into a bag (D192, D202)
+  FOUNTAIN_PRICE_S: 4,     // $ per second a broken hydrant's fountain runs ($1 every quarter second, owner, D203)
+  HYDRANT_COST: 3500,      // $ to replace a broken fire hydrant (D202)
   GOE_PRICE: 480,          // $ a printed G.O.E. costs; one the truck takes back is refunded in full (D192)
   // --- breakable structures (sim/builds.js): the shed; rigid until hit hard enough, then loose boards ---
   SHED_BREAK_F: 25000,     // N of contact force from wood in one tick that breaks a module (the shed) apart
@@ -481,7 +483,7 @@ export const CFG = {
   TETHER_MIN_R: 0.025,     // m: the thinnest wood a tether goes over (thinner is passed by: the weight slips off)
   TETHER_END: 1.2,         // m over the ground that a new tether's end (its tie point) hangs: hand height
   TETHER_MAX: 8,           // tethers up at once
-  BAG_FILL: 12,            // L/s a garden hose fills a bag at (owner's 30x of a real spigot's 0.4, D191)
+  BAG_FILL: 12,            // L/s a fire hose's nozzle fills a bag at (owner's 30x of a real spigot's 0.4, D191)
   BAG_DRAIN: 15,           // L/s out of a bag whose neck is let go (owner's, D196)
   BAG_SPRAY_V: 5,          // m/s the water leaves a let-go neck at (drawn only, D196)
   BAG_SPRAY_ANGLE: 0.785,  // rad over level the jet leaves the neck at (45°, owner's, D196)
@@ -501,6 +503,20 @@ export const CFG = {
   BAG_POP_MIN: 1,          // L: a bag with less than this in it is too slack to burst from a knock
   BAG_FALL: 0.5,           // m: a bag on a rope whose branch broke off bursts when the knot has dropped this far, or when it is down as far as it hangs
   BAG_PUDDLE_T: 40,        // s a burst bag's wet patch takes to dry (drawn only)
+  // fire hoses and street hydrants (model/water.js, sim/water.js, D202)
+  HOSE_COUNT: 4,           // fire hoses in the drawer under the truck bed
+  HOSE_FLOW: 9.5,          // L/s out of a fire hose's nozzle while it sprays (150 US gal/min, a 1¾" hand line)
+  HOSE_V: 20,              // m/s the water leaves the nozzle at
+  HOSE_PUSH: 0.25,         // of the jet's real push (water density x flow x speed) put on the target and back on the shooter: a token
+  HYDRANT_SPACING: 60,     // m between hydrants along a street
+  HYDRANT_BREAK_F: 80000,  // N of contact force in one tick from anything moving but a person that breaks a hydrant off (about 1300 N s in a tick: a 100 kg limb falling 9 m, a loader at 1 m/s)
+  HYDRANT_LAUNCH_V: 22,    // m/s straight up that the water throws a broken hydrant at
+  HYDRANT_MASS: 80,        // kg: the part that breaks off and flies
+  FOUNTAIN_FLOW: 60,       // L/s out of a broken hydrant's standpipe
+  FOUNTAIN_H: 10,          // m the fountain rises
+  FOUNTAIN_T: 60,          // s until the water company shuts a broken hydrant's water off (0 = never; owner's 1 minute, D203)
+  FOUNTAIN_SHUT: 15,       // s the water company takes to close the valve: the fountain's speed and flow fall to nothing over it (owner asked for a gradual shutoff; 15 s a placeholder, D203)
+  FOUNTAIN_PUSH: 4.47,      // of the fountain's real push (water density x flow x speed) put on what is over it: lifts a chipper 10 ft in 4 s (owner, D203)
 };
 
 // The values above as shipped, before the Tab menu loads saved settings over them (the test runner starts from these).

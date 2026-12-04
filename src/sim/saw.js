@@ -38,8 +38,14 @@ export function sawStep(sim, p, inp, dt, can, aim) {
   if (!sw.on) {
     // Plant the bar on the wood being looked at: lying across the stem, square to it, ready to feed straight in.
     const { d } = sim.eye(p);
-    let A = null, f = null, b = null, len = CFG.BAR_LEN, dia = 0;
-    if (aim && aim.dist <= CFG.SAW_REACH) {
+    let A = null, f = null, b = null, len = CFG.BAR_LEN, dia = 0, bag;
+    // a water bag nearer than the wood: the bar against it, the chain will burst it (D203)
+    const wb = sim.water.bagOnRay(o, d, Math.min(CFG.SAW_REACH, aim ? aim.dist : Infinity));
+    if (wb) {
+      f = d.clone(); b = new THREE.Vector3(0, 1, 0).cross(f);
+      if (b.lengthSq() < 1e-6) b.set(1, 0, 0); b.normalize();
+      A = o.clone().addScaledVector(d, wb.t); bag = wb.b.id;
+    } else if (aim && aim.dist <= CFG.SAW_REACH) {
       const s = sim.world.segs.get(aim.seg), ax = sim.segDirToWorld(s, segAxis(s), new THREE.Vector3());
       const loc = sim.segToLocal(s, aim.point), t = Math.min(1, Math.max(0, segParam(s, loc)));
       f = sim.segToWorld(s, lerp3(s.a, s.b, t), new THREE.Vector3()).sub(aim.point);
@@ -64,9 +70,21 @@ export function sawStep(sim, p, inp, dt, can, aim) {
     }
     if (!A) { p.prompt = 'Look at wood (or a rope) within reach, then {raise} to plant the bar on it'; return; }
     if (b.x * Math.cos(inp.yaw) - b.z * Math.sin(inp.yaw) > 0) b.negate();          // powerhead on the player's right
-    sw = p.saw = { on: true, A, b, f, len, dia, sy: inp.sy, sp: inp.sp, stuck: false, cutting: false, prog: new Map(), ropeT: 0 };
+    sw = p.saw = { on: true, A, b, f, len, dia, sy: inp.sy, sp: inp.sp, stuck: false, cutting: false, prog: new Map(), ropeT: 0, ...(bag !== undefined ? { bag } : {}) };
   }
   if (sw.A.distanceTo(o) > CFG.SAW_REACH + 0.7) { sawOff(sim, p); return; }      // walked away from it
+  if (sw.bag !== undefined) {
+    // planted against a water bag (D203): it stays where it was put; the chain running bursts it
+    const wb = sim.world.water.bags.find((x) => x.id === sw.bag);
+    if (!wb) { sawOff(sim, p); return; }
+    if (inp.rt > 0.05) {
+      const n = sim.water.pop(wb);
+      if (n) sim.toast(`${sim.players.name(p.id)} sawed into a water bag: Splash!`);
+      else sim.water.toGround(wb, sim.water.bagAt(wb) || [sw.A.x, sw.A.y, sw.A.z]);   // (a slack one: cut down)
+      sawOff(sim, p);
+    } else p.prompt = '{throttle}: run the chain into the bag';
+    return;
+  }
 
   const half = sw.len / 2, run = inp.rt > 0.05;
   const blockers = [];

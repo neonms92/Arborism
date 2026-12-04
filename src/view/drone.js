@@ -13,6 +13,7 @@
 // neither shows. The strobe's real light shines up and out, none below the drone.
 
 import * as THREE from 'three';
+import { hydrantTop } from './water.js';
 import { CFG, DRONE_CASE as CASE, DRONE_BITS } from '../config.js';
 import { touchFirst } from '../touch.js';
 
@@ -226,6 +227,7 @@ export class DroneView {
       let m = this.bits.get(id);
       if (!m) {
         if (b.k === 'hat') m = scuffedHat();
+        else if (b.k === 'hyd') m = hydrantTop();          // a broken hydrant's top, thrown up by the water (D202)
         else {
           const D = DRONE_BITS[b.k] || DRONE_BITS[0], h = D[0];
           const col = D[2] === 'paint' ? (b.c >= 0 ? b.c : shirtOf(b.o)) : D[2] === 'prop' ? PROP : ARM;

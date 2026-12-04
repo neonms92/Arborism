@@ -147,7 +147,12 @@ export const TRUCK = {
   // first one free: its status light comes on and its screen shows his owner's colour. {interact} on one, from the
   // deck or the ground beside the truck, makes his owner whoever pressed. x of each box's middle; y; half sizes.
   RADIO: { x: [0.95, 1.35, 1.75, 2.15], y: 2.0, h: [0.09, 0.11, 0.05], ANT: 0.32 },
+  // The fire hoses' drawer (D202): wide and shallow, under the driver's side of the bed, between the rear wheels and
+  // the cab end of the bed, its front flush with the bed's side. {interact} at its front takes a hose or puts one back.
+  DRAWER: { c: [-0.35, 0.84, -0.93], h: [0.85, 0.24, 0.32] },
 };
+/** The middle of the hose drawer's front (truck frame). */
+export const DRAWER_FRONT = [TRUCK.DRAWER.c[0], TRUCK.DRAWER.c[1], TRUCK.DRAWER.c[2] - TRUCK.DRAWER.h[2]];
 
 /** Radio box k on the wall (D180): {c, h} in the truck's frame. */
 export function radioBox(k) {

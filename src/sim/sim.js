@@ -104,7 +104,7 @@ export class Sim {
     this.lines = new Lines(this);     // the power lines; made by the 'lines' event (grow)
     this.drones = new Drones(this);   // the camera drones' cases, and what the drones touch (D146)
     this.loader = new Loader(this);   // the grapple loader and the log truck; made by the 'loader' event (grow)
-    this.water = new Water(this);     // tether ropes, water bags, the spigot and its hose (D187)
+    this.water = new Water(this);     // tether ropes, water bags, street hydrants and fire hoses (D187, D202)
     this.goe = new Goes(this);        // the groundbots: printed on the log truck when someone presses its button (D167)
     this.onLoads = null;              // optional fn(dt), called each tick where point loads go in (test harness)
     this.pushes = new Map();          // body -> [Fx,Fy,Fz,Tx,Ty,Tz]: forces on loose wood for the coming step (applyForce, D184)
@@ -589,6 +589,7 @@ export class Sim {
     this.chipper.crumpleCheck(); // so does this
     this.pavers.post();
     this.chipper.post();
+    this.water.post();           // hydrants hit hard enough break off (D202)
     this.loader.post(dt);
     this.drones.step();          // (after the step: what a drone touched, among things where they are now)
 
@@ -605,6 +606,7 @@ export class Sim {
     this.pavers.onContact(h1, h2);
     this.builds.onContact(h1, h2, mag);
     this.chipper.onContact(h1, h2, mag);
+    this.water.onContact(h1, h2, mag);     // street hydrants (D202)
     for (const [h, other] of [[h1, h2], [h2, h1]]) {
       const pid = this.colPlayer.get(h);
       if (pid !== undefined) { this.players.onContact(pid, mag); continue; }
