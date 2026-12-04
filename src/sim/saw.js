@@ -17,6 +17,15 @@ const _c0 = new THREE.Vector3(), _c1 = new THREE.Vector3(), _p = new THREE.Vecto
 
 export function sawOff(sim, p) { p.saw = { on: false }; }
 
+/** The wood's diameter (m) where aim (sim.aim) meets it: the stem's thickness at that point. */
+export function aimDia(sim, aim) {
+  const s = aim && sim.world.segs.get(aim.seg); if (!s) return 0;
+  const t = Math.min(1, Math.max(0, segParam(s, sim.segToLocal(s, aim.point))));
+  return 2 * (s.r0 + (s.r1 - s.r0) * t);
+}
+/** ' (14 in thick)' to follow a saw prompt ({dia:...}, in the HUD's units), or '' with no wood. */
+export const diaTag = (d) => (d > 0 ? ` ({dia:${d.toFixed(3)}} thick)` : '');
+
 function rotate(v, ax, ang) { return v.applyAxisAngle(ax, ang); }
 
 export function sawStep(sim, p, inp, dt, can, aim) {
@@ -28,7 +37,7 @@ export function sawStep(sim, p, inp, dt, can, aim) {
   if (!sw.on) {
     // Plant the bar on the wood being looked at: lying across the stem, square to it, ready to feed straight in.
     const { d } = sim.eye(p);
-    let A = null, f = null, b = null, len = CFG.BAR_LEN;
+    let A = null, f = null, b = null, len = CFG.BAR_LEN, dia = 0;
     if (aim && aim.dist <= CFG.SAW_REACH) {
       const s = sim.world.segs.get(aim.seg), ax = sim.segDirToWorld(s, segAxis(s), new THREE.Vector3());
       const loc = sim.segToLocal(s, aim.point), t = Math.min(1, Math.max(0, segParam(s, loc)));
@@ -36,7 +45,8 @@ export function sawStep(sim, p, inp, dt, can, aim) {
       f.addScaledVector(ax, -f.dot(ax));                                            // feed: from the bark toward the heart
       if (f.lengthSq() > 1e-8) { f.normalize(); b = new THREE.Vector3().crossVectors(ax, f).normalize(); A = aim.point.clone().addScaledVector(f, -0.02); }
       // the bar is sized to the wood it is planted on: long enough to reach across it, never shorter than BAR_LEN
-      len = Math.max(CFG.BAR_LEN, CFG.BAR_FIT * 2 * (s.r0 + (s.r1 - s.r0) * t));
+      dia = 2 * (s.r0 + (s.r1 - s.r0) * t);
+      len = Math.max(CFG.BAR_LEN, CFG.BAR_FIT * dia);
     }
     if (!A) {
       // no wood there: a rope or lanyard being looked at will do (bar across it, feeding away from the eye)
@@ -53,7 +63,7 @@ export function sawStep(sim, p, inp, dt, can, aim) {
     }
     if (!A) { p.prompt = 'Look at wood (or a rope) within reach, then {raise} to plant the bar on it'; return; }
     if (b.x * Math.cos(inp.yaw) - b.z * Math.sin(inp.yaw) > 0) b.negate();          // powerhead on the player's right
-    sw = p.saw = { on: true, A, b, f, len, sy: inp.sy, sp: inp.sp, stuck: false, cutting: false, prog: new Map(), ropeT: 0 };
+    sw = p.saw = { on: true, A, b, f, len, dia, sy: inp.sy, sp: inp.sp, stuck: false, cutting: false, prog: new Map(), ropeT: 0 };
   }
   if (sw.A.distanceTo(o) > CFG.SAW_REACH + 0.7) { sawOff(sim, p); return; }      // walked away from it
 
@@ -88,7 +98,7 @@ export function sawStep(sim, p, inp, dt, can, aim) {
     p.pinchT = CFG.PINCH_TOAST_GAP;
   }
   sw.cutting = false;
-  p.prompt = '{look}: pivot   {throttle}: cut   release {raise}: lift';
+  p.prompt = '{look}: pivot   {throttle}: cut   release {raise}: lift' + (sw.dia ? `   wood {dia:${sw.dia.toFixed(3)}} thick` : '');
   if (sw.stuck) p.prompt = 'BAR PINCHED - the kerf has closed on it';
   else if (run && blockers.length) {
     // the chain works through whatever the bar is being pushed against

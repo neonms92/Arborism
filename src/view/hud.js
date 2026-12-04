@@ -26,19 +26,21 @@ const NAMES = {
 const TOUCH_ROPE = { raise: 'Slider up', throttle: 'Slider down' };
 // flying the camera drone the buttons wear other captions (touch.js droneButtons)
 const TOUCH_DRONE = { jump: 'Up', drop: 'Down', throttle: 'Fast', rig: 'Top view', punch: 'Iso view', interact: 'To case', drone: 'Park', tether: 'Tether' };
-// quantities: kind -> [SI unit, imperial factor, imperial unit, decimals]. Host text writes {kind:value} in SI.
+// quantities: kind -> [SI unit, imperial factor, imperial unit, decimals, metric factor (default 1)].
+// Host text writes {kind:value} in SI.
 const UNITS = {
   speed: ['m/s', 2.23694, 'mph', 1],
   len: ['m', 3.28084, 'ft', 1],
   mass: ['kg', 2.20462, 'lb', 0],
   force: ['kgf', 2.20462 / 9.81, 'lbf', 0],   // value in N
   vol: ['L', 0.264172, 'gal', 1],              // value in litres
+  dia: ['cm', 39.3701, 'in', 0, 100],          // wood thickness, value in m
 };
 /** A quantity in SI as text in the units the HUD shows (CFG.IMPERIAL). */
 export function qty(kind, v, dec) {
   const u = UNITS[kind]; if (!u) return String(v);
-  const imp = CFG.IMPERIAL, x = imp ? v * u[1] : kind === 'force' ? v / 9.81 : v;
-  return `${x.toFixed(dec ?? u[3])} ${imp ? u[2] : u[0]}`;
+  const imp = CFG.IMPERIAL, x = imp ? v * u[1] : kind === 'force' ? v / 9.81 : v * (u[4] || 1);
+  return `${x.toFixed(dec ?? (kind === 'dia' && x < 10 ? 1 : u[3]))} ${imp ? u[2] : u[0]}`;   // thin wood: a decimal
 }
 export const money = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
 /** How the job's budget was worked out, as one line of text (world.job from sim/damage.js). */
