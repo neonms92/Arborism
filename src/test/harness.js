@@ -168,7 +168,8 @@ export class Ctx {
     if (ev.t === 'divide') this.lastDivide = true;
     // a patch forming (a crack running is damage, not a seam: it is not counted). Only the wood near the patch: a
     // falling stem hitting the ground elsewhere that tick is not the patch's doing
-    if (ev.t === 'zone') { this.jumpTick = this.sim.tick; this.jumpWhy = ev.why; this.jumpP = ev.p.slice(); }
+    // (not one that forms on loose wood: that wood is being stopped by what it hit, and its speed changes for that, D194)
+    if (ev.t === 'zone' && !ev.mv) { this.jumpTick = this.sim.tick; this.jumpWhy = ev.why; this.jumpP = ev.p.slice(); }
     if (ev.t === 'rip' && info.newSeg) {
       const s = this.world.segs.get(ev.seg), pa = this.sim.segToWorld(s, s.a), pb = this.sim.segToWorld(s, s.b);
       this.rips.push({ tick: this.sim.tick, seg: ev.seg, newSeg: info.newSeg, lo: Math.min(pa.y, pb.y), hi: Math.max(pa.y, pb.y) });
@@ -428,7 +429,8 @@ export class Ctx {
       const b = sim.bodies.get(p.piece);
       p.live = st.live.has(p.piece);
       p.mass = b ? b.mass() : 0;
-      if (b) { p.h0 = b.worldCom().y; this.h0.set(p.piece, p.h0); }
+      // (wood that splits off moving wood starts at the speed it had: free fall from the height that speed is worth, D194)
+      if (b) { const v = b.linvel(), e = p.fromFixed ? 0 : (v.x * v.x + v.y * v.y + v.z * v.z) / (2 * CFG.GRAVITY); p.h0 = b.worldCom().y; this.h0.set(p.piece, p.h0 + e); }
       this.splits.push(p);
     }
     this.pending.length = 0;

@@ -14,7 +14,7 @@ import { sawStep, segDist } from '../sim/saw.js';
 import { generateTree } from '../model/treegen.js';
 import { trunkOf } from '../model/stands.js';
 import { frameApply } from '../model/flex.js';
-import { DEG, Member, dot, sub, norm } from './harness.js';
+import { DEG, Member, Ctx, dot, sub, norm } from './harness.js';
 import { cantilever, yieldMoment, edgeStress, bimodularCircle, plasticMoment, criticalTipLoad } from './analytic.js';
 import { TRUCK, LOADER, worldToFrame, jawAt, cageAt, radioBox } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
@@ -394,6 +394,80 @@ export const TESTS = [
       le('settles within 5 s', m.settleTime ?? Infinity, 5), is('no split', m.splits === 0, m.splits),
     ],
     view: (p) => ({ target: [p.L / 2, p.L + 1.5, 0], dist: p.L * 1.4 + 1, yaw: 0, pitch: 0 }),
+  },
+  {
+    // The owner's stiffness check: a known weight on a limb of known size, the sag it gives against beam theory with the
+    // engine's own moduli and with real green wood (E about 8 GPa), from a light load up to where the limb would break.
+    id: 'FM-67', title: 'Limb under a hanging weight sags as beam theory says', time: 30,
+    params: { L: P([3, 7], [1, 10], 7, 'm'), D: P([0.1, 0.36], [0.05, 0.6], 0.36, 'm'), a: P([0.7, 0.7], [0.3, 1], 0.7), angle: P([0, 35], [-30, 60], 35, '°'), taper: P([0.5, 0.5], [0.3, 1], 0.5) },
+    async run(env, p) {
+      const ctx = await env.ctx(), th = p.angle * DEG, m = ctx.limb(p.L, p.D, th, p.taper), a = p.a * p.L;
+      const r = (x) => p.D / 2 * (1 - (1 - p.taper) * x / p.L), n = 400, dx = p.L / n, cs = Math.cos(th);
+      // self-weight moment at x, and the sag at a from a load P there (transverse; vertical = that times cos)
+      const Mself = (x) => { let M = 0; for (let k = Math.floor(x / dx); k < n; k++) { const xm = (k + 0.5) * dx; if (xm > x) M += CFG.DENSITY * g() * Math.PI * r(xm) ** 2 * dx * cs * (xm - x); } return M; };
+      const sagAt = (P, EIof) => { let y = 0; for (let k = 0; k < n; k++) { const x = (k + 0.5) * dx; if (x > a) break; y += P * cs * (a - x) * (a - x) / EIof(r(x)) * dx; } return y * cs; };
+      // the load at which the worst section first reaches MOR (elastic, bimodular)
+      let Pel = Infinity;
+      for (let k = 0; k < n; k++) { const x = k * dx; if (x >= a) break; const Pk = (yieldMoment(r(x), Et(), Ec(), CFG.MOR) - Mself(x)) / (cs * (a - x)); if (Pk < Pel) Pel = Pk; }
+      let P = 0;
+      ctx.addLoad(m, a, () => [0, -P, 0], { weight: true });
+      const pt = () => { const e = m.segAt(a), t = Math.min(1, Math.max(0, (a - e.h0) / e.L)); return ctx.sim.segToWorld(e.s, lerp3(e.s.a, e.s.b, t)).y; };
+      await ctx.run(4);
+      const y0 = pt(), rows = [];
+      let zones = 0; ctx.world.on((ev) => { if (ev.t === 'zone') zones++; });
+      for (const f of [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) {
+        const P0 = P, P1 = f * Pel, t0 = ctx.t;
+        ctx.actions.push(function ramp(c) { P = P0 + (P1 - P0) * Math.min(1, (c.t - t0) / 0.5); if (c.t - t0 > 0.5) c.actions = c.actions.filter((x) => x !== ramp); });
+        await ctx.run(3);
+        const sag = y0 - pt(), eng = sagAt(P1, (R) => bimodularCircle(R, Et(), Ec(), 120).EI), real = sagAt(P1, (R) => 8e9 * Math.PI * R ** 4 / 4);
+        rows.push({ f, P: +P1.toFixed(0), sag: +sag.toFixed(4), beam: +eng.toFixed(4), real8GPa: +real.toFixed(4), ratio: +(sag / eng).toFixed(3), zones, held: !!ctx.world.pieces.get(m.topPiece())?.fixed });
+      }
+      const r3 = rows[2];
+      return { Pel: +Pel.toFixed(0), kg: +(Pel / g()).toFixed(0), rows, ratio30: r3.ratio, ratio90: rows[8].ratio, zones, splits: ctx.splits.length };
+    },
+    judge: (m) => [
+      ge('at 30% of breaking: sag >= 0.8 x beam theory (engine moduli)', m.ratio30, 0.8), le('at 30% of breaking: sag <= 1.25 x beam theory', m.ratio30, 1.25),
+      ge('at 90% of breaking: sag >= 0.8 x beam theory', m.ratio90, 0.8),
+    ],
+    view: (p) => ({ target: [p.L / 2, p.L + 1, 0], dist: p.L * 1.6 + 1, yaw: 0, pitch: 0.1 }),
+  },
+  {
+    // The owner's check for D194: a felled tree's limbs still flex, crack and snap when it lands. A leaning stem with
+    // limbs on the side it falls towards is sawn right through at the base and falls; its limbs hit the ground first.
+    id: 'FM-68', title: "A felled tree's limbs break when it lands", time: 12,
+    params: { H: P([9, 13], [6, 16], 11, 'm'), D: P([0.35, 0.5], [0.2, 0.7], 0.4, 'm'), lean: P([10, 20], [5, 30], 15, '°'), dLimb: P([0.06, 0.12], [0.03, 0.2], 0.08, 'm'), Llimb: P([2.5, 4], [1, 6], 3, 'm') },
+    async run(env, p) {
+      const ctx = await env.ctx(), th = p.lean * DEG, ax = [Math.sin(th), Math.cos(th), 0], list = [];
+      // trunk segments first, so limbs can hang from them
+      Ctx.chain(list, -1, [0, 0, 0], ax, p.H, p.D / 2, p.D / 2 * 0.4);
+      const nT = list.length, limbs = [];
+      for (const [h, az] of [[0.55, 0.6], [0.65, -0.6], [0.75, 0.3], [0.85, -0.3]]) {
+        const k = Math.min(nT - 1, Math.floor(h * nT)), base = list[k].b;
+        // pointing out and down the way the tree leans, so they meet the ground before the trunk does
+        const d = norm([Math.cos(az) * 0.9, -0.25, Math.sin(az)]);
+        const i0 = list.length;
+        Ctx.chain(list, k, base, d, p.Llimb, p.dLimb / 2, p.dLimb / 2 * 0.5);
+        limbs.push(list.slice(i0));
+      }
+      const ids = ctx.plant(list), limbIds = new Set(); let n = nT;
+      for (const l of limbs) for (let q = 0; q < l.length; q++) limbIds.add(ids[n++]);
+      const m = new Member(ctx, [0, 0, 0], ax, p.H, p.D / 2, p.D / 2 * 0.4);
+      await ctx.run(1);
+      const pieces0 = ctx.world.pieces.size, z0 = ctx.splits.length;
+      m.cut(() => [0.5, 0.5]);                     // sawn right through
+      let landT = null;
+      ctx.hooks.push((c) => { if (landT === null) { const t = m.top().p; if (t.y < 0.3 * p.H) landT = c.t; } });
+      await ctx.run(10);
+      const limbSplits = ctx.splits.slice(z0).filter((x) => limbIds.has(x.seg)).length;
+      let zones = 0; for (const j of ctx.allJoints()) if (limbIds.has(j.rootSeg ?? -1)) zones++;
+      // a limb counts as broken if some of it is no longer on the trunk's piece
+      const trunkPiece = m.segs()[m.segs().length - 1].s.piece;
+      let broken = 0;
+      for (let q = 0, k = nT; q < limbs.length; q++) { let off = false; for (let r = 0; r < limbs[q].length; r++, k++) { const g = ctx.world.segs.get(ids[k]); if (g && g.piece !== trunkPiece) off = true; } if (off) broken++; }
+      return { limbSplits, brokenLimbs: broken, landed: landT !== null, landT, pieces: ctx.world.pieces.size - pieces0 };
+    },
+    judge: (m) => [is('the tree falls', m.landed), ge('at least one limb cracks or snaps on landing', m.brokenLimbs, 1)],
+    view: (p) => ({ target: [p.H / 2, 1, 0], dist: p.H * 1.2 + 2, yaw: 0.6, pitch: 0.3 }),
   },
   {
     id: 'FM-02', title: 'Fibre stress matches beam theory at the root', time: 5,

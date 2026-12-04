@@ -55,7 +55,7 @@ immediately, whatever the test, and the breach is recorded with its tick.
 |---|---|
 | INV-1 | No `NaN` or `Infinity` in any body transform, velocity, strain plane (`f.e0..e2`) or live fibre force. |
 | INV-2 | No uncaught exception in the sim. |
-| INV-3 | No dynamic piece moves faster than free fall from where it started, plus a margin: `|v| ≤ sqrt(2·g·h₀) + 2 m/s`, where `h₀` is the height of its centre of mass when it became a piece. Catches pieces launched by the live solver (DECISIONS D19). |
+| INV-3 | No dynamic piece moves faster than free fall from where it started, plus a margin: `|v| ≤ sqrt(2·g·h₀) + 2 m/s`, where `h₀` is the height of its centre of mass when it became a piece, plus the height its speed then is worth (`v²/2g`) if it split off moving wood (D194). Catches pieces launched by the live solver (DECISIONS D19). |
 | INV-4 | No piece's centre of mass below `−0.5 m` (sunk through the ground). |
 | INV-5 | No rooted (fixed) piece has moved (its transform is the identity). |
 | INV-6 | Every intact stiff bundle is in equilibrium: the fibre forces from its strain plane give back the axial force and the two moments it was solved for, to 1 % (or 1 N / 1 N·m, whichever is larger). Checked on every bundle every 30 ticks. |

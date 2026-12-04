@@ -162,7 +162,10 @@ export const CFG = {
   COMP_STRAIN: 0.009,      // how much a fibre has shortened, as a fraction of its length, when it starts to crush
                            // (so its stiffness is MOR / TENS_STRAIN in tension and COMP / COMP_STRAIN in compression)
   FLEX_FREQ: 9,            // rad/s, how fast a stem's stretch along its length follows a change of load
-  FLEX_DAMP: 0.35,         // damping ratio of the wood's swing (1 = no bounce); each stem swings at its own frequency (D162)
+  FLEX_DAMP: 0.4,          // damping ratio of the wood's swing (1 = no bounce); each stem swings at its own frequency (D162)
+  LOOSE_STRESS: 1,         // 1 = loose wood (beyond a fibre zone, falling, lying) carries loads, bends and cracks as standing wood does (D194)
+  LOOSE_ZONE_AT: 1,        // loose wood that nothing holds becomes a fibre zone once a fibre reaches this fraction of its strength (D194)
+  IMPACT_TAU: 0.02,        // s, how long a blow on loose wood lasts at least (contacts are smoothed over this: wood and soil give a little)
   ROD_W_MIN: 0.5,          // rad/s: no stem swings slower than this...
   ROD_W_MAX: 25,           // ...or faster than this (4 Hz: a twig. Faster, a nearly sawn-through section would follow the stiff solve's huge bend in a tick)
   FIBRE_STRETCH: 0.02,     // m, elongation at which a fibre snaps (it stretches plastically in between)
