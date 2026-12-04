@@ -1366,7 +1366,7 @@ export const TESTS = [
     id: 'FM-65', title: 'A drone hangs a tether over a limb; a water bag on it weighs on the limb and never touches the ground; flying into the rope brings it down', time: 12,
     params: { W: P([5, 200], [0, 900], 60, 'L'), X: P([1, 2.5], [0.5, 2.8], 2, 'm') },
     async run(env, p) {
-      // a limb 3 m long and 20 cm thick, level, 4.5 m up. Player 1's drone hovers (as the pilot's machine sends it) 3 m
+      // a limb 3 m long and 20 cm thick, level, 4.5 m up. Player 1's drone hovers (as the pilot's machine sends it) 2 m
       // to the side of the limb, level with it, its reticle on the limb X m out, and presses {tether}; a bag with W litres is tied on (as {interact} would after the hose).
       // Then the drone flies level through the rope 2 m over the ground
       const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, pl = sim.players, m0 = ctx.limb(3, 0.2, 0);
@@ -1376,7 +1376,7 @@ export const TESTS = [
       await ctx.run(0.1);
       const top = m0.pointAt(p.X).y + 0.1 + 0.5, q = pl.list.get(1);
       const ya = m0.pointAt(p.X).y + 0.05;                       // the camera sits 5 cm under the drone
-      let dr = [p.X, ya, 3, 0, 0, 0, 0, 0, 0, 0], c = { ...q.input.c };
+      let dr = [p.X, ya, 2, 0, 0, 0, 0, 0, 0, 0], c = { ...q.input.c };
       ctx.actions.push(() => { if (w.drones.has(1)) pl.setInput(1, { ...q.input, c: { ...c }, dr }); });
       await ctx.run(0.2);
       c = { ...c, tether: (c.tether || 0) + 1 };

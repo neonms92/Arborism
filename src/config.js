@@ -468,7 +468,7 @@ export const CFG = {
   DRONE_LIGHTS_PHONE: 1,   // the same on a phone or tablet
   DRONE_GHOST: 0.15,       // opacity of a building that stands between a top or isometric view and the tree
   // tether ropes and water bags (model/water.js, sim/water.js, D187)
-  TETHER_REACH: 40,        // m from a flying drone's camera that {tether} finds the branch at the reticle to put a rope on
+  TETHER_REACH: 3,         // m from a flying drone's camera that {tether} finds the branch at the reticle to put a rope on
   TETHER_MIN_R: 0.025,     // m: the thinnest wood a tether goes over (thinner is passed by: the weight slips off)
   TETHER_END: 1.2,         // m over the ground that a new tether's end (its tie point) hangs: hand height
   TETHER_MAX: 8,           // tethers up at once

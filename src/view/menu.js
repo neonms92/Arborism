@@ -273,7 +273,7 @@ export const ROWS = [
   ['DRONE_RETURN', 'Drone: speed flying on its own, to a preset view or back to its case (m/s)', 2, 60, 1, 1],
   ['DRONE_FOV', 'Drone: field of view (degrees; the preset views use it too)', 30, 110, 1, Math.PI / 180],
   ['DRONE_ISO_ELEV', 'Drone: how far the isometric view looks down (degrees)', 15, 80, 0.5, Math.PI / 180],
-  ['TETHER_REACH', 'Tether: how far from the drone camera the reticle finds a branch (m)', 1, 100, 1, 1],
+  ['TETHER_REACH', 'Tether: how far from the drone camera the reticle finds a branch (m)', 0.5, 40, 0.5, 1],
   ['TETHER_END', 'Tether: height its end hangs over the ground (m)', 0.3, 3, 0.05, 1],
   ['TETHER_MAX', 'Tether: ropes up at once', 1, 30, 1, 1],
   ['BAG_FILL', 'Water bag: hose fill rate (L/s)', 0.05, 10, 0.05, 1],
