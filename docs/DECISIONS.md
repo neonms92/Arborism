@@ -3934,6 +3934,29 @@ its side rolls 1.36 m (the same log uncut 2.31 m; on main both roll alike): it r
 **My choices (unreviewed):** `HULL_MAX` 32; `HULL_REBUILD` 0.1 s; friction 0.8 and restitution 0.05 on every wood
 collider, as the capsules had; the open FM-10 heading finding is left for the barber chair / tests step (step 4).
 
+## D198 — Default wood is green northern red oak (2026-12-04)
+
+**Owner's ask:** pick one species and set the default wood to its real green-wood values from the USDA Wood
+Handbook, named in the Tab menu.
+
+**Values** (Wood Handbook 1999, Table 4-3a, northern red oak, green): specific gravity 0.56, MOR 57 MPa,
+MOE 9.3 GPa, compression parallel (maximum crushing) 23.7 MPa, shear parallel 8.3 MPa. Set as `MOR`, `COMP`,
+`SHEAR`; the fibre strains are `TENS_STRAIN = MOR / MOE = 0.00613` and `COMP_STRAIN = COMP / MOE = 0.00255`, so
+the wood is 9.3 GPa in tension and in compression (it was 5 and 1.33 GPa). `DENSITY` 980 kg/m3 = 0.56 x (1 + 75%
+green moisture). The Tab menu's wood section is titled with the species.
+
+**What it does:** FM-67 now sags like real 8–9 GPa wood (it was ~3.5x softer). A 38 cm limb first crushes on its
+underside (a fibre zone) at 23.7 MPa x S = 128 kN m and breaks at the fully plastic moment, 310 kN m, which is
+MOR x S to 1%: 3,000 kg breaks it about 10.4 m out (less the limb's own weight), against 5.5 m before.
+
+**Findings, not loosened:** the stiffer, stronger wood changes felling: hinges release at about 44° instead of
+92°. Against main with D197's hulls, smoke adds FM-06 (the limb no longer holds the person) and INV-3 in FM-20,
+FM-21 and FM-23 (their shared felling scene flings a piece at 5.8 m/s; stronger wood stores more strain energy
+before it snaps). FM-13, FM-16 and FM-68 fail on that main too.
+
+**My choices (unreviewed):** northern red oak; 75% as the green moisture (heartwood 80%, sapwood 69%); MOR used as
+the fibres' tension strength as before.
+
 ## D199 — One shape for wood, step 3: grain runs through branch unions (2026-12-04)
 
 **Owner's ask:** collars were cosmetic (bark shape plus a strength number). Grain must flow from the branch down

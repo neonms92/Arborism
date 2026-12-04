@@ -86,10 +86,11 @@ export const CFG = {
   FOREST_DARK: 0.65,       // how much darker than the sky the nearest trees are (0 = invisible, 1 = black); it follows the sky, so it is dark at night
   FOREST_MIST: 0.45,       // fraction of the tree height, from the foot up, that fades into the haze (and the fog on the ground)
 
-  // --- wood (green hardwood) ---
-  DENSITY: 900,            // kg/m^3
-  MOR: 30e6,               // Pa, modulus of rupture (tension failure in bending)
-  SHEAR: 8e6,              // Pa
+  // --- wood: northern red oak, green (USDA Wood Handbook 1999, Table 4-3a: SG 0.56, MOR 57 MPa, MOE 9.3 GPa,
+  //     crushing 23.7 MPa, shear 8.3 MPa; D198) ---
+  DENSITY: 980,            // kg/m^3, green: specific gravity 0.56 x (1 + 75% moisture)
+  MOR: 57e6,               // Pa, modulus of rupture (tension failure in bending)
+  SHEAR: 8.3e6,            // Pa, shear parallel to the grain
   KNOT_SHEAR: 0.7,         // a segment with a branch's knot in it splits along the grain at this fraction of SHEAR (D159)
   GRAVITY: 9.81,
   CONTACT_TAU: 0.04,       // s, low-pass on contact-force loads
@@ -158,10 +159,10 @@ export const CFG = {
   HULL_MAX: 32,            // at most this many colliders per segment of wood (model/shape.js, D197): past it, the shortest neighbouring slices merge
   HULL_REBUILD: 0.1,       // s: a segment the saw is cutting gets new hulls at most this often (D197)
   KERF_CLEAR: 0.001,       // m, room left in a kerf while the bar is in it (both sides together): a kerf closing by more pinches the bar (D164)
-  COMP: 12e6,              // Pa, compressive yield: above this the wood crushes and kerfs close
+  COMP: 23.7e6,            // Pa, compressive yield (maximum crushing strength parallel to the grain): above this the wood crushes and kerfs close
   KERF_CONTACT: 0.5,       // relative stiffness of a closed kerf in compression (static analysis)
-  TENS_STRAIN: 0.006,      // how much a fibre has stretched, as a fraction of its length, when it reaches MOR
-  COMP_STRAIN: 0.009,      // how much a fibre has shortened, as a fraction of its length, when it starts to crush
+  TENS_STRAIN: 0.00613,    // (= MOR / MOE, MOE 9.3 GPa) how much a fibre has stretched, as a fraction of its length, when it reaches MOR
+  COMP_STRAIN: 0.00255,  // (= COMP / MOE) how much a fibre has shortened, as a fraction of its length, when it starts to crush
                            // (so its stiffness is MOR / TENS_STRAIN in tension and COMP / COMP_STRAIN in compression)
   FLEX_FREQ: 9,            // rad/s, how fast a stem's stretch along its length follows a change of load
   FLEX_DAMP: 0.4,          // damping ratio of the wood's swing (1 = no bounce); each stem swings at its own frequency (D162)

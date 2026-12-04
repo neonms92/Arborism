@@ -397,7 +397,7 @@ class Testing {
         n ? el('button', { class: 'small', onclick: () => { saveTune({}); buildTune(); replay(); } }, 'Reset all') : ''));
       // wood first, then the rest of the simulation, view last; the player's controls are left out
       const groups = []; for (const r of ROWS) if (r.length === 1) groups.push([r]); else if (groups.length) groups[groups.length - 1].push(r);
-      const rank = (g) => (g[0][0] === 'Wood fibres' ? 0 : g[0][0] === 'View' ? 2 : 1);
+      const rank = (g) => (g[0][0].startsWith('Wood fibres') ? 0 : g[0][0] === 'View' ? 2 : 1);
       const rows = groups.filter((g) => g[0][0] !== 'Controls').sort((a, b) => rank(a) - rank(b)).flat();
       for (const r of rows) {
         if (r.length === 1) { tunePanel.append(el('div', { class: 'grp' }, r[0])); continue; }
