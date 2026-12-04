@@ -4044,3 +4044,31 @@ FM-68 47/49 (46).
 **Finding, not loosened:** FM-71 fails on a 15° slope with a shallow flat (0.35 of the radius) started 45° round:
 the log rocks onto the flat with enough spin to roll over it and on. Its colliders have the flat (checked); whether
 a real log would stop there is not settled.
+
+## D201 — One shape for wood, step 5: what it costs (2026-12-04)
+
+**Plan step 5:** state the cost on the job tree with 3 woken yard trees (the accepted target: 30 fps on a Steam
+Deck there).
+
+**How measured:** headless Chromium on the cloud container (not a Deck), `?solo&seed=` oak, elm, ash; the 3 yard
+trees nearest the job tree woken; `sim.step()` timed directly: 600 steps standing, then the job tree split off
+its stump 15 % up its first segment and 1,200 steps (20 s) of it falling, landing and breaking. Three commits:
+before the one-shape work (da6216d), after D194–D196 but before collision (82eb165), and main (2cbcf18).
+
+| per step, ms | before | before collision | now |
+|---|---|---|---|
+| standing, median (oak / elm / ash) | 7.3 / 4.8 / 5.0 | 7.4 / 4.8 / 5.1 | 8.8 / 5.5 / 5.8 |
+| falling, mean | 16.7 / 4.5 / 15.3 | 30.5 / 9.7 / 19.6 | 39.6 / 13.4 / 22.0 |
+| pieces after the fall | 5 / 6 / 5 | 79 / 8 / 8 | 112 / 12 / 12 |
+
+**Where it goes:** standing, the one shape adds 0.7–1.5 ms a step (15–20 %): the union strength through the grain
+(`forkOf`, `unionStrength` lookups, about 6 % of a step) and the interior checks; colliders cost nothing standing
+(whole wood is Rapier cylinders). Falling, Rapier's share on oak went from 23 % (7 ms) before collision to 41 %
+(16 ms) now, against hulls instead of capsules and half as many pieces again; most of the rise since before the
+work is the tree breaking into many more pieces as it lands (loose wood cracking, D194–D195, and the stronger red
+oak, D198), not the shapes. Power lines are a large part of oak's falls in all three (`lines.closest`: 36 % before,
+10 % now). Thinning a cut hull's corners (24 sectors round per cm along) did not measurably help and was not kept.
+
+**For the Deck:** at 60 steps a second, two steps fit a 30 fps frame only under 16 ms each: standing fits here;
+a big tree's fall (oak, 40 ms a step on average, peaks of 0.5 s when it lands) does not, and will run slow. Not
+fixed: the choices (fewer pieces, debris asleep sooner, a slower step) change play, so they are the owner's.
