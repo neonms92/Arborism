@@ -158,6 +158,14 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
+## One shape for wood, step 3: grain through branch unions (D199, 2026-12-04)
+
+A branch's grain now runs on down into the trunk below it and round its sides, and the union's strength comes
+from that: a bigger limb on a smaller trunk gets a deeper anchor. To check in game: Tab menu, bark visibility to
+0 and show fibres: below each branch the fibres fan down the trunk, and the trunk's fibres part round the branch.
+Load a limb until it gives way: it goes a little way out from the trunk, not flush. A tight fork of two equal
+stems splits apart. Must runs as main (FM-68 one fewer).
+
 ## One shape for wood, step 2: wood collides as its shape (D197, 2026-12-04)
 
 Wood now collides as the wood that is there, not as a capsule round the whole segment. To check in game: cut a

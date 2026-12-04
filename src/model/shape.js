@@ -44,7 +44,7 @@ function collarOf(world, s) {
   if (!P || P.piece !== s.piece || world.stemNext(P.id) === s.id) return null;
   const pa = axisOf(P), sa = axisOf(s), rb = skinR(s, 0);
   const ang = Math.acos(Math.max(-1, Math.min(1, dot(pa, sa))));
-  if (CFG.INCLUDED_STRENGTH !== 1 && ang < CFG.INCLUDED_ANGLE && s.r0 / Math.max(1e-6, P.r1) > CFG.INCLUDED_RATIO) return null;
+  if (ang < CFG.INCLUDED_ANGLE && s.r0 / Math.max(1e-6, P.r1) > CFG.INCLUDED_RATIO) return null;
   const reach = rb * 2.6;
   if (reach < 0.2) return null;
   const J = P.b, cId = world.stemNext(P.id), C = cId !== undefined && cId !== null ? world.segs.get(cId) : null;

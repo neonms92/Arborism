@@ -539,13 +539,25 @@ cut or broken fibre stay zones.
   (`s.k`): grain running across, so that segment splits along the grain at
   `KNOT_SHEAR` of `SHEAR`. The view draws a collar flare at every branch base
   and a dark seam inside an included fork.
-- **Collar.** A branch's base bundle is `COLLAR_STRENGTH` (1.3) times as
-  strong as its own wood (strength and strain scale together, so it is no
-  stiffer), so a limb usually breaks a little way out, not flush.
+- **Grain through the union (D199, `model/grain.js`).** Each fibre of a
+  branch's first segment runs on past where it leaves the parent's bark as
+  a tail, curving down the parent in its outer wood and fanning round it:
+  `TAIL_LEN` (1.5) branch diameters long on the underside, shorter round the
+  sides, almost nothing on top. The union is as strong as the section of the
+  anchored fibres, each placed where its tail holds it, against the branch's
+  own round, for bending in the plane the branch hangs in: 1.1-1.8 times the
+  branch (median 1.3 on grown trees), so a limb usually breaks a little way
+  out, not flush. The saw cuts tails it passes through (`tail` event,
+  `seg.tc`): a cut tail keeps only the length above the cut, and holds by
+  shear along it; past that the fibre holds as its knot does, where it is, so
+  a flush cut into the collar takes the union back to the branch's own
+  strength. With bark
+  hidden the tails are drawn, and the parent's fibres part round the knot.
 - **Included bark.** A fork tighter than `INCLUDED_ANGLE` between stems
-  whose radii are within `INCLUDED_RATIO` of each other traps bark: that
-  union is only `INCLUDED_STRENGTH` (0.45) as strong. A hidden hazard read
-  from the shape of the fork.
+  whose radii are within `INCLUDED_RATIO` of each other traps bark: the
+  fibres on the facing sides meet bark, not wood, and do not bond, so the
+  union is about 0.4 as strong and splits apart. A hidden hazard read from
+  the shape of the fork.
 
 Not built yet from the design note: wood with no fibres until it is
 damaged (every segment still has its bundle: bark and drawing come from

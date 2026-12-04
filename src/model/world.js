@@ -15,6 +15,7 @@
 
 import { makeBundle, cutFibres, sawMark, setSlope, slopeOf, packBundle, unpackBundle, gridFor, layout, ringsOf, bundleBasis, CUT, isGone, setGone, presence, spansOf, setSpans, primary } from './fibres.js';
 import { CFG } from '../config.js';
+import { unionStrength, cutTails } from './grain.js';
 import { newPaving, crackPaver, packPaving, unpackPaving } from './pavers.js';
 import { addChips } from './chipper.js';
 import { makeTerrain } from './terrain.js';
@@ -50,29 +51,13 @@ export function playerName(world, id) { const p = world.players.get(id); return 
 export function segAxis(s) { const d = sub(s.b, s.a), l = len3(d) || 1; return [d[0] / l, d[1] / l, d[2] / l]; }
 export function segRadius(s, t) { return s.r0 + (s.r1 - s.r0) * t; }
 /**
- * How strong the union is where segment s grows from segment parentId, as a multiple of the wood's own strength
- * (DECISIONS D157). 1 where the stem simply carries on. A branch's fibres wrap down round the trunk in a collar,
- * so its union is stronger than the limb just out from it (COLLAR_STRENGTH) and a limb breaks a little way out.
- * A tight fork of two stems near the same size traps bark between them instead (included bark): that union is
- * far weaker (INCLUDED_STRENGTH) and splits.
+ * How strong the union is where segment s grows from segment parentId, as a multiple of the wood's own strength:
+ * from the grain through it (model/grain.js, D199). 1 where the stem simply carries on.
  */
 export function junctionStrength(world, s, parentId = s.parent) {
+  if (parentId !== s.parent) return 1;
   const p = world.segs.get(parentId);
-  if (!p || p.piece !== s.piece && parentId === s.parent) return 1;
-  const pa = segAxis(p), sa = segAxis(s), c = pa[0] * sa[0] + pa[1] * sa[1] + pa[2] * sa[2];
-  if (world.stemNext(p.id) === s.id) {
-    // carrying on the stem: a fork only if a sibling of near the same size leaves as tightly (codominant stems)
-    for (const k of world.kids(p.id)) {
-      if (k === s.id) continue;
-      const o = world.segs.get(k); if (!o) continue;
-      const oa = segAxis(o), co = oa[0] * sa[0] + oa[1] * sa[1] + oa[2] * sa[2];
-      if (Math.acos(Math.min(1, co)) < CFG.INCLUDED_ANGLE && Math.min(o.r0, s.r0) / Math.max(o.r0, s.r0) > CFG.INCLUDED_RATIO) return CFG.INCLUDED_STRENGTH;
-    }
-    return 1;
-  }
-  const ang = Math.acos(Math.max(-1, Math.min(1, c)));
-  if (ang < CFG.INCLUDED_ANGLE && s.r0 / Math.max(1e-6, p.r1) > CFG.INCLUDED_RATIO) return CFG.INCLUDED_STRENGTH;
-  return CFG.COLLAR_STRENGTH;
+  return unionStrength(world, s, !!p && p.piece !== s.piece);
 }
 /** Wood mass of the part of a segment between fractions t0..t1 (no leaves). */
 export function segMass(s, t0 = 0, t1 = 1) {
@@ -256,6 +241,11 @@ export class World {
       case 'kerf': {                // the saw cut fibres i[] at z[] of a segment whose cut a fibre zone's joint took (D171):
         const s = this.segs.get(ev.seg); if (!s) break;   // only a mark on the wood, for drawing (model/bark.js)
         sawMark(s.f, ev.i, ev.z, ev.z, ev.g);
+        break;
+      }
+      case 'tail': {                // the saw went through the grain a branch runs down its parent (D199)
+        const s = this.segs.get(ev.seg); if (!s) break;
+        cutTails(s, ev.i, ev.d);
         break;
       }
       case 'divide': {              // one segment becomes two (same piece), so each cut plane has its own bundle
