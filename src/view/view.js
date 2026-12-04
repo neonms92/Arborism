@@ -182,6 +182,7 @@ export class View {
     this.droneView.onEvent(ev);
     this.lampsView.onEvent(ev);
     this.weedsView.onEvent(ev);
+    this.waterView.onEvent(ev);
     switch (ev.t) {
       case 'reset':
         for (const id of [...this.pieces.keys()]) this.dropPiece(id);
