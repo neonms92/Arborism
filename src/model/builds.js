@@ -18,7 +18,7 @@
 //
 // world.builds = [{id, kind, p:[3], q:[4], mods: [mod...], glue: [[i, j]...],
 //                  bodies: {id: {p, q}} (loose bodies, as they started)}]
-// mod = {p, q, ground, shape ('shed', a fence style, 'room', 'found' or a car's 'carbody', 'carcabin', 'carhood', 'carboot'), end (a fence's last section),
+// mod = {p, q, ground, shape ('shed', a fence style, 'room', 'found', a wall section's 'retain' or a car's 'carbody', 'carcabin', 'carhood', 'carboot'), end (a fence's last section),
 //        s (a room's or foundation's shape parameters),
 //        parts: [part...] (from its shape, module-local),
 //        body: id of the body it is in while intact,
@@ -297,11 +297,39 @@ function carParts(shape) {
   return out;
 }
 
+// ---- retaining walls: one module per section along a ledge (model/walls.js plans them) ----
+// A section (module shape 'retain', s = {len, h, t}): frame origin at the bottom of its front face at its
+// start, +x along the wall, +z into the bank (toward the upper ground), +y up. Its front FACE m are courses
+// of concrete blocks about BLOCK long, every other course offset half a block, with a cap course on top; the
+// rest of its depth, back to t, is the backfill (one box of soil) that fills the ledge's face behind it.
+export const WALL = { SPAN: 1.6, FACE: 0.3, T_MAX: 1.2, FOOT: 0.25, CAP: 0.06, BLOCK: 0.45, COURSE: 0.2, STEEP: 0.9 };
+
+/** One section's parts: courses of blocks (mat 'block'), a cap course ('cap') and the backfill ('fill'). */
+export function wallParts(s) {
+  const { BLOCK, COURSE, FACE } = WALL, out = [], gap = 0.004, L = s.len, t = s.t;
+  const nc = Math.max(1, Math.round(s.h / COURSE)), ch = s.h / nc;
+  for (let c = 0; c < nc; c++) {
+    const y0 = c * ch, y1 = (c + 1) * ch, cap = c === nc - 1, off = c % 2 ? 0.5 : 0;
+    const n = Math.max(1, Math.round(L / BLOCK)), bw = L / n, cuts = [0];
+    for (let i = 1; i < n + (off ? 1 : 0); i++) cuts.push(Math.min(L, (i - off) * bw));
+    cuts.push(L);
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const a = cuts[i], b = cuts[i + 1]; if (b - a < 0.05) continue;
+      const z0 = cap ? -0.03 : 0;                         // the cap overhangs the face a little
+      out.push({ c: [(a + b) / 2, (y0 + y1) / 2, (z0 + FACE) / 2], h: [(b - a) / 2 - gap, ch / 2 - gap, (FACE - z0) / 2 - gap / 2], q: I, mat: cap ? 'cap' : 'block' });
+    }
+  }
+  const ft = s.h - 0.04;                                  // the backfill's top, just under the cap's
+  if (t - FACE > 0.02) out.push({ c: [L / 2, ft / 2, (FACE + t) / 2], h: [L / 2 - gap, ft / 2, (t - FACE) / 2 - gap], q: I, mat: 'fill' });
+  return out;
+}
+
 /** The parts of one module, from its shape. */
 export function modParts(m) {
   if (m.shape === 'shed') return shedParts();
   if (m.shape === 'room') return roomParts(m.s);
   if (m.shape === 'found') return foundParts(m.s);
+  if (m.shape === 'retain') return wallParts(m.s);
   if (m.shape.startsWith('car')) return carParts(m.shape);
   return fenceParts(m.shape, m.end, m.s?.span, m.s?.start ?? true);
 }
@@ -310,11 +338,16 @@ export function modParts(m) {
  * Kinds of build: module poses (build frame), shapes and glue. 'shed'; 'stack' (two sheds glued one on the
  * other, not placed by default); 'fence:<style>' with n sections in a row, each glued to the next
  * (b.span: their length, else the style's; b.start / b.end false: no post at that end of the run); 'house' from b.h;
- * 'car' (a parked car, four modules).
+ * 'car' (a parked car, four modules); 'wall' (a retaining wall, one module per section in b.secs, model/walls.js).
  */
 function layout(b) {
   const S = SHED, kind = b.kind, n = b.n || 4;
   if (kind === 'house') return houseLayout(b.h);
+  if (kind === 'wall') {
+    // b.secs: [{p (in the build's frame), yaw, len, h, t}], each section glued to the next
+    const mods = b.secs.map((s) => ({ p: s.p, q: [0, Math.sin(s.yaw / 2), 0, Math.cos(s.yaw / 2)], ground: true, shape: 'retain', s: { len: s.len, h: s.h, t: s.t } }));
+    return { mods, glue: mods.slice(1).map((_, i) => [i, i + 1]) };
+  }
   if (kind === 'car') {
     const mod = (shape, ground) => ({ p: [0, 0, 0], q: I, ground, shape });
     return { mods: [mod('carbody', true), mod('carcabin', false), mod('carhood', false), mod('carboot', false)], glue: [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3]] };
@@ -387,11 +420,12 @@ export function breakForce(m, CFG) {
   if (m.shape === 'found') return Infinity;
   if (m.shape === 'room') return CFG.HOUSE_BREAK_F;
   if (m.shape.startsWith('car')) return CFG.CAR_BREAK_F;
+  if (m.shape === 'retain') return CFG.WALL_BREAK_F;
   return m.shape === 'shed' ? CFG.SHED_BREAK_F : CFG.FENCE_BREAK_F;
 }
 
 /** Density (kg/m3) of a build's loose parts. */
-export function buildDensity(b, CFG) { return b.kind === 'car' ? CFG.CAR_DENSITY : CFG.SHED_DENSITY; }
+export function buildDensity(b, CFG) { return b.kind === 'car' ? CFG.CAR_DENSITY : b.kind === 'wall' ? CFG.WALL_DENSITY : CFG.SHED_DENSITY; }
 
 /** Mass of a part (kg) at density rho. */
 export function partMass(pt, rho) { return 8 * pt.h[0] * pt.h[1] * pt.h[2] * rho; }

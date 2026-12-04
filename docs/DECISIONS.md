@@ -4140,3 +4140,44 @@ minute; fountain water $1 every quarter second. Then: "gradual shutoff from the 
 falls with its square); price scaled by the opening; the push share is a plain multiplier, not a physical model of
 a wider plume; the empty-bag case puts it down rather than bursting it.
 
+## D204 — Hillier ground: tunable hill octaves, a global grade, retaining walls on 75 % of ledges (2026-12-04)
+
+**Owner's asks:** more hilliness, with tunable frequencies and amplitudes of the hill waveforms; a global slope from
+northwest to southeast that can go negative; 10–20 ft swells and a 5 % grade; keep the ledges; give 75 % of them
+breakable retaining walls.
+
+**How the hills were made, and what is tunable now:** not summed waves. The hills were three octaves of seeded
+gradient (Perlin-style) noise with fixed weights (1, 0.35, 0.12 of `TERRAIN_HILL_H`, at 1, 2.1 and 4.3 times the
+frequency of `TERRAIN_HILL_W`). Each octave now has its own height and spacing in the Tab menu ("Ground"):
+`TERRAIN_HILL_H/W` (big swells), `TERRAIN_HILL2_H/W`, `TERRAIN_HILL3_H/W`. Noise is kept rather than sines because it
+does not repeat or line up into rows. A height is now from an octave's lowest troughs to its highest crests (one
+octave spans about 1.2 of the noise's units, `HILL_N`); old specs (`hillH, hillW`) build the old ground unchanged.
+`TERRAIN_GRADE` (m per m, shown in %, negative allowed) and `TERRAIN_GRADE_DIR` (compass bearing it falls toward,
+135 = southeast; north is −z, the sun rises at +x).
+
+**Defaults:** 6 m at 45 m, 1.5 m at 20 m, 0.4 m at 9 m, grade 5 % toward 135°. On seed 3 the ground in the 200 m
+square spans 3.8 m between its 5th and 95th percentiles (before: about 1.5 m), the steepest 3 % of the yards is over
+34° (before 2 %).
+
+**Retaining walls:** a new build kind `wall` (model/builds.js `wallParts`, model/walls.js `planWalls`), planned on
+the host after the ground (so on the finished ground) and emitted with the other builds. `model/terrain.js
+ledgeLines` traces each ledge face by marching squares over the ledge field and breaks it where the face eases into
+a walkable ramp; each such stretch gets a wall with chance `TERRAIN_WALLS` (0.75). Sections are about 1.6 m, glued
+in a row, each standing on the ground. The heightfield cannot be vertical (a face is a slope across one 0.5 m cell),
+so each section measures the steep stretch on the finished ground across the line: the blocks (0.3 m deep, courses
+of 0.45 m blocks with a cap) stand on the lower ground just in front of it, and a soil-coloured backfill box fills
+the slope behind them; the foot is 0.25 m under the lower ground, the top 6 cm over the upper ground. No slope shows
+in front or behind. A section is left out where the step is under half a ledge (a pad or street levelled it), where
+it would be wider than 1.2 m, and within 0.6 m of a house, shed, fence, car, paving, yard tree, pole, the job
+tree's trunk or a street and its blend, and beyond the yards (`YARD_EXTENT + YARD_LOT_MAX`).
+
+When a section breaks (`WALL_BREAK_F` 40 kN, like a fence's rule), parts that start more than 3 cm inside the
+ground (the backfill, the footing course) are frozen where they are at once (a 'freeze' event), and only the blocks
+above fall. Without that, the blocks buried in the bank were thrown out by the ground and the whole 10-section
+wall came apart from one hit; with it, a 600 kg box at 8 m/s broke 3 sections, which slumped forward. Blocks are
+concrete, `WALL_DENSITY` 2100 kg/m³.
+
+**My choices (unreviewed):** the default octave sizes; walls only in the yards; 1.6 m sections (a section's top is
+level, so on a slope along the wall it steps); the backfill drawn as a strip of soil behind the cap; 40 kN; breaking
+a wall gives the fence sticker; walls along streets, pads and building edges are not added (only on ledges).
+

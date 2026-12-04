@@ -126,8 +126,18 @@ export const CFG = {
   TERRAIN_SEED: 3,         // shape of the hills and ledges
   TERRAIN_SIZE: 200,       // m, side of the square of ground (centred on the tree)
   TERRAIN_CELL: 0.5,       // m between ground heights (a ledge is at least this wide)
-  TERRAIN_HILL_H: 2,       // m, about how high the hills rise and fall (0 = no hills)
-  TERRAIN_HILL_W: 35,      // m, about how far from one hilltop to the next
+  // Hills are three octaves of smooth noise added together (not sine waves: noise does not repeat). Each rises
+  // about _H from its lowest troughs to its highest crests (typical swells are about two thirds of that), and _W
+  // is about how far from one of its tops to the next.
+  TERRAIN_HILL_H: 6,       // m, the big swells (0 = none)
+  TERRAIN_HILL_W: 45,      // m, from one big swell's top to the next
+  TERRAIN_HILL2_H: 1.5,    // m, smaller hills on top of them
+  TERRAIN_HILL2_W: 20,     // m
+  TERRAIN_HILL3_H: 0.4,    // m, bumps
+  TERRAIN_HILL3_W: 9,      // m
+  TERRAIN_GRADE: 0.05,     // m per m the whole ground falls toward TERRAIN_GRADE_DIR (negative: rises that way)
+  TERRAIN_GRADE_DIR: 135,  // degrees, compass bearing it falls toward (0 north, 90 east, 135 southeast)
+  TERRAIN_WALLS: 0.75,     // share of the ledges that get a retaining wall along their face
   TERRAIN_LEDGES: 4,       // ledge levels across the ledge field (0 = no ledges)
   TERRAIN_LEDGE_H: 0.8,    // m, height of one ledge (stepping off one at 0.8 m lands under DV_SHAKEN)
   TERRAIN_LEDGE_W: 40,     // m, scale over which ledges wind (bigger = fewer, longer ledges)
@@ -384,6 +394,8 @@ export const CFG = {
   // --- breakable structures (sim/builds.js): the shed; rigid until hit hard enough, then loose boards ---
   SHED_BREAK_F: 25000,     // N of contact force from wood in one tick that breaks a module (the shed) apart
   FENCE_BREAK_F: 10000,    // N of contact force from wood in one tick that breaks one fence section apart
+  WALL_BREAK_F: 40000,     // N of contact force from wood in one tick that breaks one section of a retaining wall apart
+  WALL_DENSITY: 2100,      // kg/m3 of a retaining wall's concrete blocks
   HOUSE_BREAK_F: 40000,    // N of contact force from wood in one tick that breaks one room of a house apart
   CAR_BREAK_F: 20000,      // N of contact force from wood in one tick that breaks one part of a parked car (cabin, bonnet, boot, body) apart
   CAR_DENSITY: 700,        // kg/m3 of a car's panels and blocks once loose (a whole car is about 1 300 kg)
