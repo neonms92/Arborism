@@ -11,6 +11,7 @@ import { segLen, segAxis, segParam, lerp3, lanyardLoop } from '../model/world.js
 import { bundleBasis, layout, INTACT, CUT, kerfStrain, barIn, inKerf } from '../model/fibres.js';
 import { markBar } from './structure.js';
 import { frameInverse } from '../model/flex.js';
+import { tailGeom } from '../model/grain.js';
 
 const _h = new THREE.Vector3(), _d = new THREE.Vector3(), _d0 = new THREE.Vector3(), _d1 = new THREE.Vector3();
 const _c0 = new THREE.Vector3(), _c1 = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
@@ -128,12 +129,43 @@ export function sawStep(sim, p, inp, dt, can, aim) {
 
   // ropes and lanyards do not stop a chain: a moment of contact under throttle and they part
   const a0 = _c0.copy(sw.A).addScaledVector(sw.b, -half), a1 = _c1.copy(sw.A).addScaledVector(sw.b, half);
+  // the grain a branch runs down its parent goes where the bar goes (D199)
+  if (run && !sw.stuck) tailCut(sim, a0, a1);
   let touching = null;
   if (inp.rt > 0.3) for (const [p0, p1, who] of ropeSpans(sim, sw.A, sw.len)) if (segDist(a0, a1, p0, p1).d < CFG.ROPE_RADIUS + 0.02) { touching = who; break; }
   sw.ropeT = touching ? sw.ropeT + dt : 0;
   if (touching && sw.ropeT > CFG.ROPE_CUT_TIME) {
     sw.ropeT = 0;
     if (touching === 'rope') sim.rope.cut(); else if (touching.tether !== undefined) sim.water.cut(touching.tether); else if (touching.line !== undefined) sim.lines.cut(touching.line, touching.k, p); else sim.players.cutLanyard(touching, p);
+  }
+}
+
+/**
+ * The bar from c0 to c1 (world) severs the tails of branch grain it lies across, in the parent's wood below a union
+ * (model/grain.js): a `tail` event with what each cut tail keeps, the length from the branch down to the bar.
+ * The wood they run through is the parent's, which the saw cuts as its own; this only marks the grain in it.
+ */
+export function tailCut(sim, c0, c1) {
+  const w = sim.world;
+  for (const s of w.segs.values()) {
+    if (s.parent < 0) continue;
+    const P = w.segs.get(s.parent);
+    if (!P || P.piece !== s.piece) continue;
+    const reach = 2 * s.r0 * (CFG.TAIL_LEN ?? 1.5) + P.r1 + 0.05;
+    const J = sim.segToWorld(P, P.b, _p);
+    if (segDist(c0, c1, J, J).d > reach) continue;
+    const T = tailGeom(w, s); if (!T) continue;
+    const fr = sim.structure.flex.frame(s.id), pl = [sim.toLocal(s.piece, c0), sim.toLocal(s.piece, c1)];
+    const lc = fr ? [frameInverse(fr, pl[0]), frameInverse(fr, pl[1])] : pl;
+    const hw = s.r0 / s.f.N * 0.9 + 0.004, idx = [], d = [];
+    for (let i = 0; i < T.pts.length; i++) {
+      const q = T.pts[i]; if (!q) continue;
+      let best = Infinity;
+      for (let k = 0; k + 1 < q.length; k++) { const r = segDistA(lc[0], lc[1], q[k], q[k + 1]); if (r.d < hw) { best = (k + r.t) / T.K * T.len[i]; break; } }
+      const had = s.tc && s.tc[i] >= 0 ? s.tc[i] : Infinity;
+      if (best < had - 0.005) { idx.push(i); d.push(+best.toFixed(3)); }
+    }
+    if (idx.length) sim.emit({ t: 'tail', seg: s.id, i: idx, d });
   }
 }
 

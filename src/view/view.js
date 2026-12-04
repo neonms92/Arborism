@@ -18,6 +18,7 @@ import { segAxis, segLen, segParam, segRadius, lanyardLoop, playerName } from '.
 import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 import { bundleBasis, layout, CUT } from '../model/fibres.js';
 import { fibreSpans } from '../model/bark.js';
+import { hasTails, tailGeom } from '../model/grain.js';
 import { Flex, frameApply } from '../model/flex.js';
 import { CFG, MODE, INJ } from '../config.js';
 import { PaverView } from './pavers.js';
@@ -213,7 +214,7 @@ export class View {
         for (const id of info.moved) this.flex.drop(id);
         this.dropPiece(ev.piece); this.buildPiece(ev.into);
         break;
-      case 'cut': case 'kerf': case 'divide': case 'rip': { const s = this.world.segs.get(ev.seg); if (s) this.buildPiece(s.piece); break; }
+      case 'cut': case 'kerf': case 'tail': case 'divide': case 'rip': { const s = this.world.segs.get(ev.seg); if (s) this.buildPiece(s.piece); break; }
       case 'rmpiece': case 'haul': this.dropPiece(ev.piece); break;
       case 'chip':
         for (const id of info.touched || []) { if (this.world.pieces.has(id)) this.buildPiece(id); else this.dropPiece(id); }
@@ -265,7 +266,26 @@ export class View {
     this.buildFaces(p, segs);
     if (p.fibres) { p.group.remove(p.fibres); p.fibres.dispose(); }
     if (hidesWhole()) { const shut = sealed(segs, this.world); segs = segs.filter((s) => !shut.has(s.id)); }
-    let cap = 0; for (const s of segs) cap += s.f.n + s.f.ncut;
+    // grain at branch unions (D199): a branch's fibres run on down into its parent as tails, and the parent's fibres
+    // part round the branch's knot. Which segments carry which swerve: {ex, ey: the branch's way out across this
+    // segment (its own u, v), rb: how wide the knot is, cot: how far up the branch climbs per m out, z: the union's
+    // height on this segment}
+    const W = this.world, swerve = new Map(), tails = new Map();
+    for (const s of segs) {
+      if (!hasTails(W, s)) continue;
+      const T = tailGeom(W, s); if (T) tails.set(s.id, T);
+      const P = W.segs.get(s.parent), sa = segAxis(s);
+      for (const [H, zh] of [[P, segLen(P)], [W.segs.get(W.stemNext(P.id)), 0]]) {
+        if (!H || H.piece !== s.piece) continue;
+        const ha = segAxis(H), { u, v } = bundleBasis(ha), c = sa[0] * ha[0] + sa[1] * ha[1] + sa[2] * ha[2];
+        const d = [sa[0] - ha[0] * c, sa[1] - ha[1] * c, sa[2] - ha[2] * c], dl = Math.hypot(d[0], d[1], d[2]);
+        if (dl < 0.2) continue;
+        let l = swerve.get(H.id); if (!l) swerve.set(H.id, l = []);
+        l.push({ ex: (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / dl, ey: (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]) / dl, rb: s.r0 * 1.1, cot: c / dl, z: zh });
+      }
+    }
+    let cap = 0;
+    for (const s of segs) { cap += s.f.n + s.f.ncut; if (swerve.has(s.id)) cap += s.f.n * 10; const T = tails.get(s.id); if (T) cap += s.f.n * T.K; }
     const mesh = new THREE.InstancedMesh(this.fibreGeo, this.fibreMat, Math.max(1, cap));
     mesh.frustumCulled = false;
     const info = [];              // per instance: [seg, fibre index]
@@ -294,8 +314,61 @@ export class View {
           z0 / L, z1 / L, h, _q2.x, _q2.y, _q2.z, _q2.w);
         info.push(s, i); k++;
       };
+      // one box between two given points (unbent, piece-local) of fibre i, at fractions tA, tB along the segment
+      const box = (i, A, B, tA, tB) => {
+        const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l = Math.hypot(dx, dy, dz);
+        if (l < 0.004) return;
+        _v.set((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2); _w.set(dx / l, dy / l, dz / l);
+        _q2.setFromUnitVectors(_by, _w).multiply(_q);
+        mesh.setMatrixAt(k, _m.compose(_v, _q2, _s.set(fw, l, fw)));
+        ends.push(A[0], A[1], A[2], B[0], B[1], B[2], tA, tB, fw, _q2.x, _q2.y, _q2.z, _q2.w);
+        info.push(s, i); k++;
+      };
+      // where fibre i is at z, parted round any branch knot it meets
+      const sw = swerve.get(s.id);
+      const at = (i, z) => {
+        const R = s.r0 + (s.r1 - s.r0) * Math.min(1, Math.max(0, z / L));
+        let x = Ly.X[i] * R, y = Ly.Y[i] * R;
+        for (const q of sw) {
+          const al = x * q.ex + y * q.ey; let pe = -x * q.ey + y * q.ex;
+          if (al <= 0 || Math.abs(pe) >= q.rb) continue;
+          const g = (z - q.z - al * q.cot) / (1.2 * q.rb), w = Math.exp(-g * g);
+          pe += ((pe > 0 || (pe === 0 && i % 2) ? 1 : -1) * q.rb - pe) * w;
+          x = al * q.ex - pe * q.ey; y = al * q.ey + pe * q.ex;
+        }
+        return [s.a[0] + ax[0] * z + u[0] * x + v[0] * y, s.a[1] + ax[1] * z + u[1] * x + v[1] * y, s.a[2] + ax[2] * z + u[2] * x + v[2] * y];
+      };
+      // the stretch of fibre i that parts round a knot, if any
+      const band = (i) => {
+        let lo = Infinity, hi = -Infinity;
+        for (const q of sw) {
+          const R = Math.max(s.r0, s.r1), x = Ly.X[i] * R, y = Ly.Y[i] * R, al = x * q.ex + y * q.ey, pe = -x * q.ey + y * q.ex;
+          if (al <= 0 || Math.abs(pe) >= q.rb) continue;
+          const zc = q.z + al * q.cot, h = 3 * 1.2 * q.rb; lo = Math.min(lo, zc - h); hi = Math.max(hi, zc + h);
+        }
+        return hi > lo ? [lo, hi] : null;
+      };
       for (let i = 0; i < f.n; i++) {
-        for (const [a, b] of fibreSpans(s, i, L)) part(i, a, b);   // less its kerfs, as wide as the chain cut them, so a shut kerf reads shut (D159, D172)
+        const B = sw ? band(i) : null;
+        for (const [a, b] of fibreSpans(s, i, L)) {     // less its kerfs, as wide as the chain cut them, so a shut kerf reads shut (D159, D172)
+          if (!B || b <= B[0] || a >= B[1]) { part(i, a, b); continue; }
+          const c0 = Math.max(a, B[0]), c1 = Math.min(b, B[1]);
+          part(i, a, c0);
+          for (let j = 0; j < 8; j++) { const za = c0 + (c1 - c0) * j / 8, zb = c0 + (c1 - c0) * (j + 1) / 8; box(i, at(i, za), at(i, zb), za / L, zb / L); }
+          part(i, c1, b);
+        }
+      }
+      // ...and the tails of a branch's grain, down into its parent as far as the saw has left them
+      const T = tails.get(s.id);
+      if (T) for (let i = 0; i < f.n; i++) {
+        const q = T.pts[i]; if (!q) continue;
+        const keep = s.tc && s.tc[i] >= 0 ? Math.min(T.len[i], s.tc[i]) : T.len[i];
+        for (let j = 0; j < T.K; j++) {
+          const la = j / T.K * T.len[i]; if (la >= keep) break;
+          const lb = (j + 1) / T.K * T.len[i], B = q[j + 1], A = q[j];
+          const e = lb > keep ? (keep - la) / (lb - la) : 1;
+          box(i, A, [A[0] + (B[0] - A[0]) * e, A[1] + (B[1] - A[1]) * e, A[2] + (B[2] - A[2]) * e], 0, 0);
+        }
       }
     }
     mesh.count = k;

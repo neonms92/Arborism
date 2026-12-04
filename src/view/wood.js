@@ -110,10 +110,10 @@ function shapeOf(segs, lod) {
   const kindOf = (s) => {
     const p = byId.get(s.parent); if (!p || nextOf.get(p.id) === s) return 0;
     const ang = Math.acos(Math.max(-1, Math.min(1, dot(G.get(p.id).ax, G.get(s.id).ax))));
-    if (CFG.INCLUDED_STRENGTH !== 1 && ang < CFG.INCLUDED_ANGLE && s.r0 / Math.max(1e-6, p.r1) > CFG.INCLUDED_RATIO) return 2;
+    if (ang < CFG.INCLUDED_ANGLE && s.r0 / Math.max(1e-6, p.r1) > CFG.INCLUDED_RATIO) return 2;
     // the leader of a fork is drawn as the stem going on; its twin across the V is the one with the seam
     const c = nextOf.get(p.id);
-    if (c && CFG.INCLUDED_STRENGTH !== 1 && Math.acos(Math.min(1, dot(G.get(c.id).ax, G.get(s.id).ax))) < CFG.INCLUDED_ANGLE * 2 && Math.min(c.r0, s.r0) / Math.max(c.r0, s.r0) > CFG.INCLUDED_RATIO) return 2;
+    if (c && Math.acos(Math.min(1, dot(G.get(c.id).ax, G.get(s.id).ax))) < CFG.INCLUDED_ANGLE * 2 && Math.min(c.r0, s.r0) / Math.max(c.r0, s.r0) > CFG.INCLUDED_RATIO) return 2;
     return 1;
   };
 
@@ -281,7 +281,7 @@ const there = (s, i, z, L) => spansOf(s, i, L).some(([a, b]) => z >= a - 1e-6 &&
 export function woodInto(segs, mark = null, lod = 0, cache = null) {
   let sh;
   if (cache) {
-    let key = `${lod}|${CFG.STEM_BEND}|${CFG.INCLUDED_ANGLE}|${CFG.INCLUDED_RATIO}|${CFG.INCLUDED_STRENGTH}`;
+    let key = `${lod}|${CFG.STEM_BEND}|${CFG.INCLUDED_ANGLE}|${CFG.INCLUDED_RATIO}`;
     for (const g of segs) key += `|${g.id},${g.parent},${g.a},${g.b},${g.r0},${g.r1},${g.f.N}`;
     if (cache.key !== key) { cache.key = key; cache.shape = shapeOf(segs, lod); }
     sh = cache.shape;
