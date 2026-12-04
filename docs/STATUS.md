@@ -158,6 +158,13 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
+## One shape for wood, step 5: what it costs (D201, 2026-12-04)
+
+Measured on this container, not a Deck, with the job tree and 3 woken yard trees. Standing: 5.5–8.8 ms a sim
+step, 15–20 % more than before the one-shape work (the grain's union strength and interior checks; colliders cost
+nothing standing). A falling tree: 13–40 ms a step on average, mostly Rapier and the many pieces the tree now
+breaks into when it lands. A big tree's fall will run slow on a Deck at 30 fps; what to do about it is open.
+
 ## One shape for wood, step 4: tests (D200, 2026-12-04)
 
 Four new tests check the one shape, and what they found is fixed. To check in game: load a limb until it gives
