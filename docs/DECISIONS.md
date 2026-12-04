@@ -3869,3 +3869,15 @@ sleeping bodies keep the strain they last had.
 hinge thickens" fails on 0.04 degrees (one- and two-row hinges both land at 92.4 degrees; main passes on 0.02). FM-04
 now gives way at 0.99 of the fully plastic load (main never did) by folding 30 degrees without a fibre snapping, with
 a 2.8 mm jump where a zone forms; FM-22 now passes. FM-67 and FM-68 pass.
+
+## D195 — Wood that is down cracks quietly (2026-12-04)
+
+**Owner's ask:** no cracking notifications and no rings on unrooted wood. Since D194 loose wood forms zones and
+splits when it lands, which filled the chat and the ground with rings.
+
+**Rule:** only wood still joined to the standing tree (`structure.isHeld`: fixed, or held to it through live
+bundles) is told. A zone, rejoin, split along the grain or "It came free" on anything else makes no toast, and
+`zone`/`rejoin` events carry `q: 1` so `view/zones.js` draws no ring. The cracking itself is unchanged.
+
+**My choice (unreviewed):** a limb still hanging on the tree by a zone counts as the tree's (it is told when it
+cracks further or comes free); "unrooted" was read as wood that is down or falling.

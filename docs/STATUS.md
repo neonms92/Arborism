@@ -106,6 +106,9 @@ at its full strength (`LOOSE_ZONE_AT`). Stiffness: at defaults the engine is abo
 wood (FM-67), so nothing in the bending chain is too stiff; the rigid wood past a zone was what looked stiff. Smoke
 as main except FM-13 by 0.04 degrees (D194). Not played by a person.
 
+
+No toasts or zone rings for wood no longer joined to the standing tree (D195).
+
 ## Water balloons stretch and burst (D190, 2026-12-04)
 
 - Balloons are balls up to 100 L and stretch into a teardrop, narrow at the neck, by 1000 L (1.1 m wide, 1.9 m tall).

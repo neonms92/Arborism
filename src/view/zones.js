@@ -22,7 +22,7 @@ export class ZonesView {
 
   onEvent(ev) {
     if (ev.t === 'reset' || ev.t === 'load') { for (const r of this.rings) this.drop(r); this.rings = []; return; }
-    if ((ev.t !== 'zone' && ev.t !== 'rejoin') || !ev.p) return;
+    if ((ev.t !== 'zone' && ev.t !== 'rejoin') || !ev.p || ev.q) return;     // no rings on wood that is down (D195)
     const mat = new THREE.MeshBasicMaterial({ color: COLOUR[ev.t === 'rejoin' ? 'rigid' : ev.why] ?? 0xffffff, transparent: true, depthTest: false });
     const m = new THREE.Mesh(this.geo, mat);
     m.renderOrder = 10;
