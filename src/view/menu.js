@@ -8,7 +8,7 @@
 // Above the rows sits the world seed (CFG.WORLD_SEED, model/seed.js): a word
 // for the next tree, ground and yards. It is not remembered between visits.
 
-import { CFG } from '../config.js';
+import { CFG, CFG_DEFAULTS } from '../config.js';
 import { randomSeed } from '../model/seed.js';
 import { budgetMath, wageMath } from './hud.js';
 
@@ -347,6 +347,33 @@ export const ROWS = [
   ['PAVER_RADIUS', 'Largest paving round the trunk (fraction of tree height; applies when you grow a new tree)', 0.1, 2, 0.05, 1, true],
 ];
 
+// set at start from the URL or the seed box, not tuning: left out of the copied list
+const NOT_TUNING = new Set(['WORLD_SEED', 'TREE_SEED', 'TERRAIN_SEED', 'YARD_SEED']);
+const num = (v) => (typeof v === 'number' ? String(+v.toPrecision(6)) : String(v));
+
+/** Every CFG value that differs from config.js, one `NAME = value` line each (SI, as config.js holds it). A setting
+ *  that the menu shows in other units gets the menu's number and label after //, so either can be read. */
+export function changedText() {
+  const rows = new Map(ROWS.filter((r) => r.length > 1 && r[0][0] !== '@').map((r) => [r[0], r]));
+  const out = [];
+  for (const k of Object.keys(CFG)) {
+    const v = CFG[k], d = CFG_DEFAULTS[k];
+    if (NOT_TUNING.has(k) || v === d || (typeof v === 'object' && JSON.stringify(v) === JSON.stringify(d))) continue;
+    let line = `${k} = ${typeof v === 'object' ? JSON.stringify(v) : num(v)}`;
+    const r = rows.get(k);
+    if (r) line += `   // ${r[1]}` + (typeof v === 'number' && r[5] && r[5] !== 1 ? `: ${num(v / r[5])}` : '');
+    out.push(line);
+  }
+  return out.join('\n');
+}
+/** Clipboard without the async API (plain http on a LAN address): a hidden textarea and the old copy command. */
+function copyFallback(text) {
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* not allowed */ }
+  ta.remove(); return ok;
+}
+
 export class Menu {
   /** onChange() is called after any value changes; onGrow() when the grow button is pressed. */
   constructor(onChange, onGrow) {
@@ -441,8 +468,18 @@ export class Menu {
     };
     const reset = document.createElement('button'); reset.textContent = 'Reset all'; reset.title = 'Reset everything to defaults';
     reset.onclick = () => { Object.assign(CFG, this.defaults); localStorage.removeItem(KEY); for (const f of this.inputs) f(); this.onChange(); };
+    // every setting that differs from config.js, as name = value lines, for pasting tuning results elsewhere
+    const copy = document.createElement('button'); copy.textContent = 'Copy changed settings';
+    copy.title = 'Copy every setting that is not at its default to the clipboard, one name = value line each';
+    copy.onclick = async () => {
+      const text = changedText(), n = text ? text.split('\n').length : 0;
+      let ok = true;
+      try { await navigator.clipboard.writeText(text); } catch { ok = copyFallback(text); }
+      copy.textContent = !ok ? 'Copy failed' : n ? `Copied ${n} setting${n > 1 ? 's' : ''}` : 'All at defaults';
+      clearTimeout(this.copyT); this.copyT = setTimeout(() => { copy.textContent = 'Copy changed settings'; }, 2000);
+    };
     const foot = document.createElement('div'); foot.className = 'actions';
-    foot.appendChild(reset); el.appendChild(foot);
+    foot.append(copy, reset); el.appendChild(foot);
   }
 
   /** The world seed box: the word the next Grow uses, a reroll button, and the seed of the world in play. */
