@@ -98,8 +98,8 @@ software GL.
 
 - Balloons are balls up to 100 L and stretch into a teardrop, narrow at the neck, by 1000 L (1.1 m wide, 1.9 m tall).
 - {interact} with the hose on a bag puts its end in the neck; it stays there filling until someone takes it out
-  ({interact} on the bag) or the bag bursts at `BAG_MAX` (1000 L; at 0.4 L/s that is 42 min from empty: the Tab menu's
-  fill rate speeds it up). The hose then lies where the bag was.
+  ({interact} on the bag) or the bag bursts at `BAG_MAX` (3000 L since D191; at 12 L/s that is about 4 min from
+  empty). The hose then lies where the bag was.
 - Bursts: full; a drone into the bag or its rope; the branch the rope is on breaks off and falls; the bag's own speed
   jumping 3 m/s in a tick; anything moving touching it at 4 m/s; a parted rope dropping it hard enough. A splash: drops,
   latex scraps, the water's body falling, a wet patch that dries in 40 s.

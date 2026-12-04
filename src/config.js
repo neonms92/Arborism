@@ -472,9 +472,9 @@ export const CFG = {
   TETHER_MIN_R: 0.025,     // m: the thinnest wood a tether goes over (thinner is passed by: the weight slips off)
   TETHER_END: 1.2,         // m over the ground that a new tether's end (its tie point) hangs: hand height
   TETHER_MAX: 8,           // tethers up at once
-  BAG_FILL: 0.4,           // L/s a garden hose fills a bag at (24 L a minute: a good spigot on mains pressure)
+  BAG_FILL: 12,            // L/s a garden hose fills a bag at (owner's 30x of a real spigot's 0.4, D191)
   BAG_DRAIN: 1.5,          // L/s out of a bag whose neck is let go
-  BAG_MAX: 1000,           // L: the most a bag takes: it bursts there (D190)
+  BAG_MAX: 3000,           // L: the most a bag takes: it bursts there (D190; owner's 3x, D191)
   BAG_R0: 0.035,           // m: an empty bag's size (a limp balloon)
   BAG_M0: 0.003,           // kg: the latex
   BAG_NECK: 0.07,          // m from the tie point to the top of the ball

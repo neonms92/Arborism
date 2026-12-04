@@ -3740,3 +3740,12 @@ bag takes 42 minutes to burst full from empty; no sound (the game has none); a t
 none for knocks. Bags in a hand are never knocked.
 
 **Measured:** FM-66 25 / 25, FM-65 21 / 21 must; smoke as main (FM-04, 14, 19 fail there too).
+
+## D191 — Faster hose, bigger balloons (2026-12-04)
+
+**Owner's ask:** 30x the hose rate and 3x the capacity, for both the default and the Tab menu's maximum.
+
+**Changed:** `BAG_FILL` 0.4 -> 12 L/s (menu max 10 -> 300), `BAG_MAX` 1000 -> 3000 L (menu max 3000 -> 9000). From empty
+a bag now bursts full in about 4 minutes. The teardrop still reaches its full shape at `BAG_TEAR_W1` (1000 L) and
+grows in size past that (3000 L: about 1.6 m wide, 2.8 m tall); a bag too tall to hang under its knot sits on the
+ground beside it as before.
