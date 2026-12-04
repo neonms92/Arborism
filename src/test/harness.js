@@ -527,11 +527,11 @@ export class Ctx {
         for (const p of w.pieces.values()) {
           if (p.fixed) continue;
           for (const a of w.segsOf(p.id)) {
-            const ca = sim.segCol.get(a.id); if (!ca) continue;
+            if (!sim.segCol.has(a.id)) continue;
             for (const b of w.segsOf(fixed.id)) {
-              const cb = sim.segCol.get(b.id); if (!cb) continue;
-              const h = ca.contactCollider(cb, 0); if (!h || h.distance >= 0) continue;
-              const d = -h.distance, live = sim.structure.isHeld(p.id);
+              if (!sim.segCol.has(b.id)) continue;
+              const d = sim.depthIn(a.id, b.id); if (!(d > 0)) continue;
+              const live = sim.structure.isHeld(p.id);
               if (d > ph.worst) { ph.worst = d; ph.at = c.t; ph.live = live; }
               if (!live && d > ph.worstFree) ph.worstFree = d;
               if (!live && d > now) now = d;

@@ -87,7 +87,7 @@ export const CFG = {
   FOREST_MIST: 0.45,       // fraction of the tree height, from the foot up, that fades into the haze (and the fog on the ground)
 
   // --- wood: northern red oak, green (USDA Wood Handbook 1999, Table 4-3a: SG 0.56, MOR 57 MPa, MOE 9.3 GPa,
-  //     crushing 23.7 MPa, shear 8.3 MPa; D197) ---
+  //     crushing 23.7 MPa, shear 8.3 MPa; D198) ---
   DENSITY: 980,            // kg/m^3, green: specific gravity 0.56 x (1 + 75% moisture)
   MOR: 57e6,               // Pa, modulus of rupture (tension failure in bending)
   SHEAR: 8.3e6,            // Pa, shear parallel to the grain
@@ -156,6 +156,8 @@ export const CFG = {
   FIBRE_PITCH: 0.03,       // m, target fibre width; a segment gets round(diameter / pitch) fibres across
   GRID_MAX: 17,            // most fibres across a diameter
   KERF_WIDTH: 0.008,       // m
+  HULL_MAX: 32,            // at most this many colliders per segment of wood (model/shape.js, D197): past it, the shortest neighbouring slices merge
+  HULL_REBUILD: 0.1,       // s: a segment the saw is cutting gets new hulls at most this often (D197)
   KERF_CLEAR: 0.001,       // m, room left in a kerf while the bar is in it (both sides together): a kerf closing by more pinches the bar (D164)
   COMP: 23.7e6,            // Pa, compressive yield (maximum crushing strength parallel to the grain): above this the wood crushes and kerfs close
   KERF_CONTACT: 0.5,       // relative stiffness of a closed kerf in compression (static analysis)

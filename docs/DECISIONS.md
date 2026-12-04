@@ -3894,7 +3894,47 @@ flight), as thick as it must be to carry `BAG_DRAIN` at that speed. Each bag's j
 be ~50 m/s), the direction per bag, the jet passes through whatever is in its way and wets nothing. Drawn only: the
 host's rules are unchanged.
 
-## D197 — Default wood is green northern red oak (2026-12-04)
+## D197 — One shape for wood, step 2: wood collides as the wood that is there (2026-12-04)
+
+**Owner's checks:** nothing passes through visible wood; nothing rests on invisible wood; a log rolls off a notch
+naturally. Before this every segment collided as one capsule at the fibre radius, whatever the saw had taken: a
+notch's wedge, a kerf, the half of a split stem all still collided, and the bark (7.5 % bigger) sank into whatever
+touched it.
+
+**Built (`model/shape.js hullsOf`, `sim.addCollider / placeHulls / reshapeCut`):** a segment is cut into slices at
+every cut face and trimmed end (from the spans, D188), and gets up to `HULL_MAX` (32) colliders:
+- a slice no fibre is missing from: one round cylinder at the bark's radius at its middle;
+- the first segment of a branch: hulls of two 8- or 12-point rings pushed out onto the collar's fillet;
+- a slice the saw has been through: one convex hull per group of fibres that end on the same faces (the same cut
+  plane, or the slice's ends; ends on no plane, as a break leaves, by height), from the corners of their cells.
+Hulls are rebuilt when a `cut` or `kerf` changes spans, at most every `HULL_REBUILD` (0.1 s) per segment. Standing
+wood places each collider where the bent wood is at its own height. A piece's mass is shared by fibre volume.
+Readers that took one collider per segment now take all of them (`colsOf`, `depthIn`, `hookOn`).
+
+**Found on the way (Rapier):** a convex hull's flat face is met at no more than 4 of its corners. Stacked n-gon
+prisms make 9 contacts at 4 corners, 6 at 6, 3 at 8 and 1 at 12, so a stem standing on its stump on hull ends sat
+on one side and tipped over (FM-17), and a person on a limb's flat slid off (FM-07). Uncut wood is therefore a
+cylinder, not a hull. A segment cut into several shorter cylinders to follow its taper left steps a person standing
+there felt (FM-06), so one cylinder per slice. Splitting cut slices into pie slices round the stem made the felled
+stems fall further off their notches (FM-10 39/113) and made a notched log hexagonal; groups by end faces fell
+closest.
+
+**Tests:** FM-06 and FM-07 set the person down on the bark (a ray onto the segment's colliders) instead of on the
+fibre radius, which is now inside the wood.
+
+**Measured (must ranges, step cost aside):** same as main for FM-07 47/49, FM-17 21/21, FM-12 29/49, FM-19 11/33,
+FM-14 18/81, FM-16 9/25, FM-61 31/33, FM-68 48/49, FM-05 15/19, FM-24 49/49. Below main: FM-11 80/81 (main 81);
+FM-06 20/25 (main 22:
+one more jump where a patch forms as the person lands, one limb that now snaps); FM-10 46/113 (main 51): the stem
+falls more than 10 degrees off its aim in 6 cases (main 1), all where the hinge breaks early (20-36 degrees over),
+so the butt rides the stump's notch faces, which main's capsule did not have; 5 cases jump where a patch forms
+(main 1). FM-10 step cost median 9.5 ms (main 9.1). A log set rolling across flat ground with a notch cut in
+its side rolls 1.36 m (the same log uncut 2.31 m; on main both roll alike): it rocks onto its notch and stops.
+
+**My choices (unreviewed):** `HULL_MAX` 32; `HULL_REBUILD` 0.1 s; friction 0.8 and restitution 0.05 on every wood
+collider, as the capsules had; the open FM-10 heading finding is left for the barber chair / tests step (step 4).
+
+## D198 — Default wood is green northern red oak (2026-12-04)
 
 **Owner's ask:** pick one species and set the default wood to its real green-wood values from the USDA Wood
 Handbook, named in the Tab menu.

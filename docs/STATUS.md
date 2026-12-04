@@ -158,6 +158,15 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
+## One shape for wood, step 2: wood collides as its shape (D197, 2026-12-04)
+
+Wood now collides as the wood that is there, not as a capsule round the whole segment. To check in game: cut a
+notch in the side of a lying log and roll it: it rocks onto the notch and stops there, and the notch's open wedge is
+empty (a hand or a stick goes in). Saw a kerf half way into a trunk: nothing rests on the missing wood. Stand on a
+limb: your boots are on the bark, not sunk into it. Must runs as main except FM-10 (46 vs 51 of 113: when the hinge
+breaks early the butt now rides the stump's notch faces and the stem can fall more than 10 degrees off its aim),
+FM-06 (20 vs 22) and FM-11 (80 vs 81). Next: step 3, grain through branch unions.
+
 ## One shape for wood, step 1: spans (D188, 2026-12-03)
 
 Each fibre now remembers every piece of wood the saw took out of it, not one widening gap. To check in game: on a
@@ -512,6 +521,6 @@ shows up in the network box. Options, cheapest first:
 Recommendation: 1 now, 2 if climbing still feels late afterwards.
 
 
-## Default wood is green northern red oak (D197, 2026-12-04)
+## Default wood is green northern red oak (D198, 2026-12-04)
 
-USDA Wood Handbook values: MOR 57 MPa, MOE 9.3 GPa, crushing 23.7 MPa, shear 8.3 MPa, 980 kg/m3. Felling tests shifted (FM-06, FM-16, FM-20 fail; FM-13, FM-68 trip INV-3): see D197. Next: look at hinge release with the real values.
+USDA Wood Handbook values: MOR 57 MPa, MOE 9.3 GPa, crushing 23.7 MPa, shear 8.3 MPa, 980 kg/m3. Felling tests shifted (FM-06, FM-16, FM-20 fail; FM-13, FM-68 trip INV-3): see D198. Next: look at hinge release with the real values.

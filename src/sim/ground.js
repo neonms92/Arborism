@@ -104,10 +104,10 @@ export class Ground {
         // the heightfield lets go when the axis goes under the surface; it takes over again once the axis is all
         // at least half a radius above it
         if (was ? deep < -0.5 * s.r0 : deep < 0) {
-          if (was) { col.setCollisionGroups(ALL); this.log?.push({ tick: sim.tick, seg: s.id, out: true }); }
+          if (was) { for (const c of sim.colsOf(s.id)) c.setCollisionGroups(ALL); this.log?.push({ tick: sim.tick, seg: s.id, out: true }); }
           continue;
         }
-        if (!was) { col.setCollisionGroups(SUNK); this.log?.push({ tick: sim.tick, seg: s.id, depth: deep }); }
+        if (!was) { for (const c of sim.colsOf(s.id)) c.setCollisionGroups(SUNK); this.log?.push({ tick: sim.tick, seg: s.id, depth: deep }); }
         still.add(s.id);
       }
       if (!any) continue;
@@ -123,7 +123,7 @@ export class Ground {
     // segments that went away or whose body became fixed: give their colliders back the default groups
     for (const id of this.sunk) {
       if (still.has(id)) continue;
-      const col = sim.segCol.get(id); if (col) col.setCollisionGroups(ALL);
+      for (const col of sim.colsOf(id)) col.setCollisionGroups(ALL);
     }
     this.sunk = still;
   }
