@@ -1123,8 +1123,9 @@ the first spot along the street where both fit (`'loader'` event; `world.loader`
 
 ### 6.5c Tether ropes, water bags and the garden hose (D187)
 
-A flying camera drone's {tether} puts a rope over the wood straight below it: the knot sits on the underside of the
-bark (a segment and a piece-local point, as rope nodes are), and the rope hangs straight down to its tie point,
+A flying camera drone's {tether} puts a rope on the wood at its camera's reticle (the first thing the aim meets
+within `TETHER_REACH`; wood thinner than `TETHER_MIN_R` is passed by; D189): the knot sits on the underside of the
+bark at that spot (a segment and a piece-local point, as rope nodes are), and the rope hangs straight down to its tie point,
 `TETHER_END` over the ground when it is made. It does not route over wood or collide; it only needs where its knot
 is (`segToWorld` on the host, `nodeWorld` in the view), so it does not depend on how wood collides.
 
