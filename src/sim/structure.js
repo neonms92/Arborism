@@ -414,7 +414,7 @@ export class Structure {
       if (Math.abs(c.a[0] - s.b[0]) + Math.abs(c.a[1] - s.b[1]) + Math.abs(c.a[2] - s.b[2]) < 1e-3 && c.r0 > cr) { cr = c.r0; cont = k; }
     }
     sim.emit({ t: 'rip', seg: s.id, h, newSeg: w.newId(), cont });
-    sim.toast('the wood is splitting along the grain');
+    if (this.isHeld(s.piece)) sim.toast('the wood is splitting along the grain');    // not on wood that is down (D195)
     return true;
   }
 
@@ -473,8 +473,10 @@ export class Structure {
     if (j && why) {
       const P = sim.segToWorld(s, O, _pa), where = this.whereIs(s, P), last = this.told.get(s.id) ?? -1e9;
       const mv = !w.pieces.get(s.piece)?.fixed;       // (on loose wood: a blow, the ground's or a log's, made it, D194)
-      sim.emit({ t: 'zone', why, p: [+P.x.toFixed(3), +P.y.toFixed(3), +P.z.toFixed(3)], r: +R.toFixed(3), n: ax.slice(), ...(mv ? { mv: 1 } : {}) });
-      if (sim.tick - last > CFG.ZONE_TOAST_GAP / CFG.TICK && this.isHeld(s.piece)) { this.told.set(s.id, sim.tick); sim.toast(`Fibres taking over (${why}): ${where}`); }
+      // wood no longer joined to the standing tree cracks without a word or a ring: only the tree's own are told (D195)
+      const q = !this.isHeld(s.piece);
+      sim.emit({ t: 'zone', why, p: [+P.x.toFixed(3), +P.y.toFixed(3), +P.z.toFixed(3)], r: +R.toFixed(3), n: ax.slice(), ...(mv ? { mv: 1 } : {}), ...(q ? { q: 1 } : {}) });
+      if (sim.tick - last > CFG.ZONE_TOAST_GAP / CFG.TICK && !q) { this.told.set(s.id, sim.tick); sim.toast(`Fibres taking over (${why}): ${where}`); }
     }
     const fr = this.bentPose(s, at, O, at > 0 ? this.flex.at(s.id, at) : this.flex.joint(s.id));
     // and where it was a tick ago: standing wood that bends is moving, and the body starts at the speed it had (D185)
@@ -1012,7 +1014,7 @@ export class Structure {
       mode[i] = j.st[i] === ELASTIC || E[i] <= 0 ? LIN : OFF;    // OFF = not touching
       KF[i] = j.st[i] === ELASTIC && E[i] > 0 ? kt : kc;      // stiffer or softer depending on which way it is strained
     }
-    if (!alive) { this.endJoint(id, j); if (j.age > 1) { const m = sim.weightOf(id); sim.toast(isFinite(m) ? `It came free: {mass:${Math.round(m)}}` : 'It came free'); } return null; }
+    if (!alive) { this.endJoint(id, j); if (j.age > 1 && this.isHeld(j.parent)) { const m = sim.weightOf(id); sim.toast(isFinite(m) ? `It came free: {mass:${Math.round(m)}}` : 'It came free'); } return null; }
 
     const W = bf.W; for (let a = 0; a < 36; a++) W[a] = 0;
     addInvMass(W, B, Ow); addInvMass(W, P, Ow);
@@ -1205,9 +1207,10 @@ export class Structure {
     j.calm = (j.calm || 0) + dt;
     if (j.calm < CFG.ZONE_BACK_TIME) return;
     const where = this.whereIs(r, Ow), last = this.told.get(r.id) ?? -1e9;
-    if (sim.tick - last > CFG.ZONE_TOAST_GAP / CFG.TICK) { this.told.set(r.id, sim.tick); sim.toast(`Rigid wood again: ${where}`); }
+    const q = !this.isHeld(j.parent);       // wood that is down rejoins quietly (D195)
+    if (!q && sim.tick - last > CFG.ZONE_TOAST_GAP / CFG.TICK) { this.told.set(r.id, sim.tick); sim.toast(`Rigid wood again: ${where}`); }
     sim.emit({ t: 'rejoin', piece: id, into: j.parent, root: j.rootSeg, parent: j.parentSeg,
-      p: [+Ow.x.toFixed(3), +Ow.y.toFixed(3), +Ow.z.toFixed(3)], r: +j.R.toFixed(3), n: nv.slice() });
+      p: [+Ow.x.toFixed(3), +Ow.y.toFixed(3), +Ow.z.toFixed(3)], r: +j.R.toFixed(3), n: nv.slice(), ...(q ? { q: 1 } : {}) });
   }
 
   /**
@@ -1300,7 +1303,7 @@ export class Structure {
     sim.emit({ t: 'rip', seg: s.id, h, newSeg: w.newId(), cont });
     // the crack runs on into the wood above, the way it runs up standing wood one segment a tick (D50)
     j.ripSeg = cont >= 0 ? cont : s.id;
-    if (root) sim.toast('the wood is splitting along the grain');
+    if (root && this.isHeld(id)) sim.toast('the wood is splitting along the grain');
     return false;
   }
 
