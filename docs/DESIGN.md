@@ -1133,7 +1133,7 @@ the first spot along the street where both fit (`'loader'` event; `world.loader`
   tree share counts hauled wood with chipped wood ("Tree cleared" once any is
   hauled), and so do the tree sticker's chopped share and the 100 % sticker.
 
-### 6.5c Tether ropes, water bags and the garden hose (D187)
+### 6.5c Tether ropes, water bags, hydrants and fire hoses (D187, D202)
 
 A flying camera drone's {tether} puts a rope on the wood at its camera's reticle (the first thing the aim meets
 within `TETHER_REACH`; wood thinner than `TETHER_MIN_R` is passed by; D189): the knot sits on the underside of the
@@ -1146,7 +1146,7 @@ stretching into a teardrop, narrow at the neck, by `BAG_TEAR_W1` (1000 L) (`mode
 outline `x = sin t · sin(t/2)^m, y = e cos t` scaled to hold the water), hung on a short neck under the tie point. The
 tie point is `min(L, knot height − neck − height − BAG_CLEAR)` under the knot, so a growing balloon is never let
 down to the ground (the rope's end "moves up"). Everyone works that out from the model (`model/water.js
-hangLayout`); only structural changes are events (`tether`, `bag`, `hose`, `spigot`), and running water goes out as
+hangLayout`); only structural changes are events (`tether`, `bag`, `hose`, `hydrants`, `hydrant`), and running water goes out as
 `bagw` at 5 Hz with aux `wa` naming what drains. Hanging bags pull straight down on the wood at the knot through
 `sim.applyForce`, like any other load.
 
@@ -1157,11 +1157,30 @@ touches it at `BAG_HIT_V` relative (an upright capsule round it, as bags are not
 drops it fast enough. A burst is the `bag` event deleting it with `pop: {c, w, col}`; the view splashes from that
 (the water in the balloon's shape for a blink, drops, latex scraps, a wet patch drying in `BAG_PUDDLE_T`).
 
-A spigot stands outside the house nearest the job tree; its hose's end can be taken anywhere and is drawn along the
-ground the way its holder walked (each machine keeps that trail). With it in hand {interact} on a bag puts the hose's
-end in its neck (`hose: {b}`), where it stays filling it (`BAG_FILL`) until someone takes it out ({interact} on the bag)
-or the bag bursts (the hose then lies where the bag was); anywhere else {interact} puts the hose down. Without it, {interact} on a bag with water lets the water out
-(`BAG_DRAIN`), and on an empty one unties or picks it up. A drone that flies into a tether or the rigging line
+Fire hydrants (D202, replacing D187's spigot and garden hose) stand on the verge just off the +z side of every
+street, `HYDRANT_SPACING` apart, one about 7 m along from the job tree. Fire hoses (`HOSE_COUNT`) are rolled up in a
+wide drawer under the driver's side of the log truck's bed (`TRUCK.DRAWER`). {interact} at the drawer takes one or
+puts the one in hand back; on a hydrant it couples the hose in hand to it (again uncouples). A coupled hose is drawn
+from a brass coupling on an outlet along the ground the way its holder walked (each machine keeps that trail). With
+it coupled, holding {spray} ({throttle}, the saw not out) sprays: a jet of `HOSE_FLOW` at `HOSE_V` from the nozzle
+along the eyes' aim, falling under gravity (`sim/water.js jet`, ray cast along the arc). The first thing it meets is
+pushed `HOSE_PUSH` of the water's real push (density × flow × speed there): wood through `sim.applyForce`, a person or
+loose body as an impulse; a water bag it meets bursts. The shooter is pushed back by the same share of the push at the
+nozzle. With the nozzle in hand {interact} on a bag puts it in its neck (`hose: {b}`), where it fills it (`BAG_FILL`)
+while its hydrant stands, until someone takes it out or the bag bursts; anywhere else {interact} puts the hose down.
+Without a hose, {interact} on a bag with water lets the water out (`BAG_DRAIN`), and on an empty one unties or picks
+it up.
+
+A hydrant is a fixed body. Anything moving except a person that pushes on it with `HYDRANT_BREAK_F` in a tick breaks
+it off (what hit it gets back the velocity it had before the step, so it ploughs on): the `hydrant` event marks it
+broken and puts its top in `world.droneBits` (k `hyd`), a loose body of `HYDRANT_MASS` thrown up at
+`HYDRANT_LAUNCH_V`; the standpipe is left, and out of it a fountain, a jet straight up to `FOUNTAIN_H` carrying
+`FOUNTAIN_FLOW`, pushing what is over it by the same rule, until the water company shuts it off after `FOUNTAIN_T`.
+It costs `HYDRANT_COST` (damage) and gives the culprit the "Sorry, Hydrant!" sticker. Hydrant water is billed at
+`WATER_PRICE_GAL`, the fountain's at `FOUNTAIN_PRICE_GAL`. Aux `wa.s` / `wa.f` give each jet's and fountain's time of
+flight to what it met, so every machine draws it ending there.
+
+A drone that flies into a tether or the rigging line
 breaks, and the rope parts: a tether comes down and its bags burst.
 
 ### 6.6 Breakable structures: sheds, fences and houses
@@ -1442,7 +1461,8 @@ The HUD and lobby name controls for whichever device was touched last
 | On the rope tail: ease grip / haul in / wraps | left mouse / right mouse / ↑ ↓ | RT / LT / D-pad ↑ ↓ |
 | Settings menu | Tab | Back |
 | Take a tube salad (at a chipper's rack) / give it (looking at a player) | R | X |
-| Water bags and hose (D187): take a bag (chipper's bag rack), tie it on (a tether's end), put it down; take the hose (spigot), fill the bag looked at, put it down; with no hose, let a bag's water out, or untie / pick up an empty one | R | X |
+| Water bags and fire hoses (D187, D202): take a bag (chipper's bag rack), tie it on (a tether's end), put it down; take a fire hose (drawer under the truck bed, driver's side) or put it back, couple / uncouple it (a hydrant), put its nozzle in the bag looked at, put it down; with no hose, let a bag's water out, or untie / pick up an empty one | R | X |
+| Spray the coupled fire hose in hand (D202) | left mouse | RT |
 | Flying the drone: hang a tether rope over the branch below | T | D-pad ↓ |
 | Eat the tube salad in hand | left mouse | RT |
 | Respawn player | Tab menu button | Tab menu button |

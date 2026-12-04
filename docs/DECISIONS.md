@@ -4072,3 +4072,45 @@ oak, D198), not the shapes. Power lines are a large part of oak's falls in all t
 **For the Deck:** at 60 steps a second, two steps fit a 30 fps frame only under 16 ms each: standing fits here;
 a big tree's fall (oak, 40 ms a step on average, peaks of 0.5 s when it lands) does not, and will run slow. Not
 fixed: the choices (fewer pieces, debris asleep sooner, a slower step) change play, so they are the owner's.
+
+## D202 — Fire hoses from street hydrants; hydrants break off into fountains (2026-12-04)
+
+**Owner's ask:** switch from garden hoses to fire hoses coming from hydrants by the street; spraying puts a token
+force on the shooter and the target; hoses are picked up from a wide drawer under the driver's side of the truck
+bed; hydrants have an impact tolerance and a destruction achievement, and breaking one launches it into the sky,
+leaving a standpipe and fountain; hydrant water and fountain water both cost money. Replaces D187's spigot and
+garden hose.
+
+**Built:**
+- Hydrants (`world.water.hydrants`, event `hydrants` once a job): on the verge just off the +z side of every street,
+  `HYDRANT_SPACING` (60 m) apart, counted from 7 m along from the job tree, each moved up to 4.5 m along where
+  something is in the way. Red barrel, silver bonnet, three capped outlets. Fixed bodies made from the model, so a
+  new host has them too.
+- Drawer: `TRUCK.DRAWER`, 1.7 m wide under the driver's (-z) side of the bed, a collider and a red front with a
+  handle. {interact} takes a hose (`HOSE_COUNT` 4) or puts the one in hand back. Hoses (`world.water.hoses`,
+  event `hose` with `y` the hydrant it is coupled to) are carried rolled up until {interact} on a hydrant couples
+  them; coupled, the hose trails from an outlet as the garden hose did. Up to three per hydrant get their own outlet.
+- Spray: hold {spray} ({throttle}, left mouse / RT / touch "Spray") with a coupled hose and the saw not out. The jet
+  (`HOSE_FLOW` 9.5 L/s at `HOSE_V` 20 m/s, a 1¾" line) is cast as a falling arc; what it meets first is pushed
+  `HOSE_PUSH` (0.25) of ρ·Q·v (about 48 N), along the water's way; the shooter gets the same share back (on a
+  standing player the legs take it up). A bag in the jet bursts (the jet is far over `BAG_HIT_V`). The nozzle in a
+  bag's neck fills it only while its hydrant stands.
+- Breaking: anything moving except a person pushing on a hydrant with `HYDRANT_BREAK_F` in a tick. What hit it gets
+  back its velocity from before the step. Its top (`HYDRANT_MASS` 80 kg) becomes a loose piece like a broken drone's
+  (`droneBits` k `hyd`), thrown up at `HYDRANT_LAUNCH_V` (22 m/s, about 25 m) and falling back as physics (it can
+  hurt someone it lands on); the standpipe stays with a fountain (`FOUNTAIN_FLOW` 60 L/s, `FOUNTAIN_H` 10 m) that
+  pushes what is over it by the same jet rule, drawn with spray raining round it and a spreading wet patch. Hoses on
+  it are uncoupled. Costs `HYDRANT_COST`, gives the culprit (as for cars, D107) the "Sorry, Hydrant!" ghost sticker.
+- Money: hydrant water (sprayed or into a bag) at `WATER_PRICE_GAL` ($0.01/gal, D192's hose price), fountain water at
+  `FOUNTAIN_PRICE_GAL`; both into the cents bill with no toast.
+- Test FM-74: a 0.4 m ball rolled at a hydrant (100 – 600 kg, 1 or 8 m/s) breaks it only when hard enough, and then
+  the top flies at least half its launch height, the standpipe and fountain are left, it costs `HYDRANT_COST` and the
+  ball goes on; a player spraying a floating 50 kg crate gives it the jet's share of push within 15 %, the shooter
+  gets it back within 5 %, and the water is billed. FM-66's full case now fills through a coupled fire hose.
+
+**My choices (unreviewed):** `HYDRANT_BREAK_F` 80 kN (about 1,300 N·s in a tick: 400 kg at 8 m/s breaks it, 600 kg
+at 1 m/s does not; a loader at about 0.5 m/s), `HYDRANT_COST` $3,500, `FOUNTAIN_PRICE_GAL` $0.05 (5x hydrant water:
+a 10-minute fountain is about $475), `FOUNTAIN_T` 600 s, `HOSE_PUSH` 0.25, hose spacing and side of street, no hose
+length limit (as the garden hose), a hydrant's flying top does not itself break things it lands on (other than
+hurting people), the fountain timer restarts after a host handover, the first-person nozzle is drawn whether or not
+the hose is coupled, no sound.

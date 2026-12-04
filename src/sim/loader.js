@@ -163,7 +163,7 @@ export class Loader {
     // the truck: a fixed body of boxes
     const T = TRUCK, tq = ev.truck.q;
     const tb = sim.rapier.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(ev.truck.p[0], ev.truck.p[1], ev.truck.p[2]).setRotation({ x: tq[0], y: tq[1], z: tq[2], w: tq[3] }));
-    for (const x of [T.FRAME, T.CAB, T.HOOD, T.FLOOR, T.HEADBOARD, T.TAILGATE, T.SIDE, { c: [T.SIDE.c[0], T.SIDE.c[1], -T.SIDE.c[2]], h: T.SIDE.h }]) {
+    for (const x of [T.FRAME, T.CAB, T.HOOD, T.FLOOR, T.HEADBOARD, T.TAILGATE, T.DRAWER, T.SIDE, { c: [T.SIDE.c[0], T.SIDE.c[1], -T.SIDE.c[2]], h: T.SIDE.h }]) {
       this.truckCols.add(sim.rapier.createCollider(R.ColliderDesc.cuboid(x.h[0], x.h[1], x.h[2]).setTranslation(x.c[0], x.c[1], x.c[2]).setFriction(0.7), tb).handle);
     }
     this.truck = { body: tb, p: ev.truck.p, q: tq };

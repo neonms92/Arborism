@@ -124,7 +124,7 @@ export class World {
     this.drones = new Map();      // player id -> their camera drone's case {n, c: [x, y, z], ry, a: [x, y, z] where it took off, g: 1 from the ground} (sim/drones.js, D146)
     this.droneBits = new Map();   // pieces of broken camera drones (and G.O.E.s' chipped hard hats, k 'hat', D169): id -> {k: which piece (DRONE_BITS), o: whose, c: their shirt colour then (-1: default), p, q, v: the drone's velocity when it broke (D173), fz: 1 once frozen} (sim/drones.js)
     this.awards = newAwards();    // stickers handed out this job (sim/awards.js, model/stickers.js)
-    this.water = newWater();      // the spigot and its hose, tether ropes the drones put up, and water bags (model/water.js, D187)
+    this.water = newWater();      // street hydrants, fire hoses, tether ropes the drones put up, and water bags (model/water.js, D187, D202)
     this.seed = '';               // the world's seed word, '' when none (model/seed.js; set by the 'terrain' event)
     this.nextId = 1;              // host allocates all ids
     this.listeners = [];
@@ -329,7 +329,10 @@ export class World {
       case 'smash': smashBuild(this.builds, ev); break;           // a module came apart (sim/builds.js)
       case 'freeze': freezeBuild(this.builds, ev); break;         // its debris came to rest long enough ago: scenery now
       case 'rope': this.rope = ev.rope; break;
-      case 'spigot': case 'hose': case 'tether': case 'bag': case 'bagw': applyWater(this.water, ev); break;   // (model/water.js, D187)
+      case 'hydrant':                // (D202) a broken hydrant's top is thrown up: a loose piece like a broken drone's (k 'hyd'), from p at speed v
+        if (ev.bit) this.droneBits.set(ev.bit, { k: 'hyd', o: 0, c: -1, p: ev.p, q: [0, 0, 0, 1], v: ev.v });
+        applyWater(this.water, ev); break;
+      case 'hydrants': case 'hose': case 'tether': case 'bag': case 'bagw': applyWater(this.water, ev); break;   // (model/water.js, D187, D202)
       case 'lines': this.lines = newLines(ev.list, ev.hw, ev.src); break;    // the power lines, put up whole with a new tree
       case 'snap': snapLine(this.lines, ev); break;            // a power line parted (k: link) or came away at an end (end)
       case 'dead': deadLine(this.lines, ev); break;           // a downed line stopped sparking (it still shocks)
@@ -594,7 +597,8 @@ export class World {
     this.builds = unpackBuilds(o.builds);
     this.damage = o.damage || 0; this.job = o.job || null; this.wages = o.wages || 0; this.spent = o.spent || 0;
     this.stands = o.stands || null; this.mark = o.mark || null; this.seed = o.seed || ''; this.lines = o.lines || null;
-    this.water = o.water ? { ...newWater(), ...o.water } : newWater();
+    const { spigot: _s, hose: _h, ...wo } = o.water || {};   // (a save from before D202 had a spigot and one garden hose)
+    this.water = { ...newWater(), ...wo };
     this.loader = o.loader || null; this.bins = o.bins || []; this.prog = o.prog || newProg(); this.awards = { ...newAwards(), ...(o.awards || {}) };
     this._dirty();
     for (const fn of this.listeners) fn({ t: 'load' }, {});

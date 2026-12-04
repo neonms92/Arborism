@@ -16,6 +16,7 @@
 // 'dronefreeze' event leaves them as scenery where they lie, as a broken building's pieces are (D94).
 
 import { CFG, MODE, DRONE_CASE as CASE, DRONE_BITS } from '../config.js';
+import { HYDRANT } from '../model/water.js';
 
 const AWAY = 1;               // m from its case before it can go back in
 // a chipped G.O.E.'s hard hat (D169): the hull of a dome HAT_R round and HAT_H tall over a brim, its middle at the origin
@@ -179,6 +180,13 @@ export class Drones {
         const body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(m.p[0], m.p[1], m.p[2]).setLinvel(...(m.v || [0, 0, 0]))
           .setAngvel({ x: Math.random() * 10 - 5, y: Math.random() * 10 - 5, z: Math.random() * 10 - 5 }).setLinearDamping(0.05).setAngularDamping(0.3).setCcdEnabled(true));
         sim.rapier.createCollider(R.ColliderDesc.convexHull(HAT_HULL).setMass(0.4).setFriction(0.6).setRestitution(0.3), body);
+        this.bits.set(id, { body, t0: sim.tick });
+        continue;
+      }
+      if (m.k === 'hyd') {       // a broken hydrant's top (D202): thrown up by the water, turning over slowly
+        const H = (HYDRANT.TOP - HYDRANT.STUB) / 2, body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(m.p[0], m.p[1] + H, m.p[2]).setLinvel(...(m.v || [0, 0, 0]))
+          .setAngvel({ x: Math.random() * 4 - 2, y: Math.random() * 4 - 2, z: Math.random() * 4 - 2 }).setLinearDamping(0.02).setAngularDamping(0.1).setCcdEnabled(true));
+        sim.rapier.createCollider(R.ColliderDesc.cylinder(H, HYDRANT.R + 0.03).setMass(Math.max(1, CFG.HYDRANT_MASS)).setFriction(0.6).setRestitution(0.25), body);
         this.bits.set(id, { body, t0: sim.tick });
         continue;
       }

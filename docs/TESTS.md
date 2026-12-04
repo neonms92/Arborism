@@ -1001,6 +1001,22 @@ union stronger than the limb just out from it.
   fork first gives way anywhere.
 - **Measured (2026-12-04, D200):** 25 / 25.
 
+### FM-74 A fire hydrant breaks off when hit hard, flies up and leaves a fountain; a fire hose's jet pushes what it hits
+
+*Why (owner, 2026-12-04, D202):* hydrants have an impact tolerance; breaking one launches it into the sky and leaves
+a standpipe and fountain; spraying puts a token force on the shooter and the target.
+
+- **Scenario:** a hydrant on flat ground. HOW 0: a ball 0.4 m round, M kg, rolled at it at V m/s from 3 m off.
+  HOW 1: player 1, 4 m off, with a fire hose coupled to it, holds {spray} for 1.5 s at a 50 kg crate floating (no
+  gravity) 2 m ahead at nozzle height.
+- **Parameters:** HOW 0 / 1, V 1 or 8 m/s, M 100 – 600 kg.
+- **Pass if:** HOW 0: under 0.6 `HYDRANT_BREAK_F` (M V / tick) it stands; over 2x it breaks, its top rises at least
+  half of `HYDRANT_LAUNCH_V`² / 2g, the standpipe and a running fountain are left, `HYDRANT_COST` is charged, and the
+  ball goes on past. HOW 1: the crate's momentum along the jet is `HOSE_PUSH` ρ Q v t within 15 %, sideways under
+  0.3 m/s; the shooter gets the same share of the nozzle's push back within 5 %; the water is billed at
+  `WATER_PRICE_GAL` within 5 cents.
+- **Measured (2026-12-04, D202):** 25 / 25.
+
 ### FM-65 A drone hangs a tether over a limb; a water bag on it weighs on the limb and never touches the ground; flying into the rope brings it down
 
 *Why (owner, 2026-12-03, D187):* a tether button on the drone hangs a rope over a branch; water bags (latex

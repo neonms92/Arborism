@@ -14,7 +14,7 @@
 //          feeds or by hand, logs on the truck counted as the chips they would have made).
 //   skull  the player who went DOWN (once per job each)
 //   salad  the player who has eaten STICKER_SALADS tube salads this job (one handed over counts for whoever ate it)
-//   house, shed, fence, car, wreck (a chipper)   the player whose wood or runaway chipper broke one (D107). Wood is
+//   house, shed, fence, car, wreck (a chipper), hydrant (D202)   the player whose wood or runaway chipper broke one (D107). Wood is
 //          the player's who last sawed it free, grabbed, punched or fed it; a chipper is the player's who last
 //          towed it or started a feed into it (the feed is what drags it off).
 //   cutself, cutother   the player who sawed through their own lanyard, or someone else's
@@ -166,7 +166,7 @@ export class Awards {
     if (sim.loader.solid(h)) return sim.loader.lastDriver;      // the loader: whoever drove it last (still driving, or it rolled on)
     return -1;
   }
-  /** Something of kind ('house', 'shed', 'fence', 'car', 'wreck') broke, hit by collider h. */
+  /** Something of kind ('house', 'shed', 'fence', 'car', 'wreck', 'hydrant') broke, hit by collider h. */
   broke(kind, h) { const id = this.culprit(h); if (id >= 0) this.give(kind, 0, [id]); }
   /** Player id cracked paving worth cost dollars (sim/damage.js): Sorry, Ground! once it adds up to STICKER_GROUND. */
   paved(id, cost) {
