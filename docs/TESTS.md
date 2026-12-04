@@ -936,6 +936,71 @@ map, so `src/sim/` imports three and Rapier by relative path (D41).
   Before the fix (main at PR #145, bark drawn as it was then): 9 / 100; a level cut 60 % through left the bark
   whole at every place the bar crossed it, and steep cuts left 20 – 50 % of the crossed bark standing.
 
+### FM-70 Wood collides where it is drawn
+
+*Why (owner, one-shape plan 2026-12-02, D200):* "nothing passes through wood you can see; nothing rests on wood you
+can't see".
+
+- **Scenario:** a 4 m stem (D thick at the cut), whole, notched (55°, 30 % of D deep, facing +x), kerfed (a level
+  saw cut 60 % through), or with a 20 cm slab sawn off one side along the grain, 1.2 m up; or a limb 35° up off a
+  stub 1.5 x as thick (its collar). Rays every 1 cm along the cut or union (between cut planes, never on one) and
+  every 15° round, from outside in toward the axis, against the wood's colliders. Where each should stop is where
+  the wood is drawn: the first fibre still there along the ray (one in the outer ring wears bark, 1.075 x its
+  radius), or at the union the bark's collar flare (`model/shape.js collarOf`, as `view/wood.js` draws it). The
+  notch and the kerf are cut with the real saw (`sawStep`), so their faces are the planes it cuts in. Where a ray
+  stops is found with Rapier's point test, stepped and halved (its ray cast reports a flat hull, as a cut face
+  leaves, up to a centimetre beyond where the point test ends it). A ray that is off by more than the tolerance is
+  measured again the shortest way, to the nearest drawn wood or collider (a ray grazing a sloped face is off by
+  centimetres along it for a collider millimetres proud of the face).
+- **Parameters:** SHAPE whole / notch / kerf / slab / collar; D 0.2 – 0.6 m (explore 0.08 – 0.9).
+- **Pass if:** at least 100 rays; no collider more than the tolerance inside the drawn wood, and none more than it
+  outside: the larger of 8 % of the radius (the plan's) and one fibre's width (the drawn wood is a staircase of
+  fibres that fine).
+- **Measured (2026-12-04, D200):** 21 / 21.
+
+### FM-71 A log with a flat sawn along it rolls onto its flat and stops
+
+*Why (owner, one-shape plan, D200):* "roll a log with a notch cut in it: it rocks onto the flat of the notch and
+stops". Before D197 a cut log collided as a whole round one and rolled on.
+
+- **Scenario:** a 2 m log of diameter D across a fixed ramp of SLOPE (friction 0.8), a slab sawn off one side all
+  along it DEPTH of the way in to the axis, the flat START round from facing the ramp. Let go from rest.
+  The ramp is 140 m long, its top 30 m up, so a log that rolls on is not caught by the flat ground.
+- **Parameters:** SLOPE 5 – 15° (explore 3 – 30°), D 0.2 – 0.5 m, DEPTH 0.35 – 0.6 of the radius (explore
+  0.15 – 0.8), START −45 – 45° (explore ±90°). Kept to gentler slopes and flats that start near the ramp (a log
+  with a shallow flat 75° round from the ramp can rest on its round side on a 5° slope, its weight off centre
+  holding it, and does; and on a steep slope a log whose flat starts uphill of where it touches rolls the long way round to it, and with most
+  of a turn's speed behind it a shallow flat does not stop it (20°, a flat 0.3 of the radius deep started 60°
+  round: 9 m/s and 65 m down after 15 s), as it would not stop a real one).
+- **Pass if:** it comes to rest (under 3 cm/s for 1.5 s) within 15 s, with its flat facing the ramp within 20°.
+- **Measured (2026-12-04, D200):** 31 / 33. The two left: 15°, a flat 0.35 of the radius deep started 45° round (D 0.2 and 0.5): it rocks onto the flat and rolls over it and on.
+
+### FM-72 A limb gives way just outside its collar; with the collar cut away, at the union and sooner
+
+*Why (owner, 2026-12-04, D199):* collars were cosmetic; grain runs down into the parent, and that is what makes a
+union stronger than the limb just out from it.
+
+- **Scenario:** a limb of even thickness D (so without the union's grain it is weakest right at the union), L long,
+  ANGLE above level, on a stub 1.5 x as thick; a dead weight at its tip ramped from 0 over 20 s. Twice: as grown,
+  and with every tail of its grain cut where it leaves the limb (`tail` event, d 0: a flush cut into the collar
+  that leaves the limb on).
+- **Parameters:** L 1.5 – 3 m, D 0.08 – 0.2 m, ANGLE −20 – 30°.
+- **Pass if:** as grown it gives way (first split) on the limb further out from the stub's axis than the collar
+  reaches (the stub's bark plus the flare's fillet, 0.8 of the limb's bark radius); with the tails cut it gives way
+  within the collar, at no more than 0.95 of the load.
+- **Measured (2026-12-04, D200):** 25 / 25; as grown it gives way 4 – 21 cm past the collar; with the tails cut, at the union at 0.75 – 0.93 of the load.
+
+### FM-73 A tight fork with included bark splits at the fork, sooner than a wide fork
+
+*Why (one-shape plan, D199):* where two near-equal stems fork tightly the facing sides meet bark, not wood.
+
+- **Scenario:** a rooted stub 1.25 x as thick as two stems of diameter D, 2 m long, forking from its top TIGHT or
+  WIDE apart. Pulls at their tips spread them, ramped from 0 over 20 s. Each fork in its own world.
+- **Parameters:** D 0.12 – 0.3 m, TIGHT 10 – 22° (under `INCLUDED_ANGLE`), WIDE 50 – 80°.
+- **Pass if:** the tight fork first gives way at the fork itself, at no more than 0.8 of the pull at which the wide
+  fork first gives way anywhere.
+- **Measured (2026-12-04, D200):** 25 / 25.
+
 ### FM-65 A drone hangs a tether over a limb; a water bag on it weighs on the limb and never touches the ground; flying into the rope brings it down
 
 *Why (owner, 2026-12-03, D187):* a tether button on the drone hangs a rope over a branch; water bags (latex

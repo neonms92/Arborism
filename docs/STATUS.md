@@ -158,6 +158,16 @@ the length it lies along. FM-61: 96 / 100 angle combinations (was 9 / 100). FM-1
 unchanged. To check in game: saw a trunk level past half way, then a steep notch cut and a slanted cut on a limb:
 the bark has a slot where the bar went, all the way in, and the slot slants with the cut.
 
+## One shape for wood, step 4: tests (D200, 2026-12-04)
+
+Four new tests check the one shape, and what they found is fixed. To check in game: load a limb until it gives
+way: it now goes a hand's width out past the swelling where it joins the trunk, sooner than before (it used to go
+at the next joint out, later). Cut a notch and look closely at its sloped face: what you bump into is the face you
+see, within a couple of centimetres (it stood up to 11 cm proud near the notch's mouth). Under a big branch, the
+hollow of its collar is hollow to touch too. FM-70 21/21, FM-71 31/33 (a shallow flat on a 15° slope: the log
+rocks onto it and rolls over), FM-72 25/25, FM-73 25/25; existing must runs as main or better (FM-19, FM-23,
+FM-68 one more each). Next: step 5, the cost on the job tree and woken yard trees.
+
 ## One shape for wood, step 3: grain through branch unions (D199, 2026-12-04)
 
 A branch's grain now runs on down into the trunk below it and round its sides, and the union's strength comes

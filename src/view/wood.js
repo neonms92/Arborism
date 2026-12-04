@@ -45,9 +45,11 @@ function turn(v, d1, d2) {
 /** Polynomial smooth minimum: a fillet of size k where a and b meet. */
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 /** Signed distance from x to a tapering capsule a..b, radius ra..rb. */
-function capsule(x, a, b, ra, rb) {
-  const ab = sub(b, a), l2 = dot(ab, ab) || 1e-9, t = clamp01(dot(sub(x, a), ab) / l2);
-  return Math.hypot(x[0] - a[0] - ab[0] * t, x[1] - a[1] - ab[1] * t, x[2] - a[2] - ab[2] * t) - (ra + (rb - ra) * t);
+function capsule(x, a, b, ra, rb, flat0 = false) {
+  const ab = sub(b, a), l2 = dot(ab, ab) || 1e-9, t0 = dot(sub(x, a), ab) / l2, t = clamp01(t0);
+  const d = Math.hypot(x[0] - a[0] - ab[0] * t, x[1] - a[1] - ab[1] * t, x[2] - a[2] - ab[2] * t) - (ra + (rb - ra) * t);
+  // flat0: a flat end at a instead of a round one
+  return flat0 && t0 < 0 ? Math.max(d, -t0 * Math.sqrt(l2)) : d;
 }
 
 /**
@@ -219,7 +221,8 @@ function shapeOf(segs, lod) {
     const ringsOf = (sg) => { const out = []; for (const q of bySeg.get(sg.id) || []) out.push(q[1], q[2]); return out; };
     for (const j of at.values()) {
       const P = j.p, gp = G.get(P.id), J = P.b, C = j.c, gc = C && G.get(C.id);
-      const stemD = (x) => Math.min(capsule(x, P.a, P.b, gp.R(0), gp.R(gp.L)), C ? capsule(x, C.a, C.b, gc.R(0), gc.R(gc.L)) : Infinity);
+      const flat = !prevOf.get(P.id);   // (no wood below the parent: it ends flat there, model/shape.js collarOf)
+      const stemD = (x) => Math.min(capsule(x, P.a, P.b, gp.R(0), gp.R(gp.L), flat), C ? capsule(x, C.a, C.b, gc.R(0), gc.R(gc.L)) : Infinity);
       const reach = Math.max(...j.bs.map(([b]) => G.get(b.id).R(0))) * 2.6;
       if (reach < 0.2) continue;           // small branches: no fillet worth the work
       // a fillet of size k round the branch, fading to nothing `reach` from the union so that it ends smoothly
