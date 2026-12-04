@@ -1595,20 +1595,22 @@ export const TESTS = [
   {
     id: 'FM-74', title: 'A fire hydrant breaks off when hit hard, flies up and leaves a fountain; a fire hose\'s jet pushes what it hits', time: 10,
     params: {
-      HOW: P(list(0, 1), list(0, 1), 0, '(0 hit, 1 spray)'),
+      HOW: P(list(0, 1, 2, 3), list(0, 1, 2, 3), 0, '(0 hit, 1 spray, 2 lift, 3 saw a bag)'),
       V: P(list(1, 8), [0.5, 12], 8, 'm/s'), M: P([100, 600], [50, 1000], 400, 'kg'),
     },
     async run(env, p) {
       // A hydrant on flat ground at the origin (D202). HOW 0 (hit): a ball 0.4 m round, M kg, rolled at it at V m/s
       // from 3 m off along +x. HOW 1 (spray): player 1 stands 4 m off on -x looking along +x with a fire hose coupled to
       // it (4 m to the side of it), and holds {spray} for 1.5 s at a 50 kg crate floating (no gravity) 2 m ahead at the
-      // nozzle's height.
+      // nozzle's height. HOW 2 (lift, D203): the hydrant broken (its top thrown far up, out of the way), a chipper
+      // set over the fountain, its centre of mass on the standpipe's axis, for 4 s. HOW 3 (saw a bag, D203): player 1
+      // looks down at a 400 L bag on the ground 1.2 m ahead, holds {raise} to plant the saw on it, then runs the chain.
       const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, R = sim.R, W = sim.water, gy = sim.groundY(0, 0);
       const hyd = w.newId();
       sim.emit({ t: 'hydrants', list: [{ id: hyd, p: [0, gy, 0], ry: 0 }] });
       await ctx.run(0.2);
       const h = () => w.water.hydrants.find((x) => x.id === hyd);
-      const m = { broke: false, rise: NaN, fount: false, cost: NaN, goes: NaN, stub: false, push: NaN, want: NaN, bill: NaN, billWant: NaN, back: NaN };
+      const m = { lift: NaN, popped: false, planted: false, broke: false, rise: NaN, fount: false, cost: NaN, goes: NaN, stub: false, push: NaN, want: NaN, bill: NaN, billWant: NaN, back: NaN };
       if (p.HOW === 0) {
         const r = 0.4, body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(-3, gy + r + 0.01, 0).setLinvel(p.V, 0, 0).setCcdEnabled(true));
         sim.rapier.createCollider(R.ColliderDesc.ball(r).setDensity(p.M / (4 / 3 * Math.PI * r ** 3)).setFriction(0.3), body);
@@ -1622,6 +1624,41 @@ export const TESTS = [
         m.broke = !!h().b; m.rise = +rise.toFixed(2); m.fount = !!h().f; m.cost = w.damage - d0;
         m.goes = +body.translation().x.toFixed(2); m.stub = W.hyd.get(hyd)?.k === 'stub';
         void t0;
+        if (m.broke) {                                                // the water company: jump to its arrival, then half
+          W.fountT.set(hyd, CFG.FOUNTAIN_T);                          // way through closing the valve, then past the end
+          await ctx.run(CFG.FOUNTAIN_SHUT / 2);
+          const g = W.founts.get(hyd); m.half = g ? g[1] : null; m.halfOn = !!h().f;
+          await ctx.run(CFG.FOUNTAIN_SHUT / 2 + 0.5);
+          m.off = !h().f;
+        }
+      } else if (p.HOW === 2) {
+        const v0 = CFG.HYDRANT_LAUNCH_V; CFG.HYDRANT_LAUNCH_V = 60;
+        try { W.breakHydrant(hyd); } finally { CFG.HYDRANT_LAUNCH_V = v0; }
+        await ctx.run(0.1);
+        const pose = sim.chipper.pose({ x: 0, z: 0, yaw: 0 });
+        sim.emit({ t: 'chipper', p: pose.p, q: pose.q });
+        await ctx.run(0.05);
+        const body = sim.chipper.units[0].body, c = body.worldCom(), t = body.translation();
+        body.setTranslation({ x: t.x - c.x, y: t.y, z: t.z - c.z }, true);
+        const y0 = body.worldCom().y;
+        await ctx.run(4);
+        m.lift = +(body.worldCom().y - y0).toFixed(2);
+      } else if (p.HOW === 3) {
+        const pl = sim.players; pl.add(1, 'Tester', 0x3a9be8, [], false, [-4, 4]);
+        await ctx.run(0.5);
+        const q = pl.list.get(1), bid = w.newId(), bx = q.body.translation().x + 1.2;
+        sim.emit({ t: 'bag', id: bid, c: 1, w: 400, at: { g: [bx, sim.groundY(bx, 4), 4] } });
+        const { o } = sim.eye(q), r = 0.46;
+        const pitch = -Math.atan2(o.y - (sim.groundY(bx, 4) + r * 0.85), 1.2);
+        const inp = { ...q.input, yaw: -Math.PI / 2, pitch, rt: 0, lt: 0, c: { ...q.input.c } };
+        ctx.actions.push(() => pl.setInput(1, { ...inp, c: { ...inp.c } }));
+        await ctx.run(0.3);
+        inp.lt = 1;
+        await ctx.run(0.3);
+        m.planted = !!(q.saw.on && q.saw.bag === bid);
+        inp.rt = 1;
+        await ctx.run(0.3);
+        m.popped = !w.water.bags.some((x) => x.id === bid);
       } else {
         const pl = sim.players; pl.add(1, 'Tester', 0x3a9be8, [], false, [-4, 4]);
         const hid = w.newId(); sim.emit({ t: 'hose', id: hid, y: hyd, at: { h: 1 } });
@@ -1656,6 +1693,8 @@ export const TESTS = [
       return m;
     },
     judge: (m, p) => {
+      if (p.HOW === 2) return [le('the fountain lifts a chipper about 10 ft in 4 s (m off)', Math.abs(m.lift - 3.048), 0.6)];
+      if (p.HOW === 3) return [is('{raise} plants the saw against the bag looked at', m.planted, m.planted), is('...and running the chain bursts it', m.popped, m.popped)];
       if (p.HOW === 1) return [
         le('the jet pushes the crate along it, HOSE_PUSH of the water\'s push (share off)', Math.abs(m.push / m.want - 1), 0.15),
         le('...not off to the side (m/s)', m.across, 0.3),
@@ -1665,12 +1704,18 @@ export const TESTS = [
       const F = p.M * p.V / CFG.TICK;                                   // (about: the ball stopped in one tick)
       if (F < CFG.HYDRANT_BREAK_F * 0.6) return [is(`${p.M} kg at ${p.V} m/s does not break it`, !m.broke, m.broke)];
       if (F < CFG.HYDRANT_BREAK_F * 2) return [];
+      const shut = [
+        is('...half way through the water company closing the valve the fountain still runs', m.halfOn, m.halfOn),
+        le('...about half open (off)', Math.abs((m.half ?? 9) - 0.5), 0.1),
+        is('...and once closed it is dry', m.off, m.off),
+      ];
       return [
         is(`${p.M} kg at ${p.V} m/s breaks it off`, m.broke, m.broke),
         ge('...its top thrown up (m)', m.rise, 0.5 * CFG.HYDRANT_LAUNCH_V ** 2 / (2 * CFG.GRAVITY)),
         is('...the standpipe left, with a fountain running', m.stub && m.fount, `${m.stub} ${m.fount}`),
         le('...it costs HYDRANT_COST ($ off)', Math.abs(m.cost - CFG.HYDRANT_COST), 0.5),
         ge('...and the ball goes on past it (m)', m.goes, 0.5),
+        ...shut,
       ];
     },
     view: (p) => ({ target: [p.HOW ? -1 : 0, 1.5, 0], dist: 8, yaw: 0.5, pitch: 0.2 }),

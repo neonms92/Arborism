@@ -383,12 +383,12 @@ export class WaterView {
       this.jetArc(stream, n, d, CFG.HOSE_V, CFG.HOSE_FLOW, tEnd, dt);
     }
     // fountains out of broken hydrants: straight up and raining back down round the standpipe
-    const fl = new Map((wa && wa.f) || []), wet = new Set();
+    const fl = new Map(((wa && wa.f) || []).map(([id, tH, g]) => [id, [tH, g === undefined ? 1 : g]])), wet = new Set();
     for (const h of W.hydrants) {
       if (!h.f) continue;
       wet.add(h.id);
-      const c = fountainAt(h), v = Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, CFG.FOUNTAIN_H)), tEnd = fl.has(h.id) ? fl.get(h.id) : 2 * v / CFG.GRAVITY;
-      this.jetArc(stream, _w.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, CFG.FOUNTAIN_FLOW, Math.min(tEnd, v / CFG.GRAVITY), dt, true);
+      const c = fountainAt(h), fe = fl.get(h.id), g = fe ? fe[1] : 1, v = g * Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, CFG.FOUNTAIN_H)), tEnd = fe ? fe[0] : 2 * v / CFG.GRAVITY;
+      this.jetArc(stream, _w.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, g * CFG.FOUNTAIN_FLOW, Math.min(tEnd, v / CFG.GRAVITY), dt, true);
       this.wetPatch(h, dt, true);
     }
     for (const [id] of this.wets) if (!wet.has(id)) this.wetPatch(W.hydrants.find((h) => h.id === id) || { id }, dt, false);

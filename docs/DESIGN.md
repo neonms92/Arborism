@@ -1133,7 +1133,7 @@ the first spot along the street where both fit (`'loader'` event; `world.loader`
   tree share counts hauled wood with chipped wood ("Tree cleared" once any is
   hauled), and so do the tree sticker's chopped share and the 100 % sticker.
 
-### 6.5c Tether ropes, water bags, hydrants and fire hoses (D187, D202)
+### 6.5c Tether ropes, water bags, hydrants and fire hoses (D187, D202, D203)
 
 A flying camera drone's {tether} puts a rope on the wood at its camera's reticle (the first thing the aim meets
 within `TETHER_REACH`; wood thinner than `TETHER_MIN_R` is passed by; D189): the knot sits on the underside of the
@@ -1165,20 +1165,23 @@ from a brass coupling on an outlet along the ground the way its holder walked (e
 it coupled, holding {spray} ({throttle}, the saw not out) sprays: a jet of `HOSE_FLOW` at `HOSE_V` from the nozzle
 along the eyes' aim, falling under gravity (`sim/water.js jet`, ray cast along the arc). The first thing it meets is
 pushed `HOSE_PUSH` of the water's real push (density × flow × speed there): wood through `sim.applyForce`, a person or
-loose body as an impulse; a water bag it meets bursts. The shooter is pushed back by the same share of the push at the
+loose body as an impulse; it goes through water bags (D203). The shooter is pushed back by the same share of the push at the
 nozzle. With the nozzle in hand {interact} on a bag puts it in its neck (`hose: {b}`), where it fills it (`BAG_FILL`)
 while its hydrant stands, until someone takes it out or the bag bursts; anywhere else {interact} puts the hose down.
 Without a hose, {interact} on a bag with water lets the water out (`BAG_DRAIN`), and on an empty one unties or picks
-it up.
+it up. With the saw out, {raise} on a bag looked at plants the bar against it (D203), and running the chain
+({throttle}) bursts it.
 
 A hydrant is a fixed body. Anything moving except a person that pushes on it with `HYDRANT_BREAK_F` in a tick breaks
 it off (what hit it gets back the velocity it had before the step, so it ploughs on): the `hydrant` event marks it
 broken and puts its top in `world.droneBits` (k `hyd`), a loose body of `HYDRANT_MASS` thrown up at
 `HYDRANT_LAUNCH_V`; the standpipe is left, and out of it a fountain, a jet straight up to `FOUNTAIN_H` carrying
-`FOUNTAIN_FLOW`, pushing what is over it by the same rule, until the water company shuts it off after `FOUNTAIN_T`.
+`FOUNTAIN_FLOW`, pushing what is over it by the same rule with its own share `FOUNTAIN_PUSH` (D203: a chipper rises
+10 ft in 4 s), until the water company comes after `FOUNTAIN_T` and closes the valve over `FOUNTAIN_SHUT`, the jet's
+speed and flow falling with it so the fountain sinks to nothing.
 It costs `HYDRANT_COST` (damage) and gives the culprit the "Sorry, Hydrant!" sticker. Hydrant water is billed at
-`WATER_PRICE_GAL`, the fountain's at `FOUNTAIN_PRICE_GAL`. Aux `wa.s` / `wa.f` give each jet's and fountain's time of
-flight to what it met, so every machine draws it ending there.
+`WATER_PRICE_GAL`, the fountain at `FOUNTAIN_PRICE_S` dollars a second (times how far open the valve is). Aux `wa.s` / `wa.f`
+give each jet's and fountain's time of flight to what it met (and `wa.f` how far open the valve is), so every machine draws it ending there.
 
 A drone that flies into a tether or the rigging line
 breaks, and the rope parts: a tether comes down and its bags burst.

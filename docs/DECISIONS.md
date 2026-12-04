@@ -4114,3 +4114,29 @@ a 10-minute fountain is about $475), `FOUNTAIN_T` 600 s, `HOSE_PUSH` 0.25, hose 
 length limit (as the garden hose), a hydrant's flying top does not itself break things it lands on (other than
 hurting people), the fountain timer restarts after a host handover, the first-person nozzle is drawn whether or not
 the hose is coupled, no sound.
+
+## D203 — Saw, not jet, bursts water bags; fountain lifts a chipper; the water company comes in a minute, slowly (2026-12-04)
+
+**Owner's asks:** remove water jets breaking bags, but let the player place the chainsaw to a bag and let running it
+break the bag. Fountains push hard enough upward to raise a chipper 10 ft in 4 s. Water company response time 1
+minute; fountain water $1 every quarter second. Then: "gradual shutoff from the company".
+
+**Built:**
+- The jet (`sim/water.js jet`) no longer looks for bags: it goes through them to what is behind.
+- The saw (`sim/saw.js`): {raise} with a bag on the aim within reach plants the bar against it (`sw.bag`); running
+  the chain ({throttle}) bursts it (`water.pop`, the usual price and splash), or puts an empty one on the ground.
+  The bag prompt names {raise} when the saw is out and off.
+- The jet takes a share argument: hoses `HOSE_PUSH`, fountains `FOUNTAIN_PUSH` 4.47, tuned in FM-74 HOW 2 so a
+  350 kg chipper centred over the standpipe rises 3.13 m in 4 s (10 ft is 3.05 m). The push falls as the water slows
+  with height, so the chipper rises fast at first and settles near 3-4 m; it is very sensitive (4.4 gives 2.6 m, 4.6
+  gives 4.0 m). It is about 3.7 kN at the standpipe, over four times the water's real push: the owner's number.
+- `FOUNTAIN_T` 60 s. At it the water company starts closing the valve over `FOUNTAIN_SHUT` (15 s): the fountain's
+  speed and flow (and its bill) scale with how far open it is, so it sinks to nothing; then it is dry. A toast when
+  they arrive and when it is off. Aux `wa.f` carries the valve opening so guests draw it sinking.
+- `FOUNTAIN_PRICE_S` $4/s (replaces `FOUNTAIN_PRICE_GAL`): about $240 for the minute plus about $30 while it closes.
+- FM-74 gains HOW 2 (lift) and HOW 3 (saw a bag), and HOW 0 checks the gradual shutoff.
+
+**My choices (unreviewed):** `FOUNTAIN_SHUT` 15 s; valve opening scaling speed and flow together (so the height
+falls with its square); price scaled by the opening; the push share is a plain multiplier, not a physical model of
+a wider plume; the empty-bag case puts it down rather than bursting it.
+

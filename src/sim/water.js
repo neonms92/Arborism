@@ -16,16 +16,18 @@
 //     it); a coupled hose is as long as it needs to be. Coupled, holding {spray} sprays: a jet of HOSE_FLOW at HOSE_V
 //     from the nozzle along the eyes' aim, falling as anything thrown does. Where it first meets something it pushes
 //     it, HOSE_PUSH of the jet's real push (water density x flow x speed there), and pushes the shooter back by the
-//     same share of the push at the nozzle: a token. Wood takes it as any other force (sim.applyForce); a jet that
-//     meets a water bag bursts it (it is far over BAG_HIT_V). With the nozzle in hand, {interact} on a bag puts it in
+//     same share of the push at the nozzle: a token. Wood takes it as any other force (sim.applyForce); a jet goes
+//     through water bags (D203). With the nozzle in hand, {interact} on a bag puts it in
 //     the bag's neck (D190): it stays there filling it (BAG_FILL) until someone takes it out ({interact} on the bag) or
 //     the bag bursts. Anywhere else, {interact} puts the hose down in a pile.
 //   - A hydrant hit by anything moving but a person with HYDRANT_BREAK_F in a tick breaks off (what hit it goes on as
 //     if it had not been there): the water throws the top into the sky at HYDRANT_LAUNCH_V (a loose piece, like a
 //     broken drone's), the standpipe is left, and out of it a fountain FOUNTAIN_H high (FOUNTAIN_FLOW) runs until the
-//     water company shuts it off FOUNTAIN_T later. It pushes what is over it by the same jet rule. Breaking one costs
-//     HYDRANT_COST and gives whoever sent what hit it a sticker; hydrant water is billed at WATER_PRICE_GAL, the
-//     fountain's at FOUNTAIN_PRICE_GAL.
+//     water company comes FOUNTAIN_T later and closes the valve over FOUNTAIN_SHUT, the fountain
+//     sinking as it closes. It pushes what is over it by the same jet rule, with its own share FOUNTAIN_PUSH (enough
+//     to lift a chipper 10 ft in 4 s, owner, D203). Breaking one costs HYDRANT_COST and gives
+//     whoever sent what hit it a sticker; hydrant water is billed at WATER_PRICE_GAL, the fountain at FOUNTAIN_PRICE_S.
+//   - A chainsaw can be planted against a water bag looked at ({raise}); running it ({throttle}) bursts the bag (D203).
 //   - A bag bursts (D190), its water splashing out (drawn by the view from the 'bag' event's pop), when it reaches
 //     BAG_MAX; when a drone flies into it or into its tether rope; when the branch its rope is on breaks off and falls
 //     (once its knot has dropped BAG_FALL, or the bag is down as low as it hangs); when its own speed changes by
@@ -65,7 +67,7 @@ export class Water {
     this.pre = new Map();       // body handle -> [vx, vy, vz, wx, wy, wz] before this step, for bodies near a standing hydrant
     this.spray = new Map();     // player id -> the tick they last held {spray} with a coupled hose
     this.jets = new Map();      // player id -> s of flight until the jet met something (aux, for the view)
-    this.founts = new Map();    // hydrant id -> s of flight of its fountain until it met something (aux)
+    this.founts = new Map();    // hydrant id -> [s of flight of its fountain until it met something, valve open 0..1] (aux)
     this.fountT = new Map();    // hydrant id -> s its fountain has run (host only: a new host starts the count again)
     this.mv = new Map();        // bag id -> {key: where it hangs or lies, c: [x, y, z] last tick, v: its speed then}
     this.touch = new Map();     // bag id -> Set of the handles of the moving colliders touching it last tick
@@ -207,26 +209,23 @@ export class Water {
   // ---- jets of water (D202) ----
   /**
    * A jet of water from o (Vector3) along unit d at v m/s, Q L/s, falling as anything thrown does, for up to 4 s.
-   * The first thing it meets (skip: a body it passes) is pushed HOSE_PUSH of the jet's push there, along the water's
-   * way (wood as a force on it, a person or loose body as an impulse); a water bag it meets bursts. Returns s of flight
-   * to where it met something (or the 4 s).
+   * The first thing it meets (skip: a body it passes) is pushed `push` of the jet's push there (water's density x
+   * flow x its speed there), along the water's way (wood as a force on it, a person or loose body as an impulse).
+   * Water bags are not in its way: it goes through them (owner, D203). Returns s of flight to where it met something
+   * (or the 4 s).
    */
-  jet(o, d, v, Q, skip) {
+  jet(o, d, v, Q, skip, push) {
     const sim = this.sim, g = CFG.GRAVITY, dt = CFG.TICK, STEP = 0.04;
     const vx = d.x * v, vy = d.y * v, vz = d.z * v;
     const at = (t, out) => out.set(o.x + vx * t, o.y + vy * t - g * t * t / 2, o.z + vz * t);
     const a = new THREE.Vector3().copy(o), b = new THREE.Vector3(), dir = new THREE.Vector3();
-    const balls = this.balls();
     for (let t = STEP; t <= 4 + 1e-6; t += STEP) {
       at(t, b); dir.subVectors(b, a); const L = dir.length(); if (L < 1e-6) continue; dir.divideScalar(L);
       const hit = sim.rapier.castRay(new sim.R.Ray(a, dir), L, true, undefined, undefined, undefined, skip || undefined, (c) => !c.isSensor());
-      let k = hit ? hit.timeOfImpact : Infinity, bag = null;
-      for (const e of balls) { const kb = rayEllipsoid(a, dir, e.c, e.r, e.h); if (kb !== null && kb <= L && kb < k) { k = kb; bag = e; } }
-      if (k <= L) {
-        const th = t - STEP + STEP * k / L, ux = vx, uy = vy - g * th, uz = vz, sp = Math.hypot(ux, uy, uz) || 1;
+      if (hit) {
+        const k = hit.timeOfImpact, th = t - STEP + STEP * k / L, ux = vx, uy = vy - g * th, uz = vz, sp = Math.hypot(ux, uy, uz) || 1;
         const P = a.clone().addScaledVector(dir, k);
-        if (bag) { if (sp >= CFG.BAG_HIT_V && this.pop(bag.b, bag.c)) sim.toast('Splash! The hose burst a water bag'); return th; }
-        const F = Math.max(0, CFG.HOSE_PUSH) * Q / 1000 * 1000 * sp;     // N: water's density (1 kg/L) x flow x speed
+        const F = Math.max(0, push) * Q * sp;     // N: water's density (1 kg/L) x flow x speed, times the share
         const f = _b.set(ux / sp * F, uy / sp * F, uz / sp * F), h = hit.collider.handle;
         const seg = sim.colSeg.get(h), pid = sim.colPlayer.get(h);
         if (seg !== undefined) sim.applyForce(seg, P, f);
@@ -243,12 +242,19 @@ export class Water {
     }
     return 4;
   }
+  /** The water bag a ray from o (Vector3) along unit d meets first within max m: {b, c, t: m along} or null (a
+   *  chainsaw is planted against it, D203). */
+  bagOnRay(o, d, max) {
+    let best = null;
+    for (const e of this.balls()) { const t = rayEllipsoid(o, d, e.c, e.r, e.h); if (t !== null && t <= max && (!best || t < best.t)) best = { b: e.b, c: e.c, t }; }
+    return best;
+  }
   /** Player p holding a coupled hose sprays this tick: the jet from the nozzle (in the right hand, held in front at
    *  chest height) along their aim, and its push back on them. */
   sprayFrom(p, dt) {
     const sim = this.sim, { o, d } = sim.eye(p), yaw = p.input.yaw;
     const n = o.clone().add(_a.set(Math.cos(yaw) * 0.18, -0.35, -Math.sin(yaw) * 0.18)).addScaledVector(d, 0.45);
-    this.jets.set(p.id, +this.jet(n, d, CFG.HOSE_V, CFG.HOSE_FLOW, p.body).toFixed(2));
+    this.jets.set(p.id, +this.jet(n, d, CFG.HOSE_V, CFG.HOSE_FLOW, p.body, CFG.HOSE_PUSH).toFixed(2));
     const F = Math.max(0, CFG.HOSE_PUSH) * CFG.HOSE_FLOW * CFG.HOSE_V;
     if (p.body.isDynamic()) p.body.applyImpulse({ x: -d.x * F * dt, y: -d.y * F * dt, z: -d.z * F * dt }, true);
     this.owed += CFG.HOSE_FLOW * dt / GALLON * CFG.WATER_PRICE_GAL;
@@ -260,13 +266,18 @@ export class Water {
     for (const h of this.W.hydrants) {
       if (!h.f) continue;
       const t = (this.fountT.get(h.id) || 0) + dt; this.fountT.set(h.id, t);
-      if (CFG.FOUNTAIN_T > 0 && t >= CFG.FOUNTAIN_T) {
+      // the water company comes FOUNTAIN_T after the break and closes the valve over FOUNTAIN_SHUT (owner, D203): g is
+      // how far open it still is; the jet's speed and flow go with it, so the fountain sinks to nothing
+      const T = CFG.FOUNTAIN_T, S = Math.max(0, CFG.FOUNTAIN_SHUT);
+      if (T > 0 && t - dt < T && t >= T) sim.toast('The water company is here, closing the broken hydrant\'s valve');
+      const g = T > 0 && t > T ? (S > 0 ? 1 - (t - T) / S : 0) : 1;
+      if (g <= 0.02) {
         sim.emit({ t: 'hydrant', id: h.id, dry: 1 }); this.fountT.delete(h.id);
         sim.toast('The water company shut off the broken hydrant\'s water'); continue;
       }
-      const e = this.hyd.get(h.id), c = fountainAt(h), v = Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, CFG.FOUNTAIN_H));
-      this.founts.set(h.id, +this.jet(_a.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, CFG.FOUNTAIN_FLOW, e && e.body).toFixed(2));
-      this.owed += CFG.FOUNTAIN_FLOW * dt / GALLON * CFG.FOUNTAIN_PRICE_GAL;
+      const e = this.hyd.get(h.id), c = fountainAt(h), v = g * Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, CFG.FOUNTAIN_H));
+      this.founts.set(h.id, [+this.jet(_a.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, g * CFG.FOUNTAIN_FLOW, e && e.body, CFG.FOUNTAIN_PUSH).toFixed(2), +g.toFixed(3)]);
+      this.owed += g * CFG.FOUNTAIN_PRICE_S * dt;          // (owner, D203: $1 every quarter second)
     }
   }
 
@@ -552,7 +563,7 @@ export class Water {
       if (this.level(b) > 0.005) {
         const on = this.drain.has(b.id);
         if (go) { use(); if (on) { this.drain.delete(b.id); this.sendLevel(b); } else this.drain.add(b.id); }
-        return (on ? '{interact}: stop the water' : '{interact}: let water out') + vol(b);
+        return (on ? '{interact}: stop the water' : '{interact}: let water out') + vol(b) + (p.saw && p.saw.on ? '' : '   {raise}: plant saw');
       }
       if (full) return '';
       if (go) { use(); this.drain.delete(b.id); this.sendLevel(b); sim.emit({ t: 'bag', id: b.id, w: 0, at: { h: p.id } }); }
@@ -586,7 +597,7 @@ export class Water {
     const o = {};
     if (this.drain.size) o.d = [...this.drain];
     if (this.jets.size) o.s = [...this.jets];
-    if (this.founts.size) o.f = [...this.founts];
+    if (this.founts.size) o.f = [...this.founts].map(([id, [tH, g]]) => [id, tH, g]);
     return o;
   }
 }

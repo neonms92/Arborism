@@ -378,7 +378,7 @@ export const CFG = {
   SALAD_PRICE: 5,          // $ a tube salad costs, paid when someone eats it (D192)
   BAG_PRICE_L: 1,          // $ per litre a water bag could hold (BAG_MAX), paid when it bursts (D192)
   WATER_PRICE_GAL: 0.01,   // $ per US gallon (3.785 L) of hydrant water through a fire hose, sprayed or into a bag (D192, D202)
-  FOUNTAIN_PRICE_GAL: 0.05,  // $ per US gallon of water out of a broken hydrant's standpipe while it runs (D202)
+  FOUNTAIN_PRICE_S: 4,     // $ per second a broken hydrant's fountain runs ($1 every quarter second, owner, D203)
   HYDRANT_COST: 3500,      // $ to replace a broken fire hydrant (D202)
   GOE_PRICE: 480,          // $ a printed G.O.E. costs; one the truck takes back is refunded in full (D192)
   // --- breakable structures (sim/builds.js): the shed; rigid until hit hard enough, then loose boards ---
@@ -514,7 +514,9 @@ export const CFG = {
   HYDRANT_MASS: 80,        // kg: the part that breaks off and flies
   FOUNTAIN_FLOW: 60,       // L/s out of a broken hydrant's standpipe
   FOUNTAIN_H: 10,          // m the fountain rises
-  FOUNTAIN_T: 600,         // s until the water company shuts a broken hydrant's water off (0 = never)
+  FOUNTAIN_T: 60,          // s until the water company shuts a broken hydrant's water off (0 = never; owner's 1 minute, D203)
+  FOUNTAIN_SHUT: 15,       // s the water company takes to close the valve: the fountain's speed and flow fall to nothing over it (owner asked for a gradual shutoff; 15 s a placeholder, D203)
+  FOUNTAIN_PUSH: 4.47,      // of the fountain's real push (water density x flow x speed) put on what is over it: lifts a chipper 10 ft in 4 s (owner, D203)
 };
 
 // The values above as shipped, before the Tab menu loads saved settings over them (the test runner starts from these).
