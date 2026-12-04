@@ -6,6 +6,7 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
 import { segLen, segAxis, segMass, segParam, segRadius, lerp3, cleanChat } from '../model/world.js';
 import { layout, bundleBasis, isGone } from '../model/fibres.js';
+import { hullsOf } from '../model/shape.js';
 import { generateTree, treeShape } from '../model/treegen.js';
 import { markOn, standSegs, trunkOf } from '../model/stands.js';
 import { obstacles, pruneCuts, applyCuts } from '../model/prune.js';
@@ -32,6 +33,7 @@ import { terrainSpec, groundY, groundN } from '../model/terrain.js';
 export const PLAYER_BODY_ID = 60000;   // snapshot ids >= this are players
 const Y = new THREE.Vector3(0, 1, 0);
 const _ca = new THREE.Vector3(), _cb = new THREE.Vector3(), _cq = new THREE.Vector3();
+const NONE = [];
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 
 export class Sim {
@@ -55,11 +57,13 @@ export class Sim {
     this.rapier.timestep = CFG.TICK;
     this.eq = new RAPIER.EventQueue(true);
     this.bodies = new Map();          // piece id -> RigidBody
-    this.segCol = new Map();          // seg id -> Collider
+    this.segCol = new Map();          // seg id -> its first Collider (any one of them: for what needs only one)
+    this.segCols = new Map();         // seg id -> [Collider]: every hull of its wood (model/shape.js, D197)
+    this.reshape = new Map();         // seg id -> tick its wood's shape changed (a cut): its hulls are made again soon
     this.colSeg = new Map();          // collider handle -> seg id
     this.colPlayer = new Map();       // collider handle -> player id
     this.born = new Map();            // piece id -> tick created
-    this.colBase = new Map();         // seg id -> {mid, q, at}: its collider's unbent pose, and where it was last put
+    this.colBase = new Map();         // seg id -> [{c, q0, t, at}]: each hull's unbent centre and turn (a cylinder's: its axis), where along the segment, and where it was last put
     this.loads = [];                  // this tick's point loads on rooted pieces: {seg, p:[3], f:[3]}
     this.movePush = [];               // this tick's pushes on loose wood, the same way (structure.movingStep, D194)
     this.contactRaw = new Map();      // seg id -> [fx,fy,fz] from last rapier step
@@ -303,7 +307,7 @@ export class Sim {
       this.players.onRejoin(ev, info);
     } else if (ev.t === 'reset') {
       for (const body of this.bodies.values()) this.rapier.removeRigidBody(body);
-      this.bodies.clear(); this.segCol.clear(); this.colSeg.clear(); this.colBase.clear(); this.born.clear();
+      this.bodies.clear(); this.segCol.clear(); this.segCols.clear(); this.colSeg.clear(); this.colBase.clear(); this.reshape.clear(); this.born.clear();
       this.contactRaw.clear(); this.contactF.clear(); this.loads.length = 0;
       this.structure.reset(); this.rope.reset(); this.players.onReset();
     } else if (ev.t === 'chip') {
@@ -314,9 +318,11 @@ export class Sim {
         this.bodies.delete(pc); this.born.delete(pc); this.structure.onRemove(pc);
       }
       if (info.ropeLost) this.rope.reset();
+    } else if (ev.t === 'cut' || ev.t === 'kerf') {
+      if (this.segCol.has(ev.seg) && !this.reshape.has(ev.seg)) this.reshape.set(ev.seg, this.tick);
     } else if (ev.t === 'rmpiece' || ev.t === 'haul') {
       const body = this.bodies.get(ev.piece);
-      for (const [id, col] of [...this.segCol]) if (!this.world.segs.has(id)) { this.colSeg.delete(col.handle); this.segCol.delete(id); }
+      for (const id of [...this.segCol.keys()]) if (!this.world.segs.has(id)) { for (const c of this.colsOf(id)) this.colSeg.delete(c.handle); this.segCol.delete(id); this.segCols.delete(id); this.colBase.delete(id); this.reshape.delete(id); }
       if (body) this.rapier.removeRigidBody(body);
       this.bodies.delete(ev.piece); this.born.delete(ev.piece);
       this.structure.onRemove(ev.piece);
@@ -324,37 +330,71 @@ export class Sim {
     }
   }
 
+  /**
+   * The colliders of segment s's wood on body: the convex hulls of what the fibres say is there (model/shape.js,
+   * D197), each with its share of the segment's mass. A segment with no wood left gets none.
+   */
   addCollider(s, body) {
-    const L = segLen(s), ax = segAxis(s);
-    let r = Math.max(0.01, (s.r0 + s.r1) / 2);
-    const mid = lerp3(s.a, s.b, 0.5);
-    if (s.f.ncut) {
-      // part of a lengthwise split: a thinner rod through the middle of the wood that is left, clear of the other part
-      const Ly = layout(s.f.N, s.f.G), { u, v } = bundleBasis(ax);
-      let cx = 0, cy = 0, m = 0;
-      for (let i = 0; i < s.f.n; i++) if (!isGone(s.f, i)) { cx += Ly.X[i]; cy += Ly.Y[i]; m++; }
-      if (m < s.f.n && m) {
-        cx /= m; cy /= m;
-        const off = Math.hypot(cx, cy);
-        for (let k = 0; k < 3; k++) mid[k] += (u[k] * cx + v[k] * cy) * r;
-        r = Math.max(0.01, r * Math.min(Math.sqrt(m / s.f.n), off));
+    if (!body) return;
+    const hulls = hullsOf(s, this.world), mass = segMass(s) + s.leaf;
+    let W = 0; for (const h of hulls) W += h.w;
+    const cols = [], base = [];
+    const hook = this.structure && (this.structure.noHit.has(s.id) || this.structure.rootOf.has(s.id) || this.structure.inside.has(s.id));
+    for (const h of hulls) {
+      // the hull's points about its own centre, so that bent wood can carry the centre and turn the hull about it
+      let desc, c, q0 = null;
+      if (h.cyl) {
+        c = h.cyl.c.slice();
+        _q.setFromUnitVectors(Y, _v.set(h.cyl.ax[0], h.cyl.ax[1], h.cyl.ax[2])); q0 = [_q.x, _q.y, _q.z, _q.w];
+        desc = RAPIER.ColliderDesc.cylinder(h.cyl.h, h.cyl.r).setRotation({ x: q0[0], y: q0[1], z: q0[2], w: q0[3] });
+      } else {
+        const p = h.p, m = p.length / 3; c = [0, 0, 0];
+        for (let k = 0; k < m; k++) { c[0] += p[3 * k]; c[1] += p[3 * k + 1]; c[2] += p[3 * k + 2]; }
+        c[0] /= m; c[1] /= m; c[2] /= m;
+        const q = new Float32Array(p.length);
+        for (let k = 0; k < m; k++) { q[3 * k] = p[3 * k] - c[0]; q[3 * k + 1] = p[3 * k + 1] - c[1]; q[3 * k + 2] = p[3 * k + 2] - c[2]; }
+        desc = RAPIER.ColliderDesc.convexHull(q);
       }
+      if (!desc) continue;
+      desc.setTranslation(c[0], c[1], c[2]).setMass(Math.max(1e-3, mass * h.w / (W || 1))).setFriction(0.8).setRestitution(0.05)
+        .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(CFG.CONTACT_MIN);
+      if (hook) desc.setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS);
+      const col = this.rapier.createCollider(desc, body);
+      cols.push(col); base.push({ c, q0, t: h.t, at: c.slice() });
+      this.colSeg.set(col.handle, s.id);
     }
-    _q.setFromUnitVectors(Y, _v.set(ax[0], ax[1], ax[2]));
-    const desc = RAPIER.ColliderDesc.cylinder(Math.max(0.01, L / 2 - 0.004), r)
-      .setTranslation(mid[0], mid[1], mid[2]).setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w })
-      .setMass(segMass(s) + s.leaf).setFriction(0.8).setRestitution(0.05)
-      .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(CFG.CONTACT_MIN);
-    if (this.structure && (this.structure.noHit.has(s.id) || this.structure.rootOf.has(s.id) || this.structure.inside.has(s.id))) desc.setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS);
-    const col = this.rapier.createCollider(desc, body);
+    this.reshape.delete(s.id);
+    if (!cols.length) return;
     this.solid.onCollider(s.id);
-    this.segCol.set(s.id, col); this.colSeg.set(col.handle, s.id);
-    this.colBase.set(s.id, { mid, q: [_q.x, _q.y, _q.z, _q.w], at: mid.slice() });
+    this.segCol.set(s.id, cols[0]); this.segCols.set(s.id, cols); this.colBase.set(s.id, base);
+    // standing bent wood: each hull goes where its part of the segment is now (syncColliders)
+    if (this.world.pieces.get(s.piece)?.fixed) this.placeHulls(s.id, true);
   }
   dropCollider(id) {
-    const col = this.segCol.get(id); if (!col) return;
-    this.colSeg.delete(col.handle); this.segCol.delete(id); this.colBase.delete(id);
-    this.rapier.removeCollider(col, true);
+    const cols = this.segCols.get(id); if (!cols) return;
+    for (const col of cols) { this.colSeg.delete(col.handle); this.rapier.removeCollider(col, true); }
+    this.segCol.delete(id); this.segCols.delete(id); this.colBase.delete(id); this.reshape.delete(id);
+  }
+  /** Every collider of segment id (none: an empty list). */
+  colsOf(id) { return this.segCols.get(id) || NONE; }
+  /** How deep segments a and b are in each other (m, the deepest of any of their hulls; 0 when apart). */
+  depthIn(a, b) {
+    let deep = 0;
+    for (const ca of this.colsOf(a)) for (const cb of this.colsOf(b)) { const h = ca.contactCollider(cb, 0); if (h && -h.distance > deep) deep = -h.distance; }
+    return deep;
+  }
+  /** Turn on the contact filter (hooks.filterContactPair) for every hull of segment id. */
+  hookOn(id) { for (const c of this.colsOf(id)) c.setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS); }
+  /** Make again the hulls of segments the saw has changed, at most every HULL_REBUILD s each. */
+  reshapeCut() {
+    if (!this.reshape.size) return;
+    const due = Math.max(1, Math.round(CFG.HULL_REBUILD / CFG.TICK));
+    for (const [id, t0] of [...this.reshape]) {
+      if (this.tick - t0 < due) continue;
+      const s = this.world.segs.get(id), body = s && this.bodies.get(s.piece);
+      if (!s || !body) { this.reshape.delete(id); continue; }
+      this.dropCollider(id); this.addCollider(s, body);
+    }
   }
 
   // ---- frames ----
@@ -387,17 +427,24 @@ export class Sim {
 
   /** Move the standing tree's colliders to where its bent wood is (only those that have moved). */
   syncColliders() {
-    const flex = this.structure.flex;
-    for (const [id, base] of this.colBase) {
-      const fr = flex.frame(id); if (!fr) continue;
+    for (const id of this.colBase.keys()) {
       if (!this.world.pieces.get(this.world.segs.get(id)?.piece)?.fixed) continue;
-      const m = frameApply(fr, base.mid);
-      if (Math.abs(m[0] - base.at[0]) + Math.abs(m[1] - base.at[1]) + Math.abs(m[2] - base.at[2]) < 0.002) continue;
-      base.at = m;
-      const col = this.segCol.get(id);
-      _q.set(fr.q[0], fr.q[1], fr.q[2], fr.q[3]).multiply(_q2.set(base.q[0], base.q[1], base.q[2], base.q[3]));
-      col.setTranslationWrtParent({ x: m[0], y: m[1], z: m[2] });
-      col.setRotationWrtParent({ x: _q.x, y: _q.y, z: _q.z, w: _q.w });
+      this.placeHulls(id, false);
+    }
+  }
+  /** Put segment id's hulls where the bend has their part of it now (each at its own place along the segment). */
+  placeHulls(id, force) {
+    const flex = this.structure.flex, base = this.colBase.get(id), cols = this.segCols.get(id);
+    if (!base || !cols) return;
+    for (let k = 0; k < base.length; k++) {
+      const b = base[k], fr = flex.at(id, b.t); if (!fr) return;
+      const m = frameApply(fr, b.c);
+      if (!force && Math.abs(m[0] - b.at[0]) + Math.abs(m[1] - b.at[1]) + Math.abs(m[2] - b.at[2]) < 0.002) continue;
+      b.at = m;
+      cols[k].setTranslationWrtParent({ x: m[0], y: m[1], z: m[2] });
+      _q.set(fr.q[0], fr.q[1], fr.q[2], fr.q[3]);
+      if (b.q0) _q.multiply(_q2.set(b.q0[0], b.q0[1], b.q0[2], b.q0[3]));
+      cols[k].setRotationWrtParent({ x: _q.x, y: _q.y, z: _q.z, w: _q.w });
     }
   }
 
@@ -528,6 +575,7 @@ export class Sim {
     this.bins.pre(dt);
     if (this.onLoads) this.onLoads(dt);
     this.structure.step(dt);
+    this.reshapeCut();
     if (this.tick % 2 === 0) this.syncColliders();
     this.rollResist();
     this.solid.pre(dt);

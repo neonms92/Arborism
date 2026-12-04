@@ -148,8 +148,7 @@ export class Awards {
     if (m < CFG.STICKER_LOWER_KG) return;
     let down = false;
     for (const g of w.segsOf(piece)) {
-      const c = sim.segCol.get(g.id); if (!c) continue;
-      sim.rapier.contactPair(sim.groundCol, c, (man) => { if (man.numContacts() > 0) down = true; });
+      for (const c of sim.colsOf(g.id)) sim.rapier.contactPair(sim.groundCol, c, (man) => { if (man.numContacts() > 0) down = true; });
       if (down) break;
     }
     if (!down) return;

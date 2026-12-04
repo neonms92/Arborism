@@ -155,6 +155,8 @@ export const CFG = {
   FIBRE_PITCH: 0.03,       // m, target fibre width; a segment gets round(diameter / pitch) fibres across
   GRID_MAX: 17,            // most fibres across a diameter
   KERF_WIDTH: 0.008,       // m
+  HULL_MAX: 32,            // at most this many colliders per segment of wood (model/shape.js, D197): past it, the shortest neighbouring slices merge
+  HULL_REBUILD: 0.1,       // s: a segment the saw is cutting gets new hulls at most this often (D197)
   KERF_CLEAR: 0.001,       // m, room left in a kerf while the bar is in it (both sides together): a kerf closing by more pinches the bar (D164)
   COMP: 12e6,              // Pa, compressive yield: above this the wood crushes and kerfs close
   KERF_CONTACT: 0.5,       // relative stiffness of a closed kerf in compression (static analysis)

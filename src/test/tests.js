@@ -15,6 +15,13 @@ import { generateTree } from '../model/treegen.js';
 import { trunkOf } from '../model/stands.js';
 import { frameApply } from '../model/flex.js';
 import { DEG, Member, Ctx, dot, sub, norm } from './harness.js';
+
+/** How far out from point q on segment s's axis, along unit direction d, its wood stops (its colliders: the bark), or r if no hit. */
+function barkOut(sim, s, q, d, r) {
+  const far = 4 * r + 0.5, o = { x: q.x + d[0] * far, y: q.y + d[1] * far, z: q.z + d[2] * far };
+  const hit = sim.rapier.castRay(new sim.R.Ray(o, { x: -d[0], y: -d[1], z: -d[2] }), far, true, undefined, undefined, undefined, undefined, (c) => sim.colSeg.get(c.handle) === s.id);
+  return hit ? far - hit.timeOfImpact : r;
+}
 import { cantilever, yieldMoment, edgeStress, bimodularCircle, plasticMoment, criticalTipLoad } from './analytic.js';
 import { TRUCK, LOADER, worldToFrame, jawAt, cageAt, radioBox } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
@@ -599,7 +606,7 @@ export const TESTS = [
       const e = m.segAt(x), te = Math.min(1, Math.max(0, (x - e.h0) / e.L)), q = sim.segToWorld(e.s, lerp3(e.s.a, e.s.b, te));
       const who = sim.players.add(2, 'Climber', 0xe8a03a, [], false, [q.x, q.z]);
       // set down on the bark, not dropped onto it
-      who.body.setTranslation({ x: q.x, y: q.y + segRadius(e.s, te) + CFG.P_HALF + CFG.P_RADIUS + 0.002, z: q.z }, true);
+      who.body.setTranslation({ x: q.x, y: q.y + barkOut(sim, e.s, q, [0, 1, 0], segRadius(e.s, te)) + CFG.P_HALF + CFG.P_RADIUS + 0.002, z: q.z }, true);
       const W = CFG.P_MASS * g(), d0 = m.dirOf(m.topPiece());
       let live = false, snapped = 0, fell = null;
       ctx.hooks.push((c) => {
@@ -638,7 +645,7 @@ export const TESTS = [
       // set down at 0.25 L, off to the side (+z) so that the body rests on the bark at `tilt` from straight up
       // (the bottom of the body's capsule on the round of the limb), the feet just touching
       const e = m.segAt(0.25 * L), te = Math.min(1, Math.max(0, (0.25 * L - e.h0) / e.L)), q = sim.segToWorld(e.s, lerp3(e.s.a, e.s.b, te));
-      const r = segRadius(e.s, te), R = r + CFG.P_RADIUS + 0.002, sd = R * Math.sin(p.tilt * DEG), up = R * Math.cos(p.tilt * DEG);
+      const r = barkOut(sim, e.s, q, [0, Math.cos(p.tilt * DEG), Math.sin(p.tilt * DEG)], segRadius(e.s, te)), R = r + CFG.P_RADIUS + 0.002, sd = R * Math.sin(p.tilt * DEG), up = R * Math.cos(p.tilt * DEG);
       const who = sim.players.add(2, 'Climber', 0xe8a03a, [], false, [q.x, q.z]);
       who.body.setTranslation({ x: q.x, y: q.y + up + CFG.P_HALF, z: q.z + sd }, true);
       who.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
