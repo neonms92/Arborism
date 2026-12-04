@@ -304,23 +304,33 @@ export class WaterView {
 
     // ---- running water ----
     let k = 0;
-    const stream = (a, b) => {
+    const stream = (a, b, w = 1) => {
       let s = this.streams[k++];
       if (!s) { s = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 1, 6, 1, true), this.waterMat); this.group.add(s); this.streams.push(s); }
       const d = _w.subVectors(b, a), L = d.length();
       s.visible = L > 0.01; if (!s.visible) return;
-      s.position.copy(a).addScaledVector(d, 0.5); s.scale.set(1, L, 1);
+      s.position.copy(a).addScaledVector(d, 0.5); s.scale.set(w, L, w);
       s.quaternion.setFromUnitVectors(Y, d.divideScalar(L));
     };
     const wa = aux && aux.wa;
     if (wa) {
       for (const id of wa.d || []) {
         const e = at.get(id); if (!e) continue;
-        // out of the neck: from the tie point, or from the top of a bag on the ground, down to the ground
+        // a jet out of the neck (D196), BAG_SPRAY_ANGLE over level at BAG_SPRAY_V, thick enough to carry BAG_DRAIN,
+        // in a direction of its own (from its id), falling as anything thrown does until it meets the ground
         const m = e[3]; m.updateMatrixWorld();
         const top = m.geometry.userData.top ?? (m.geometry.userData.top = topOf(m.geometry));
-        const a = m.localToWorld(new THREE.Vector3(0, top, 0)), g = groundY(T, a.x, a.z);
-        stream(a, new THREE.Vector3(a.x + 0.03, g, a.z));
+        const a = m.localToWorld(new THREE.Vector3(0, top, 0));
+        const v = Math.max(0.5, CFG.BAG_SPRAY_V), el = CFG.BAG_SPRAY_ANGLE, az = id * 2.4;
+        const vh = v * Math.cos(el), vx = Math.cos(az) * vh, vz = Math.sin(az) * vh, vy = v * Math.sin(el);
+        const r = Math.sqrt(CFG.BAG_DRAIN / 1000 / v / Math.PI), w = Math.max(0.5, r / 0.014);
+        let p0 = a.clone();
+        for (let i = 1; i <= 40; i++) {
+          const t = i * 0.05 * (v / 5), p1 = new THREE.Vector3(a.x + vx * t, a.y + vy * t - CFG.GRAVITY * t * t / 2, a.z + vz * t);
+          const g = groundY(T, p1.x, p1.z);
+          if (p1.y <= g) { p1.y = g; stream(p0, p1, w * (1 + i * 0.03)); break; }
+          stream(p0, p1, w * (1 + i * 0.03)); p0 = p1;
+        }
       }
     }
     for (let i = k; i < this.streams.length; i++) this.streams[i].visible = false;

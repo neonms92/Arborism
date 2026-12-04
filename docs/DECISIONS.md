@@ -3881,3 +3881,15 @@ bundles) is told. A zone, rejoin, split along the grain or "It came free" on any
 
 **My choice (unreviewed):** a limb still hanging on the tree by a zone counts as the tree's (it is told when it
 cracks further or comes free); "unrooted" was read as wood that is down or falling.
+
+## D196 — Water let out of a bag sprays at 45° (2026-12-04)
+
+**Owner's ask:** water let out of a bag defaults to 15 L/s and sprays out at 45° upward.
+
+**Changed:** `BAG_DRAIN` 1.5 -> 15 L/s (Tab menu max 20 -> 300). The view draws the water as a jet thrown from the neck
+at `BAG_SPRAY_ANGLE` (45°) over level at `BAG_SPRAY_V`, falling under gravity until it meets the ground (up to 2 s of
+flight), as thick as it must be to carry `BAG_DRAIN` at that speed. Each bag's jet points its own way (from its id).
+
+**My choices (unreviewed):** `BAG_SPRAY_V` 5 m/s (about 2.5 m of throw on level ground; a real 2 cm neck at 15 L/s would
+be ~50 m/s), the direction per bag, the jet passes through whatever is in its way and wets nothing. Drawn only: the
+host's rules are unchanged.
