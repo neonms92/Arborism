@@ -301,6 +301,12 @@ export class Players {
     const id = hit ? sim.colPlayer.get(hit.collider.handle) : undefined;
     return id === undefined ? null : this.list.get(id) || null;
   }
+  /** A tube salad was eaten: SALAD_PRICE comes off the cash (D192). Returns the toast's tail naming the price. */
+  paySalad() {
+    const c = CFG.SALAD_PRICE; if (!(c > 0)) return '';
+    this.sim.emit({ t: 'buy', cost: c });
+    return ` ({money:${c}})`;
+  }
   /** Holding a salad: {interact} on a player in reach gives it to them, {throttle} (not sawing) eats it. Returns the prompt part. */
   salad(p, inp, pressed) {
     const eat = inp.rt > 0.5 && p.rtPrev <= 0.5 && !p.saw.on;
@@ -309,13 +315,13 @@ export class Players {
     if (o && pressed.interact) {
       p.held = ''; pressed.interact = false; p.chLock.add('lanyard');
       const was = o.inj;
-      this.heal(o); this.sim.awards.ate(o.id);
-      this.sim.toast(`${this.name(p.id)} gave ${this.name(o.id)} a tube salad` + (was === INJ.DOWN ? `: ${this.name(o.id)} is back up` : ''));
+      this.heal(o); this.sim.awards.ate(o.id); const c = this.paySalad();
+      this.sim.toast(`${this.name(p.id)} gave ${this.name(o.id)} a tube salad` + (was === INJ.DOWN ? `: ${this.name(o.id)} is back up` : '') + c);
       return '';
     }
     if (eat) {
-      p.held = ''; const was = p.inj; this.heal(p); this.sim.awards.ate(p.id);
-      this.sim.toast(was > INJ.SHAKEN ? 'You ate a tube salad: good as new' : 'You ate a tube salad', p.id);
+      p.held = ''; const was = p.inj; this.heal(p); this.sim.awards.ate(p.id); const c = this.paySalad();
+      this.sim.toast((was > INJ.SHAKEN ? 'You ate a tube salad: good as new' : 'You ate a tube salad') + c, p.id);
       return '';
     }
     return (o ? '{interact}: give salad' : '') + (p.saw.on ? '' : (o ? '   ' : '') + '{eat}: eat salad');

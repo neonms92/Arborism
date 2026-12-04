@@ -33,6 +33,7 @@ const r3 = (v) => v.map((x) => +x.toFixed(3));
 const SPIGOT_AIM = [0, 0.55, 0], SPIGOT_R = 0.4;   // the spigot is reached by a ball this round round this point over its foot
 const PILE_R = 0.35;                               // ... and the hose's pile by one this round
 const TIE_R = 0.3;                                 // ... and a tether's tie point by one this round
+const GALLON = 3.785411784;                        // L in a US gallon (the water's price is per gallon, D192)
 const SEND = 12;                                   // ticks between 'bagw' events while water runs
 
 export class Water {
@@ -40,6 +41,7 @@ export class Water {
     this.sim = sim;
     this.drain = new Set();     // bags letting water out
     this.lvl = new Map();       // bag id -> litres now, ahead of the model while water runs
+    this.owed = 0;              // $ of hose water run into bags and not yet taken off the cash (D192)
     this.at = new Map();        // bag id -> [x, y, z] where it was drawn last (it drops from there)
     this.pos = new Map();       // player id -> [x, y, z] where they were last (what they held drops there)
     this.spigotAt = -1;         // tick to put the spigot up at (queries see new buildings only after a step)
@@ -195,6 +197,9 @@ export class Water {
     if (hb && hb.id === b.id) sim.emit({ t: 'hose', hose: { p: r3([c[0], sim.groundY(c[0], c[2]), c[2]]) } });
     this.drain.delete(b.id); this.lvl.delete(b.id); this.mv.delete(b.id); this.touch.delete(b.id); this.at.delete(b.id);
     sim.emit({ t: 'bag', id: b.id, del: 1, pop: { c: r3(c), w: +w.toFixed(1), col: b.c } });
+    // a burst bag is paid for by what it could have held (D192)
+    const cost = Math.round(CFG.BAG_PRICE_L * CFG.BAG_MAX * 100) / 100;
+    if (cost > 0) { sim.emit({ t: 'buy', cost }); sim.toast(`A burst water bag: {money:${cost}}`); }
     return 1;
   }
   /** Bag b lands on the ground under point c. */
@@ -248,7 +253,8 @@ export class Water {
     const bag = (id) => W.bags.find((b) => b.id === id);
     const hb = this.hoseBag();
     if (hb) {
-      const v = this.level(hb) + CFG.BAG_FILL * dt;
+      const v0 = this.level(hb), v = v0 + CFG.BAG_FILL * dt;
+      this.owed += Math.max(0, Math.min(v, CFG.BAG_MAX) - v0) / GALLON * CFG.WATER_PRICE_GAL;
       this.drain.delete(hb.id);
       if (v >= CFG.BAG_MAX) { this.lvl.set(hb.id, CFG.BAG_MAX); if (this.pop(hb)) sim.toast('A water bag filled until it burst!'); }
       else this.lvl.set(hb.id, v);
@@ -259,6 +265,10 @@ export class Water {
       const v = Math.max(0, this.level(b) - CFG.BAG_DRAIN * dt);
       this.lvl.set(id, v);
       if (v <= 0) { this.drain.delete(id); this.sendLevel(b); }
+    }
+    if (sim.tick % SEND === 0 && this.owed >= 0.01) {   // the water bill, in whole cents
+      const cost = Math.floor(this.owed * 100) / 100;
+      this.owed -= cost; sim.emit({ t: 'buy', cost });
     }
     if (sim.tick % SEND === 0 && this.lvl.size) {
       const l = [];
