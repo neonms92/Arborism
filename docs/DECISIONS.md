@@ -3789,6 +3789,23 @@ is a `buy` with a negative cost. Prices in `config.js` and the Tab menu's money 
 **My choices (unreviewed):** charge at the end of the print rather than on the button; toasts for salad, bag and
 G.O.E. but none for hose water; the refund is what was paid even if the price was changed since.
 
+## D193 — Copy changed settings; wood thickness at the saw (2026-12-04)
+
+Owner asks (water-bag test notes, items 3 and 6).
+
+- Tab menu, next to Reset all: **Copy changed settings** puts every `CFG` value that differs from `config.js`
+  (`CFG_DEFAULTS`) on the clipboard, one `NAME = value` line each, in SI as `config.js` holds it. A setting in the
+  menu gets its label after `//`, and when the menu shows it in other units, the menu's number too
+  (`COMP_STRAIN = 0.062   // Compression deformation ... (% of length): 6.2`). The seeds are left out (set from the
+  URL or seed box each visit). Values changed from the console (`arb.CFG`) are included. Falls back to the old copy
+  command where the clipboard API is not allowed (plain http on a LAN address). The button says how many it copied.
+- Saw prompt: "{raise}: plant saw (14 in thick)", and while the bar is planted "wood 14 in thick". The diameter is
+  the stem's at the point looked at (the same number the bar length is fitted to, `saw.js aimDia`), shown with the
+  new `{dia:m}` HUD quantity: cm (metric) or inches (imperial), a decimal below 10.
+
+**My choices (unreviewed):** SI values with the menu value as a comment rather than menu values alone; the
+thickness also stays on the prompt while sawing; under-bark radius (`r0..r1`), no allowance for the collar swell.
+
 ## D194 — Loose wood strains, bends and cracks; the stiffness check (2026-12-04)
 
 **Owner's report:** with bark hidden, stress was only worked out for rooted wood (`beamPass`, `bundleStep` and the

@@ -5,7 +5,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE } from '../config.js';
 import { segLen, segAxis, segRadius, segParam, lerp3, perp, cleanName, cleanColor, cleanWear, playerName } from '../model/world.js';
-import { sawStep, sawOff } from './saw.js';
+import { sawStep, sawOff, aimDia, diaTag } from './saw.js';
 import { climbMove, climbSign, jointLink } from '../model/climb.js';
 import { cleanStickers } from '../model/stickers.js';
 
@@ -710,7 +710,7 @@ export class Players {
     const out = first ? [first] : [];
     const r = this.sim.rope.prompt(p, aim); if (r) out.push(r);
     if (aim && aim.dist < CFG.REACH) out.push('{punch}: punch');
-    if (!p.saw.on && aim && aim.dist <= CFG.SAW_REACH && !p.ride) out.push('{raise}: plant saw');
+    if (!p.saw.on && aim && aim.dist <= CFG.SAW_REACH && !p.ride) out.push('{raise}: plant saw' + diaTag(aimDia(this.sim, aim)));
     return out.join('   ');
   }
 
