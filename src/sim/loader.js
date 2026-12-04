@@ -837,10 +837,12 @@ export class Loader {
       const t = (this.rest.get(key) || 0) + dt;
       if (t < CFG.TRUCK_TAKE_T) { this.rest.set(key, t); continue; }
       this.rest.delete(key);
-      const by = sim.players.list.has(p.movedBy) ? p.movedBy : sim.goe.bots.get(p.id)?.owner;
+      const g = sim.goe.bots.get(p.id), by = sim.players.list.has(p.movedBy) ? p.movedBy : g?.owner;
+      const back = g && g.paid !== undefined ? g.paid : Math.max(0, CFG.GOE_PRICE);   // what he cost, back in full (D192)
       sim.players.remove(p.id);
       if (sim.players.list.has(by)) sim.awards.give('prince', 0, [by]);
-      sim.toast('A switched-off G.O.E. went away on the truck');
+      if (back > 0) sim.emit({ t: 'buy', cost: -back });
+      sim.toast('A switched-off G.O.E. went away on the truck' + (back > 0 ? `: {money:${back}} back` : ''));
     }
     for (const id of [...this.rest.keys()]) if (!seen.has(id)) this.rest.delete(id);
   }

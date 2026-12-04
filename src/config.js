@@ -370,6 +370,10 @@ export const CFG = {
   BIN_RIGHT_MAX: 300,      // N m, most torque that tips it upright
   BIN_CATCH: 1,            // m past the rim of an open bin's mouth that chips landing still go in
   BIN_PRICE: 100,          // $ a new bin costs (the Tab menu's "Buy a new chip bin")
+  SALAD_PRICE: 5,          // $ a tube salad costs, paid when someone eats it (D192)
+  BAG_PRICE_L: 1,          // $ per litre a water bag could hold (BAG_MAX), paid when it bursts (D192)
+  WATER_PRICE_GAL: 0.01,   // $ per US gallon (3.785 L) of water the hose puts into a bag (D192)
+  GOE_PRICE: 480,          // $ a printed G.O.E. costs; one the truck takes back is refunded in full (D192)
   // --- breakable structures (sim/builds.js): the shed; rigid until hit hard enough, then loose boards ---
   SHED_BREAK_F: 25000,     // N of contact force from wood in one tick that breaks a module (the shed) apart
   FENCE_BREAK_F: 10000,    // N of contact force from wood in one tick that breaks one fence section apart

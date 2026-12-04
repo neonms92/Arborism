@@ -3765,3 +3765,26 @@ none for knocks. Bags in a hand are never knocked.
 a bag now bursts full in about 4 minutes. The teardrop still reaches its full shape at `BAG_TEAR_W1` (1000 L) and
 grows in size past that (3000 L: about 1.6 m wide, 2.8 m tall); a bag too tall to hang under its knot sits on the
 ground beside it as before.
+
+## D192 — Salads, water bags, hose water and G.O.E.s cost money (2026-12-04)
+
+**Owner's ask:** "Salads cost $5, paid when consumed. Water balloons cost $1 per liter they could possibly contain
+when popped. Water costs 1 cent per gallon while filling balloons. Printing a GOE costs $480. Returning a GOE to the
+truck gives a full refund."
+
+**Built:** every charge is the existing `buy` event (adds to `world.spent`, so it comes off the HUD's cash); a refund
+is a `buy` with a negative cost. Prices in `config.js` and the Tab menu's money section: `SALAD_PRICE` 5,
+`BAG_PRICE_L` 1, `WATER_PRICE_GAL` 0.01, `GOE_PRICE` 480.
+- Salad (`sim/players.js paySalad`): eaten by its holder or handed to someone (who eats it at once), once per salad;
+  the toast names the price.
+- Water bag (`sim/water.js pop`): when it bursts, `BAG_PRICE_L × BAG_MAX` (3000 L: $3,000), whatever was in it; a
+  slack bag under `BAG_POP_MIN` that only drops is not a burst and costs nothing. Toast "A burst water bag: $3,000".
+- Hose water: the litres actually run into a bag (not past `BAG_MAX`) ÷ 3.785 L per US gallon × the price, billed
+  in whole cents every `SEND` ticks (about $0.03 a second at 12 L/s; a bag from empty to burst is about $7.93). No
+  toast: it shows only in the cash.
+- G.O.E.: charged when he is made on the plate (a print cut short by the truck leaving costs nothing); a switched-off
+  G.O.E. the truck takes away gives back what he cost (`Goe.paid`; after a host handover, `GOE_PRICE`). One fed to
+  the chipper is not refunded.
+
+**My choices (unreviewed):** charge at the end of the print rather than on the button; toasts for salad, bag and
+G.O.E. but none for hose water; the refund is what was paid even if the price was changed since.

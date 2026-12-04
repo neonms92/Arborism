@@ -146,7 +146,10 @@ export class Goes {
     p.softT = sim.tick + Math.round((CFG.GOE_PRINT_T - printMade(CFG.GOE_PRINT_T) + 3) / CFG.TICK);   // tipped off the truck: no harm from it
     this.bots.set(p.id, g);
     if (owner) sim.awards.give('print', 0, [owner]);
-    sim.toast(`${sim.players.name(P.by)} printed a ${GOE_NAME}: the red button on his shoulder switches him on`);
+    const cost = CFG.GOE_PRICE > 0 ? CFG.GOE_PRICE : 0;   // paid when he is made (a print cut short by the truck leaving costs nothing), D192
+    if (cost) sim.emit({ t: 'buy', cost });
+    g.paid = cost;                         // (refunded in full if the truck takes him back: sim/loader.js haulCheck)
+    sim.toast(`${sim.players.name(P.by)} printed a ${GOE_NAME}` + (cost ? ` ({money:${cost}})` : '') + ': the red button on his shoulder switches him on');
   }
 
   /** For the view: the print under way [s since the button, GOE_PRINT_T, side (+1: the passenger side), slot], or 0. */
