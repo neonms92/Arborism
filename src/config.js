@@ -474,12 +474,22 @@ export const CFG = {
   TETHER_MAX: 8,           // tethers up at once
   BAG_FILL: 0.4,           // L/s a garden hose fills a bag at (24 L a minute: a good spigot on mains pressure)
   BAG_DRAIN: 1.5,          // L/s out of a bag whose neck is let go
-  BAG_MAX: 1000,           // L: the most a bag takes (it never bursts; this is only a stop)
+  BAG_MAX: 1000,           // L: the most a bag takes: it bursts there (D190)
   BAG_R0: 0.035,           // m: an empty bag's size (a limp balloon)
   BAG_M0: 0.003,           // kg: the latex
   BAG_NECK: 0.07,          // m from the tie point to the top of the ball
   BAG_CLEAR: 0.1,          // m kept between a hanging ball and the ground: the tie point moves up the rope to keep it
   BAG_COUNT: 12,           // bags out at once: a chipper's rack gives no more past this
+  // balloons stretch and burst (D190)
+  BAG_TEAR_W0: 100,        // L: up to this a bag is a ball ...
+  BAG_TEAR_W1: 1000,       // L: ... and from there it stretches into a teardrop, all the way by this
+  BAG_TEAR: 1,             // how pointed the full teardrop is toward its neck (0: a ball)
+  BAG_STRETCH: 0.35,       // how much longer than wide the full teardrop is drawn out (0: not at all)
+  BAG_POP_DV: 3,           // m/s: a balloon whose own speed changes by this in a tick bursts (it lands, or is jerked)
+  BAG_HIT_V: 4,            // m/s: anything moving that touches a balloon this fast (relative) bursts it (a walk is 3.5)
+  BAG_POP_MIN: 1,          // L: a bag with less than this in it is too slack to burst from a knock
+  BAG_FALL: 0.5,           // m: a bag on a rope whose branch broke off bursts when the knot has dropped this far, or when it is down as far as it hangs
+  BAG_PUDDLE_T: 40,        // s a burst bag's wet patch takes to dry (drawn only)
 };
 
 // The values above as shipped, before the Tab menu loads saved settings over them (the test runner starts from these).
