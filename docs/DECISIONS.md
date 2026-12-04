@@ -3933,3 +3933,39 @@ its side rolls 1.36 m (the same log uncut 2.31 m; on main both roll alike): it r
 
 **My choices (unreviewed):** `HULL_MAX` 32; `HULL_REBUILD` 0.1 s; friction 0.8 and restitution 0.05 on every wood
 collider, as the capsules had; the open FM-10 heading finding is left for the barber chair / tests step (step 4).
+
+## D199 — One shape for wood, step 3: grain runs through branch unions (2026-12-04)
+
+**Owner's ask:** collars were cosmetic (bark shape plus a strength number). Grain must flow from the branch down
+and round into the parent, as real wood is built, and the union's strength must come from it.
+
+**Built (`model/grain.js`):**
+- Every fibre of a branch's first segment has a tail: past where it leaves the parent's bark it curves from the
+  branch's direction to down the parent, in the parent's outer wood (as deep as the fibre is inside the branch),
+  fanning round it by half again its angle across the branch. Length `TAIL_LEN` (1.5) branch diameters on the
+  underside, falling off as ((1 + cos)/2)² round the sides to nothing on top, shorter toward the pith. Computed
+  from the tree, the same on host and client.
+- Union strength (`unionStrength`, read through `junctionStrength` as before): the section modulus, for bending
+  in the plane the branch hangs in, of the fibres each placed at the middle of its tail (seen end on down the
+  branch), over the branch's own. On the three seeds checked it comes out 1.07-1.81, median 1.28-1.35 (it was a
+  flat 1.3). Bending across that plane is not counted: the tails reach no further sideways than the branch.
+- Included bark: in a fork tighter than `INCLUDED_ANGLE` of stems within `INCLUDED_RATIO`, the fibres facing the
+  other stem do not bond. The same section ratio, bending the two apart, gives 0.33-0.39 (it was 0.45).
+- The saw cuts tails it passes through (`tail` event, `seg.tc`: what each tail keeps above the cut). A tail holds
+  by shear along what is left of it, full strength from `MOR × pitch / (2 × SHEAR)` (about 6 cm); past that the
+  fibre holds as its knot does, where it is. A flush cut sweeping the collar of FM-06's limb took its union from
+  1.64 to 1.01.
+- Drawn with bark hidden: the tails down the parent, and the parent's fibres parting round the knot (in the
+  view only: the solve's parent fibres stay straight, the knot is already `KNOT_SHEAR`).
+- `COLLAR_STRENGTH` and `INCLUDED_STRENGTH` are gone; `TAIL_LEN` is in the Tab menu.
+
+**Measured (must ranges, step cost aside), same as main:** FM-06 20/25, FM-14 18/81, FM-05 15/19, FM-07 47/49,
+FM-12 29/49, FM-19 11/33, FM-61 31/33, FM-11 80/81, FM-16 9/25, FM-24 49/49, FM-17 21/21, FM-10 46/113. FM-68
+47/49 (main 48): one tree did not fall. FM-06's smoke limb (16 cm off a 24 cm trunk) gets 1.64 and sags 11.8
+degrees under the person (main 7.7, limit 10): the stronger union moves where the limb gives way out along it.
+Smoke 35/44 (main 37): FM-06 as above, and FM-22's idle p95, which runs 1.6-2.0 ms on main and here alike.
+Solo and a second tab joining are clean.
+
+**My choices (unreviewed):** `TAIL_LEN` 1.5 (the plan's figure), the side fall-off and the fan; strength taken in
+the branch's hanging plane only; the facing fibres of a fork judged by more than 0.35 of the way toward the other
+stem; parent fibres swerve within 1.1 branch radii of the knot's line, over 1.2 branch radii up and down.
