@@ -482,7 +482,8 @@ export class View {
     let flex = src.flex || null;
     if (!flex && aux) {
       const at = new Map(); for (let i = 0; i < aux.fs.length; i += 4) at.set(aux.fs[i], i);
-      this.flex.update(Math.min(dt, 0.05), (s) => { const o = at.get(s.id); return o === undefined ? null : [aux.fs[o + 1] * 1e-7, aux.fs[o + 2] * 1e-7, aux.fs[o + 3] * 1e-7]; });
+      const clamped = new Set(); for (const l of aux.live) clamped.add(l.seg);       // (loose wood a fibre zone holds bends from the zone's face)
+      this.flex.update(Math.min(dt, 0.05), (s) => { const o = at.get(s.id); return o === undefined ? null : [aux.fs[o + 1] * 1e-7, aux.fs[o + 2] * 1e-7, aux.fs[o + 3] * 1e-7]; }, clamped);
       flex = this.flex;
     }
     this.flexNow = flex;

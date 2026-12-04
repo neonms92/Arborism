@@ -61,6 +61,7 @@ export class Sim {
     this.born = new Map();            // piece id -> tick created
     this.colBase = new Map();         // seg id -> {mid, q, at}: its collider's unbent pose, and where it was last put
     this.loads = [];                  // this tick's point loads on rooted pieces: {seg, p:[3], f:[3]}
+    this.movePush = [];               // this tick's pushes on loose wood, the same way (structure.movingStep, D194)
     this.contactRaw = new Map();      // seg id -> [fx,fy,fz] from last rapier step
     this.contactF = new Map();        // filtered
 
@@ -269,7 +270,7 @@ export class Sim {
       const ot = old.translation(), or = old.rotation();
       const q0 = new THREE.Quaternion(or.x, or.y, or.z, or.w), t0 = new THREE.Vector3(ot.x, ot.y, ot.z);
       if (fr) { t0.add(new THREE.Vector3(fr.t[0], fr.t[1], fr.t[2]).applyQuaternion(q0)); q0.multiply(new THREE.Quaternion(fr.q[0], fr.q[1], fr.q[2], fr.q[3])); }
-      this.structure.flex.release(info.moved, fr);
+      this.structure.flex.release(info.moved, fr, fr && fr.face);
       const desc = this.dynamic().setTranslation(t0.x, t0.y, t0.z)
         .setRotation({ x: q0.x, y: q0.y, z: q0.z, w: q0.w }).setLinvel(old.linvel().x, old.linvel().y, old.linvel().z).setAngvel(old.angvel())
         .setLinearDamping(0.05).setAngularDamping(0.2);
@@ -277,7 +278,7 @@ export class Sim {
       this.bodies.set(ev.newPiece, body);
       this.born.set(ev.newPiece, this.tick);
       for (const id of info.moved) this.addCollider(this.world.segs.get(id), body);
-      if (v0) { atCom(old); atCom(body); }
+      if (v0) { atCom(old); atCom(body); this.structure.ext.delete(old); }
       else if (fr && fr.q0) {
         // standing wood that bends is moving: the new body starts at the speed its wood had over the last tick (D185)
         body.recomputeMassPropertiesFromColliders();
@@ -409,6 +410,7 @@ export class Sim {
     // zone's fibres answer it in the same step (structure.livePrep reads these), and a kick that the fibres then
     // took back as a force left the wood at rest but with a speed it never had (D184)
     const b = this.bodies.get(s.piece); if (!b) return;
+    this.movePush.push({ seg: segId, p: [p.x, p.y, p.z], f: [f.x, f.y, f.z] });      // (loose wood's own beam pass, D194)
     const c = b.worldCom(), rx = p.x - c.x, ry = p.y - c.y, rz = p.z - c.z;
     let a = this.pushes.get(b); if (!a) this.pushes.set(b, a = [0, 0, 0, 0, 0, 0]);
     a[0] += f.x; a[1] += f.y; a[2] += f.z;
@@ -502,7 +504,7 @@ export class Sim {
     if (CFG.DAY_LENGTH > 0) this.days += dt / CFG.DAY_LENGTH;
     this.damage.step(dt);
     this.stepClouds(dt);
-    this.loads.length = 0;
+    this.loads.length = 0; this.movePush.length = 0;
     // filtered contact loads from the previous physics step
     const k = Math.min(1, dt / CFG.CONTACT_TAU);
     for (const [seg, f] of this.contactF) {

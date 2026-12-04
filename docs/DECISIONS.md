@@ -3805,3 +3805,67 @@ Owner asks (water-bag test notes, items 3 and 6).
 
 **My choices (unreviewed):** SI values with the menu value as a comment rather than menu values alone; the
 thickness also stays on the prompt while sawing; under-bark radius (`r0..r1`), no allowance for the collar swell.
+
+## D194 — Loose wood strains, bends and cracks; the stiffness check (2026-12-04)
+
+**Owner's report:** with bark hidden, stress was only worked out for rooted wood (`beamPass`, `bundleStep` and the
+fibre colours all skipped pieces that are not fixed). Past a fibre zone everything went inert: no strain, no bend, no
+new cracks; a crack near the ground made the whole tree inert, and a falling tree's limbs could not break on impact.
+Second, a stiffness check: at default settings the owner needed compression 6.2 % / tension 4.7 % (about 25 times
+softer than real wood) for believable sag, and asked whether something in the bending chain is ~10x too stiff. A data
+point: a 36 cm limb held a bag 5 m out up to about 2,800 kg, close to what a beam with the engine's 30 MPa predicts.
+
+**Built:**
+- `structure.movingStep`: every loose piece (not rooted, awake) gets the same beam pass and fibre solve as standing
+  wood, in its own body's coordinates. Its loads: each bit of wood's weight less the force it takes to accelerate it
+  with the body (d'Alembert), every contact from the last physics step at the point it touched (read from Rapier's
+  contact manifolds), every push (`sim.applyForce`, kept per segment in `sim.movePush`), and the pull of the fibre
+  zones holding it and held by it (`j.wl`, what `post` put on the distal body). The body's acceleration is the one
+  those known loads give it (Newton-Euler on the same lumps, each segment a rod), so the loads always balance and
+  anything not known (the loader's claw joint, friction) moves the wood as a whole and bends nothing. Contacts are
+  smoothed over a quarter of the piece's slowest stem period (at least `IMPACT_TAU`): a beam cannot feel a blow
+  faster than it can bend, and Rapier shares a rigid log's blow between its contacts any old way.
+- A loose piece's root segment: its base is a free end or a zone's face. Its strain plane comes from everything
+  beyond the base except the zone's own pull (`rootPlane`), scaled by the part of it past the zone's gauge; it never
+  forms a zone itself.
+- Bending (`model/flex.js`): every piece bends now, rooted or not. Wood that parts keeps the bend it had
+  (`release` keeps each segment's tilt and puts the root's base where it was relative to the new body, `e.off`).
+  Held by a zone, the root stays at the zone's face; a free piece bends about its mean position (`meanFrame`: the
+  small rigid turn and shift that puts its bent wood's mass back where its straight wood's is), so a log on two
+  supports sags in the middle instead of swinging its far end down. Clients get the planes of all wood in aux and
+  the held roots from `aux.live`. Colliders of loose wood stay straight (as before).
+- Zones on loose wood: wood that nothing holds (a falling tree, a log) forms a zone where its fibres pass
+  `LOOSE_ZONE_AT` (1: its full strength) of their limit. Wood held by a zone strains and bends but forms no zone of
+  its own (saw cuts and splits in it as before). The zone event on loose wood carries `mv: 1`; the test harness's
+  no-jump check skips it (that wood is being stopped by what it hit).
+- `movingStep` runs before the live joints step: a zone that forms on moving wood splits a body, and a joint's pull
+  worked out for the whole body would then act on what is left of it.
+- `rehome` moves a zone's pull on a moving parent to the new parent body. Left on the old one, which `unforce` no
+  longer found, it stayed for ever: the piece spun at 47 rad/s.
+- `FLEX_DAMP` 0.35 -> 0.4 (owner's tuning). Tab menu rows: `LOOSE_STRESS` (on/off), `LOOSE_ZONE_AT`, `IMPACT_TAU`.
+- Tests: FM-67 (a weight on a limb, sag against beam theory with the engine's moduli and with 8 GPa); FM-68 (a
+  leaning stem with four limbs sawn through at the base: its limbs break when it lands). INV-3 counts the speed a
+  piece had when it split off moving wood (free fall from the height that speed is worth).
+
+**Built and measured, not shipped:** zones on wood held by a zone (at `ZONE_AT`, with a reach of two diameters from
+the face, and with "only where the wood is nearer its strength than the zone's fibres"). A limb loaded near its
+strength cracked into a chain of short light bodies, one beyond the other, which tore apart far below the limb's
+strength (FM-04 broke at 0.44 of first yield, FM-05 dropped its load), as D185 found. Zones on free wood at
+`ZONE_AT`: an 11 m stem landing flat on flat ground came apart (FM-10's butt slid 3 m).
+
+**The stiffness check (FM-67, 36 cm limb, 7 m, 35 degrees up, taper 0.5, weight 4.9 m out, first yield 2,045 kg):**
+rooted with no cracks the engine sags 1.10-1.13 x beam theory with its own moduli (tension `MOR/TENS_STRAIN` = 5 GPa,
+compression `COMP/COMP_STRAIN` = 1.33 GPa), which is 3.6-3.9 x what green wood with E = 8 GPa gives. So nothing in
+the chain is too stiff: the defaults are already about 3.5 times softer than real wood. At 30 % of breaking the
+limb sags 14 cm (real wood: 3.7 cm); at 90 %, 48 cm (beam theory 38 cm, real 11 cm). Before this, once a zone formed
+(at 40 %) the sag stopped growing (24 cm at 90 %): everything past the zone was a straight rigid body, which is what
+looked stiff. Real thick limbs barely sag before they break: the strain at MOR is a fraction of a per cent.
+
+**My choices (unreviewed):** `LOOSE_ZONE_AT` 1 and no zones on held wood (both measured above); smoothing contacts
+over a quarter period of the slowest stem; loose wood's colliders stay straight while its wood is drawn bent;
+sleeping bodies keep the strain they last had.
+
+**Measured:** smoke 41 / 44 judged: FM-04, FM-14, FM-19 fail as on main; FM-13's "release angle decreases as the
+hinge thickens" fails on 0.04 degrees (one- and two-row hinges both land at 92.4 degrees; main passes on 0.02). FM-04
+now gives way at 0.99 of the fully plastic load (main never did) by folding 30 degrees without a fibre snapping, with
+a 2.8 mm jump where a zone forms; FM-22 now passes. FM-67 and FM-68 pass.

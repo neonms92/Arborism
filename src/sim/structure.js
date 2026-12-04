@@ -20,6 +20,12 @@
 // Rooted (fixed) pieces are created at the origin with identity rotation, so
 // for them piece-local coordinates ARE world coordinates. The beam pass relies
 // on that.
+//
+// Loose wood (D194) is checked the same way in its own body's coordinates: what
+// it carries is its weight less what it takes to accelerate it with the body,
+// plus what touches it, pushes it and holds it (movingStep). Wood beyond a fibre
+// zone, a falling tree and a log on the ground strain, bend and crack like
+// standing wood.
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
@@ -48,6 +54,10 @@ export class Structure {
     this.told = new Map();      // seg id -> tick its zone was last toasted (ZONE_TOAST_GAP)
     this.extBodies = [];        // the bodies measureOthers looks at after this step
     this.ext = new WeakMap();   // body -> its speed at the end of the last step from its joints and gravity alone (D184)
+    this.touch = new Map();     // seg id -> what touches it, smoothed (loose wood, movingStep, D194)
+    this.curLoads = sim.loads;  // the point loads the beam pass is working with (piece-local)
+    this.noZone = false;     // (movingStep's rules for the bundle it is checking)
+    this.zoneAt = CFG.ZONE_AT;
   }
 
   /** Is this piece the standing tree, or still joined to it by fibres (through any number of live bundles)? */
@@ -61,7 +71,7 @@ export class Structure {
   }
 
   reset() {
-    this.beam.clear(); this.live.clear(); this.noHit.clear(); this.rootOf.clear(); this.parting.length = 0; this.inside.clear(); this.born.length = 0; this.flex.clear(); this.told.clear(); this.ext = new WeakMap();
+    this.beam.clear(); this.touch.clear(); this.live.clear(); this.noHit.clear(); this.rootOf.clear(); this.parting.length = 0; this.inside.clear(); this.born.length = 0; this.flex.clear(); this.told.clear(); this.ext = new WeakMap();
   }
 
   onRemove(piece) {
@@ -70,16 +80,144 @@ export class Structure {
 
   step(dt) {
     const w = this.sim.world;
+    // loose wood first (D194): a zone that forms there splits a moving body, and a joint's pull worked out for the
+    // whole body before it split would then act on what is left of it (a 300 kg limb's pull on 60 kg of it)
+    if (CFG.LOOSE_STRESS) for (const piece of [...w.pieces.values()]) if (w.pieces.has(piece.id) && !piece.fixed) this.movingStep(piece, dt);
+    this.curLoads = this.sim.loads; FIELD = null; this.zoneAt = CFG.ZONE_AT;
     this.liveAll(dt);
     if (this.parting.length) this.checkParting();
     if (this.born.length && this.sim.tick % 3 === 0) this.checkInside();
-    for (const piece of w.pieces.values()) {
-      if (!piece.fixed) continue;
+    for (const piece of [...w.pieces.values()]) {
+      if (!w.pieces.has(piece.id) || !piece.fixed) continue;
       this.beamPass(piece);
       for (const s of [...w.segsOf(piece.id)]) if (w.segs.has(s.id) && s.piece === piece.id) this.bundleStep(s);
     }
+    this.curLoads = this.sim.loads; FIELD = null;
     // every fibre's change of length moves and tilts the disc at the end of its segment (model/flex.js)
-    this.flex.update(dt, (s) => [s.f.e0, s.f.e1, s.f.e2]);
+    const clamped = new Set(); for (const j of this.live.values()) clamped.add(j.rootSeg);
+    this.flex.update(dt, (s) => [s.f.e0, s.f.e1, s.f.e2], clamped);
+  }
+
+  /**
+   * Loose wood: the same beam pass and fibre check as standing wood, in its own body's coordinates (D194). A body
+   * that is not rooted carries, at each bit of its wood, that wood's weight less the force it takes to accelerate
+   * it with the body (d'Alembert), plus every contact, push and fibre zone on it. The body's acceleration is the
+   * one those known loads give it, so the loads always balance: anything this does not know about (a claw's joint,
+   * friction) moves the wood as a whole and bends nothing. So a limb that hits the ground is bent by the ground's
+   * push at its tip against the rest of the tree's inertia, and a log on two supports sags between them.
+   */
+  movingStep(piece, dt) {
+    const sim = this.sim, w = sim.world, body = sim.bodies.get(piece.id);
+    if (!body || !body.isDynamic()) return;
+    const segs = w.segsOf(piece.id); if (!segs.length) return;
+    if (body.isSleeping()) return;          // (at rest: its fibres keep what they last carried)
+    // (a zone that formed this tick has not pulled yet: its fibres still carry what the static solve gave them)
+    const hj = this.live.get(piece.id); if (hj && !hj.wl) return;
+    const t = body.translation(), r = body.rotation();
+    _qi.set(r.x, r.y, r.z, r.w).invert();
+    const T = [t.x, t.y, t.z];
+    const toL = (x, y, z) => { _vl.set(x - T[0], y - T[1], z - T[2]).applyQuaternion(_qi); return [_vl.x, _vl.y, _vl.z]; };
+    const dirL = (x, y, z) => { _vl.set(x, y, z).applyQuaternion(_qi); return [_vl.x, _vl.y, _vl.z]; };
+    const loads = [];
+    // contacts: what touched each segment in the last physics step, where it touched. Smoothed over the wood's own
+    // swing (a quarter of its slowest stem's period, and at least IMPACT_TAU): a beam cannot feel a blow faster than
+    // it can bend, and Rapier stops a rigid log in one step, with the blow shared out between its contacts any old
+    // way (a stem landing flat came apart on flat ground)
+    let wmin = Infinity; for (const s of segs) { const om = this.flex.om.get(s.id); if (om > 0 && om < wmin) wmin = om; }
+    const kc = Math.min(1, dt / Math.max(dt, CFG.IMPACT_TAU, Number.isFinite(wmin) ? Math.PI / (2 * wmin) : 0));
+    for (const s of segs) {
+      const col = sim.segCol.get(s.id); if (!col) continue;
+      let F = [0, 0, 0], M = [0, 0, 0], P = [0, 0, 0], J = 0;
+      sim.rapier.contactPairsWith(col, (oc) => {
+        sim.rapier.contactPair(col, oc, (man, flipped) => {
+          const n = man.normal(), nx = n.x, ny = n.y, nz = n.z, sg = flipped ? 1 : -1;
+          for (let i = 0, k = man.numContacts(); i < k; i++) {
+            const imp = man.contactImpulse(i); if (!(imp > 0)) continue;
+            const lp = flipped ? man.localContactPoint2(i) : man.localContactPoint1(i), lx = lp.x, ly = lp.y, lz = lp.z;
+            // (the point in the collider's frame -> world -> this body's frame)
+            const ct = col.translation(), cq = col.rotation(), ctx = ct.x, cty = ct.y, ctz = ct.z;
+            _vl.set(lx, ly, lz).applyQuaternion(_qc.set(cq.x, cq.y, cq.z, cq.w));
+            const p = toL(_vl.x + ctx, _vl.y + cty, _vl.z + ctz), f = dirL(sg * nx * imp / dt, sg * ny * imp / dt, sg * nz * imp / dt);
+            F[0] += f[0]; F[1] += f[1]; F[2] += f[2];
+            const m = cross(p, f); M[0] += m[0]; M[1] += m[1]; M[2] += m[2];
+            P[0] += p[0] * imp; P[1] += p[1] * imp; P[2] += p[2] * imp; J += imp;
+          }
+        });
+      });
+      let c = this.touch.get(s.id);
+      if (!c) { if (!J) continue; this.touch.set(s.id, c = { F: [0, 0, 0], M: [0, 0, 0], p: lerp3(s.a, s.b, 0.5), tick: sim.tick }); }
+      for (let k = 0; k < 3; k++) { c.F[k] += (F[k] - c.F[k]) * kc; c.M[k] += (M[k] - c.M[k]) * kc; }
+      if (J) c.p = [P[0] / J, P[1] / J, P[2] / J];
+      c.tick = sim.tick;
+      if (!J && Math.hypot(c.F[0], c.F[1], c.F[2]) < 1) { this.touch.delete(s.id); continue; }
+      const pf = cross(c.p, c.F);
+      loads.push({ seg: s.id, p: c.p, f: c.F.slice(), m: [c.M[0] - pf[0], c.M[1] - pf[1], c.M[2] - pf[2]] });
+    }
+    // pushes this step (sim.applyForce: people, ropes, hands)
+    for (const l of sim.movePush) {
+      const s = w.segs.get(l.seg); if (!s || s.piece !== piece.id) continue;
+      loads.push({ seg: l.seg, p: toL(l.p[0], l.p[1], l.p[2]), f: dirL(l.f[0], l.f[1], l.f[2]) });
+    }
+    // fibre zones: the pull of the fibres that hold this wood to its parent, and that hold its children to it
+    for (const [id, j] of this.live) {
+      const wl = j.wl; if (!wl) continue;
+      const sg = id === piece.id ? 1 : j.parent === piece.id ? -1 : 0; if (!sg) continue;
+      const seg = sg > 0 ? j.rootSeg : j.parentSeg, s = w.segs.get(seg); if (!s || s.piece !== piece.id) continue;
+      const p = toL(wl[6], wl[7], wl[8]), f = dirL(sg * wl[0], sg * wl[1], sg * wl[2]), m = dirL(sg * wl[3], sg * wl[4], sg * wl[5]);
+      loads.push({ seg, p, f, m, face: sg > 0 });
+    }
+    // the body's own mass, where its wood is (bent), as the beam pass counts it
+    let Mt = 0; const c = [0, 0, 0], lumps = [];
+    for (const s of segs) {
+      const tc = segCentroidT(s), m = segMass(s);
+      const pc = frameApply(this.flex.at(s.id, tc), lerp3(s.a, s.b, tc));
+      lumps.push([m, pc, s]); Mt += m; for (let k = 0; k < 3; k++) c[k] += m * pc[k];
+      if (s.leaf) { const pl = frameApply(this.flex.at(s.id, 1), s.b); lumps.push([s.leaf, pl]); Mt += s.leaf; for (let k = 0; k < 3; k++) c[k] += s.leaf * pl[k]; }
+    }
+    if (!(Mt > 0)) return;
+    for (let k = 0; k < 3; k++) c[k] /= Mt;
+    const gl = dirL(0, -G * body.gravityScale(), 0);
+    // what the known loads do to the body: its acceleration (a at c, turning alpha)
+    const Fk = [0, 0, 0], Mk = [0, 0, 0];
+    for (const l of loads) {
+      Fk[0] += l.f[0]; Fk[1] += l.f[1]; Fk[2] += l.f[2];
+      const m = cross([l.p[0] - c[0], l.p[1] - c[1], l.p[2] - c[2]], l.f); Mk[0] += m[0]; Mk[1] += m[1]; Mk[2] += m[2];
+      if (l.m) { Mk[0] += l.m[0]; Mk[1] += l.m[1]; Mk[2] += l.m[2]; }
+    }
+    const I = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (const [m, p, s] of lumps) {
+      const x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2], rr = x * x + y * y + z * z, q = [x, y, z];
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) I[a * 3 + b] += m * ((a === b ? rr : 0) - q[a] * q[b]);
+      if (!s) continue;
+      // (each segment is a rod, not a point: its own turning inertia, across and along it)
+      const ax = segAxis(s), L = segLen(s), rr2 = ((s.r0 + s.r1) / 2) ** 2, Ip = m * (3 * rr2 + L * L) / 12, Ia = m * rr2 / 2;
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) I[a * 3 + b] += (a === b ? Ip : 0) + (Ia - Ip) * ax[a] * ax[b];
+    }
+    const al = solve3(I, Mk) || [0, 0, 0];
+    // per kg of wood: its weight, less the body's acceleration (Fk / M plus that same weight), less its turning. On a
+    // body nothing holds, weight bends nothing: the whole of it falls together
+    FIELD = { g: [-Fk[0] / Mt, -Fk[1] / Mt, -Fk[2] / Mt], al, c };
+    this.curLoads = loads;
+    this.beamPass(piece);
+    // Wood held by a fibre zone strains and bends but forms no zone of its own: the zone holding it is where it is
+    // failing, and does the failing. (Zones there were built and measured, D194: a limb loaded near its strength
+    // cracked into a chain of short light bodies one beyond the other, and those tore apart far below the limb's
+    // strength, as in D185. Wood that nothing holds, falling or lying, cracks as standing wood does.)
+    // And on wood nothing holds a zone forms only where the fibres are past their strength. How Rapier shares a blow
+    // between the many points where a rigid log meets the ground is anyone's guess (any share of it balances), so
+    // the stress it gives is only a rough one: a stem landing flat came apart at ZONE_AT, where real ones do not.
+    const j = this.live.get(piece.id);
+    this.zoneAt = CFG.LOOSE_ZONE_AT;
+    for (const s of [...segs]) {
+      if (!w.segs.has(s.id) || s.piece !== piece.id) continue;
+      this.noZone = !!j;
+      // a root segment's base is a free end or a fibre zone's face (the zone carries that): only a saw cut part way
+      // along it is checked
+      if (s.parent < 0 && !(s.f.at > 0)) { this.rootPlane(s, j); this.insideStep(s); continue; }
+      this.bundleStep(s);
+    }
+    this.noZone = false; this.zoneAt = CFG.ZONE_AT;
+    FIELD = null; this.curLoads = sim.loads;
   }
 
   // ---- beam analysis: total force and moment carried past each segment's base ----
@@ -91,7 +229,7 @@ export class Structure {
       let b = beam.get(s.id); if (!b) beam.set(s.id, b = { F: [0, 0, 0], M: [0, 0, 0] });
       b.F[0] = b.F[1] = b.F[2] = b.M[0] = b.M[1] = b.M[2] = 0;
     }
-    for (const l of this.sim.loads) { const b = beam.get(l.seg); if (b) addLoad(b, l); }
+    for (const l of this.curLoads) { const b = beam.get(l.seg); if (b) addLoad(b, l); }
     for (let i = order.length - 1; i >= 0; i--) {
       const s = order[i], b = beam.get(s.id);
       const tc = segCentroidT(s);
@@ -120,16 +258,16 @@ export class Structure {
     this.cutLoad = { seg: s.id, p: C, f: F, m: Mc };        // what the wood beyond the cut puts on it (separate())
     f.barOn = !!f.bar && f.barAt >= sim.tick - 1;      // the bar is in the kerf (D164)
     if (!analyse(f, R, Nax, Mu, Mv, segLen(s))) { this.separate(s, false); return; }
-    if (f.ncut > 0 && this.ripCheck(s, R, Nax, Mu, Mv)) return;
+    if (f.ncut > 0 && !this.noZone && this.ripCheck(s, R, Nax, Mu, Mv)) return;
     // a fibre on its way to its limit, stretched or squeezed: from here on the fibres themselves decide (D157).
     // Early, while little is stored in the bend, so the handoff is gentle.
     // a branch union is stronger (collar) or weaker (included bark) than the wood either side of it
     const k = f.at <= 0 && s.parent >= 0 ? junctionStrength(w, s) : 1;
-    if (zoneLoad(f) > CFG.ZONE_AT * k && (s.parent >= 0 || f.ncut > 0)) { this.separate(s, true, f.maxT / CFG.MOR >= -f.minC / CFG.COMP ? 'stretched' : 'squeezed'); return; }
+    if (zoneLoad(f) > this.zoneAt * k && (s.parent >= 0 || f.ncut > 0) && !this.noZone) { this.separate(s, true, f.maxT / CFG.MOR >= -f.minC / CFG.COMP ? 'stretched' : 'squeezed'); return; }
     if (this.insideStep(s)) return;
     // the saw has gone deep: the wood either side of the kerf moves as two bodies held by what is left, so the
     // kerf opens or sags shut as the wood itself does, and is drawn that way (D159)
-    if (f.ncut > 0 && CFG.ZONE_SAW < 1) {
+    if (f.ncut > 0 && CFG.ZONE_SAW < 1 && !this.noZone) {
       let real = 0;
       for (let i = 0; i < f.n; i++) if (f.state[i] === CUT && !isGone(f, i)) real++;
       if (real >= CFG.ZONE_SAW * f.n) this.separate(s, true, 'saw');
@@ -146,7 +284,7 @@ export class Structure {
     const tc = segCentroidT(s, t, 1);
     addWeight(acc, frameApply(this.flex.at(s.id, tc), lerp3(s.a, s.b, tc)), segMass(s, t, 1));
     if (s.leaf) addWeight(acc, frameApply(this.flex.at(s.id, 1), s.b), s.leaf);
-    for (const l of sim.loads) if (l.seg === s.id && segParam(s, l.p) >= t) addLoad(acc, l);
+    for (const l of this.curLoads) if (l.seg === s.id && segParam(s, l.p) >= t) addLoad(acc, l);
     return acc;
   }
 
@@ -160,7 +298,7 @@ export class Structure {
    */
   insideStep(s) {
     const f = s.f;
-    if (!(CFG.INSIDE_N > 0) || f.at > 0 || f.ncut) return false;
+    if (!(CFG.INSIDE_N > 0) || f.at > 0 || f.ncut || this.noZone) return false;
     const a0 = segAxis(s);
     const est = (t, F, M) => {
       const fr = this.flex.at(s.id, t), ax = frameDir(fr, a0), C = frameApply(fr, lerp3(s.a, s.b, t)), cxF = cross(C, F);
@@ -181,7 +319,7 @@ export class Structure {
       const d = this.distalAt(s, t), e = est(t, d.F, d.M);
       if (e > best) { best = e; tb = t; Fb = d; }
     }
-    if (!tb || best < 1.02 * e0 || best < 0.7 * CFG.ZONE_AT) return false;
+    if (!tb || best < 1.02 * e0 || best < 0.7 * this.zoneAt) return false;
     // solve the fibres there (keeping what the base's solve left on the bundle, if no zone forms)
     const keep = { e0: f.e0, e1: f.e1, e2: f.e2, maxT: f.maxT, minC: f.minC, load: f.load, closed: f.closed, Lf: f.Lf, sgn: f.sgn ? f.sgn.slice() : null };
     const back = () => { Object.assign(f, keep); if (keep.sgn) f.sgn.set(keep.sgn); f.at = 0; };
@@ -190,7 +328,7 @@ export class Structure {
     const ax = frameDir(fr, a0), u = frameDir(fr, bs.u), v = frameDir(fr, bs.v), C = frameApply(fr, lerp3(s.a, s.b, tb)), cxF = cross(C, Fb.F);
     const Mc = [Fb.M[0] - cxF[0], Fb.M[1] - cxF[1], Fb.M[2] - cxF[2]];
     const R = segRadius(s, tb), ok = analyse(f, R, dot(Fb.F, ax), dot(Mc, u), dot(Mc, v), segLen(s));
-    if (ok && zoneLoad(f) <= CFG.ZONE_AT) { back(); return false; }
+    if (ok && zoneLoad(f) <= this.zoneAt) { back(); return false; }
     this.cutLoad = { seg: s.id, p: C, f: Fb.F, m: Mc };
     if (!ok) this.separate(s, false);
     else this.separate(s, true, f.maxT / CFG.MOR >= -f.minC / CFG.COMP ? 'stretched' : 'squeezed');
@@ -199,6 +337,26 @@ export class Structure {
     // off its path as it formed.
     if (s.f) { s.f.e0 = keep.e0; s.f.e1 = keep.e1; s.f.e2 = keep.e2; }
     return true;
+  }
+
+  /**
+   * The bend of loose wood's root segment (D194): its base is a free end, or a fibre zone's face, which carries what
+   * is there and bends over its own gauge (j.Lg). Only its strain plane, for its bend and its colours: the zone (or
+   * nothing) decides how it fails.
+   */
+  rootPlane(s, j) {
+    const f = s.f, b = this.beam.get(s.id);
+    const zero = () => { f.e0 = f.e1 = f.e2 = 0; f.maxT = f.minC = 0; };
+    if (!b) { zero(); return; }
+    // (all of the piece is beyond its root's base except the zone's own pull, which acts on the face itself)
+    const F = b.F.slice(), M = b.M.slice();
+    for (const l of this.curLoads) if (l.face && l.seg === s.id) { const m = cross(l.p, l.f); for (let k = 0; k < 3; k++) { F[k] -= l.f[k]; M[k] -= m[k] + l.m[k]; } }
+    const fr = this.flex.at(s.id, 0), a0 = segAxis(s), b0 = bundleBasis(a0);
+    const ax = frameDir(fr, a0), u = frameDir(fr, b0.u), v = frameDir(fr, b0.v), C = frameApply(fr, s.a), cxF = cross(C, F);
+    const Mc = [M[0] - cxF[0], M[1] - cxF[1], M[2] - cxF[2]], L = segLen(s);
+    if (!analyse(f, segRadius(s, 0), dot(F, ax), dot(Mc, u), dot(Mc, v), L)) { zero(); return; }
+    // (the first j.Lg of it is the zone's to bend)
+    if (j) { const k = Math.max(0, L - j.Lg) / L; f.e1 *= k; f.e2 *= k; }
   }
 
   /** Where a segment is, in words for a toast: "the trunk 1.2 m up" or "a limb 6.0 m up" (above the tree's base). */
@@ -314,13 +472,15 @@ export class Structure {
     // what made it a zone, and where: a toast and a marker on the wood (view/zones.js), so a player can see it happen
     if (j && why) {
       const P = sim.segToWorld(s, O, _pa), where = this.whereIs(s, P), last = this.told.get(s.id) ?? -1e9;
-      sim.emit({ t: 'zone', why, p: [+P.x.toFixed(3), +P.y.toFixed(3), +P.z.toFixed(3)], r: +R.toFixed(3), n: ax.slice() });
-      if (sim.tick - last > CFG.ZONE_TOAST_GAP / CFG.TICK) { this.told.set(s.id, sim.tick); sim.toast(`Fibres taking over (${why}): ${where}`); }
+      const mv = !w.pieces.get(s.piece)?.fixed;       // (on loose wood: a blow, the ground's or a log's, made it, D194)
+      sim.emit({ t: 'zone', why, p: [+P.x.toFixed(3), +P.y.toFixed(3), +P.z.toFixed(3)], r: +R.toFixed(3), n: ax.slice(), ...(mv ? { mv: 1 } : {}) });
+      if (sim.tick - last > CFG.ZONE_TOAST_GAP / CFG.TICK && this.isHeld(s.piece)) { this.told.set(s.id, sim.tick); sim.toast(`Fibres taking over (${why}): ${where}`); }
     }
     const fr = this.bentPose(s, at, O, at > 0 ? this.flex.at(s.id, at) : this.flex.joint(s.id));
     // and where it was a tick ago: standing wood that bends is moving, and the body starts at the speed it had (D185)
     const f0 = fr && this.bentPose(s, at, O, at > 0 ? this.flex.at(s.id, at, true) : this.flex.joint(s.id, true), true);
-    sim.partFrame = fr ? { q: fr.q.slice(), t: fr.t.slice(), q0: f0 ? f0.q : null, t0: f0 ? f0.t : null } : null;      // where this wood is right now, bend included
+    const face = at > 0 ? this.flex.at(s.id, at) : this.flex.joint(s.id);
+    sim.partFrame = fr ? { q: fr.q.slice(), t: fr.t.slice(), q0: f0 ? f0.q : null, t0: f0 ? f0.t : null, face } : null;      // where this wood is right now, bend included
     sim.partLive = !!j;      // (the wood is still held by its fibres: awards waits for it to part, D176)
     sim.emit({ t: 'split', seg: s.id, at, newSeg, newPiece });
     sim.partLive = false;
@@ -1006,6 +1166,8 @@ export class Structure {
       const lv = step.lamV, Fdt = [0, 0, 0, 0, 0, 0], J = [0, 0, 0, 0, 0, 0];
       for (let a = 0; a < 6; a++) { const v = lv ? lv[a] : 0; J[a] = csub * v; Fdt[a] = lam[a] - v; }
       j.fB = wrench(B, Fdt, Ow, 1 / dt); kick(B, J, Ow, 1);
+      // (what the fibres put on the distal body over the step, about the face: loose wood's beam pass, D194)
+      j.wl = [(Fdt[0] + J[0]) / dt, (Fdt[1] + J[1]) / dt, (Fdt[2] + J[2]) / dt, (Fdt[3] + J[3]) / dt, (Fdt[4] + J[4]) / dt, (Fdt[5] + J[5]) / dt, Ow.x, Ow.y, Ow.z];
       if (P.isDynamic()) { j.fP = wrench(P, Fdt, Ow, -1 / dt); kick(P, J, Ow, -1); }
       step.steady = Fdt;
     }
@@ -1070,7 +1232,14 @@ export class Structure {
         }
       }
       const ps = w.segs.get(j.parentSeg);
-      if (ps && ps.piece !== j.parent && w.pieces.has(ps.piece)) { j.parent = ps.piece; this.rootOf.set(j.rootSeg, ps.piece); }
+      // (its pull on a moving parent moves to the new one: left on the old body, which unforce no longer finds, it
+      // stayed there for ever and spun it, D194)
+      if (ps && ps.piece !== j.parent && w.pieces.has(ps.piece)) {
+        const wp = j.fP, a = this.sim.bodies.get(j.parent), b = this.sim.bodies.get(ps.piece);
+        if (wp && a && a.isDynamic()) { a.addForce({ x: -wp[0], y: -wp[1], z: -wp[2] }, false); a.addTorque({ x: -wp[3], y: -wp[4], z: -wp[5] }, false); }
+        if (wp && b && b.isDynamic()) { b.addForce({ x: wp[0], y: wp[1], z: wp[2] }, true); b.addTorque({ x: wp[3], y: wp[4], z: wp[5] }, true); } else j.fP = null;
+        j.parent = ps.piece; this.rootOf.set(j.rootSeg, ps.piece);
+      }
     }
   }
 
@@ -1139,7 +1308,7 @@ export class Structure {
   aux() {
     const w = this.sim.world, fs = [], live = [];
     for (const piece of w.pieces.values()) {
-      if (!piece.fixed) continue;
+      if (!piece.fixed && !CFG.LOOSE_STRESS) continue;
       for (const s of w.segsOf(piece.id)) fs.push(s.id, Math.round(s.f.e0 * 1e7), Math.round(s.f.e1 * 1e7), Math.round(s.f.e2 * 1e7));
     }
     for (const j of this.live.values()) {
@@ -1206,9 +1375,29 @@ export class Structure {
   }
 }
 
+// The pull on loose wood's mass in its own frame (D194): {g, al, c}: its weight less its share of the body's
+// acceleration, g - alpha x (p - c) per kg. null: standing wood, plain gravity.
+let FIELD = null;
 function addWeight(b, p, m) {
+  if (FIELD) {
+    const { g, al, c } = FIELD, x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2];
+    const fx = m * (g[0] - (al[1] * z - al[2] * y)), fy = m * (g[1] - (al[2] * x - al[0] * z)), fz = m * (g[2] - (al[0] * y - al[1] * x));
+    b.F[0] += fx; b.F[1] += fy; b.F[2] += fz;
+    b.M[0] += p[1] * fz - p[2] * fy; b.M[1] += p[2] * fx - p[0] * fz; b.M[2] += p[0] * fy - p[1] * fx;
+    return;
+  }
   const f = -m * G;                       // force (0, f, 0) at p; moment = p x f
   b.F[1] += f; b.M[0] += -p[2] * f; b.M[2] += p[0] * f;
+}
+function solve3(A, b) {
+  const [a, b1, c, d, e, f, g, h, i] = A;
+  const det = a * (e * i - f * h) - b1 * (d * i - f * g) + c * (d * h - e * g);
+  if (!(Math.abs(det) > 1e-30)) return null;
+  return [
+    (b[0] * (e * i - f * h) - b1 * (b[1] * i - f * b[2]) + c * (b[1] * h - e * b[2])) / det,
+    (a * (b[1] * i - f * b[2]) - b[0] * (d * i - f * g) + c * (d * b[2] - b[1] * g)) / det,
+    (a * (e * b[2] - b[1] * h) - b1 * (d * b[2] - b[1] * g) + b[0] * (d * h - e * g)) / det,
+  ];
 }
 function addLoad(b, l) {
   const m = cross(l.p, l.f);
@@ -1477,7 +1666,7 @@ const _E = new Float64Array(NF), DEL = new Float64Array(NF), RATE = new Float64A
 const _SF = new Float64Array(NF), _GC = new Float64Array(NF), _GN = new Float64Array(NF), _snapped = new Int32Array(NF), _UF = new Int32Array(NF), _GID = new Int32Array(NF), _ROOT = new Int32Array(NF);
 const _SX = new Float64Array(NF), _SY = new Float64Array(NF), _SZ = new Float64Array(NF), _mode = new Uint8Array(NF), _capF = new Float64Array(NF), _flips = new Uint8Array(NF);
 _J[0] = 1; _J[7] = 1; _J[14] = 1;
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _vl = new THREE.Vector3();
 const _O = new THREE.Vector3(), _n = new THREE.Vector3(), _u = new THREE.Vector3(), _v = new THREE.Vector3();
 const _Ob = new THREE.Vector3(), _ub = new THREE.Vector3(), _vb = new THREE.Vector3();
 

@@ -20,8 +20,13 @@
 // its discs). phi and ext follow their targets like a damped spring
 // (FLEX_FREQ, FLEX_DAMP), so wood bounces when the load on it changes.
 //
-// Only rooted pieces deform. Wood that has just come away keeps its shape
-// relative to its new body for a moment and relaxes straight ("loose" entries).
+// All wood deforms, rooted or not (D194). A loose piece's bend is drawn about
+// its own body: a piece held by a fibre zone is clamped at the zone's face (its
+// root segment's base), any other piece bends about its mean position (the
+// rigid frame that best fits its bent wood, by mass), the way a free body
+// vibrates about its centre. Wood that has just come away keeps the bend it
+// had: its root's base starts where it was relative to the new body (e.off)
+// and eases to where it belongs from there.
 
 import { CFG } from '../config.js';
 import { segAxis, segLen, lerp3, segMass } from './world.js';
@@ -86,20 +91,68 @@ export class Flex {
   }
 
   /**
-   * Wood that has just parted from the tree (segments ids; its new body starts at frame `root`) keeps the
-   * shape it had relative to that body for a moment and relaxes straight, instead of snapping straight.
+   * Wood that has just parted (segments ids; its new body starts at frame `root`, in the old body's coordinates)
+   * keeps the bend it had: every segment keeps its tilt and stretch, and the root segment's base starts where it
+   * was relative to the new body (e.off), easing from there to where it belongs (update). D194: it went on to
+   * relax straight and never bent again.
    */
-  release(ids, root) {
+  release(ids, root, face = null) {
     const iq = root ? [-root.q[0], -root.q[1], -root.q[2], root.q[3]] : null;
     const rel = (f) => (iq ? { q: qmul(iq, f.q), t: rot(iq, [f.t[0] - root.t[0], f.t[1] - root.t[1], f.t[2] - root.t[2]]) } : { q: f.q.slice(), t: f.t.slice() });
     const set = new Set(ids);
-    for (const id of ids) { const e = this.st.get(id); if (e && !e.loose) { e.tip = rel(e.tip); e.loose = true; } }
     for (const id of ids) {
-      const e = this.st.get(id); if (!e) continue;
-      const s = this.world.segs.get(id), pe = s && set.has(s.parent) ? this.st.get(s.parent) : null;
-      e.base = pe ? pe.tip : IDENT;                    // shares its parent's (fading) tip disc
+      const s = this.world.segs.get(id);
+      let e = this.st.get(id);
+      // (a root cut part way along a segment is new wood: it starts at the face, `face` in the old coordinates)
+      if (!e && face && s && !set.has(s.parent)) { const o = rel(face); this.st.set(id, { phi: [0, 0, 0], vel: [0, 0, 0], ext: 0, extV: 0, base: o, tip: o, off: o, ax: segAxis(s), L: segLen(s), a: s.a }); continue; }
+      if (!e) continue;
+      if (e.loose) { this.st.delete(id); continue; }
+      if (!(s && set.has(s.parent))) { e.off = rel(e.base); e.base = e.off; }
+      if (e.pbase && !(s && set.has(s.parent))) e.pbase = e.off;
+      e.tip = rel(e.tip);
     }
     this.ver++;
+  }
+
+  /**
+   * A free piece's bend about its mean position (D194). Its shape is worked out from its root segment's base, as
+   * if clamped there; then the whole piece is moved by the small rigid turn and shift that puts its bent wood's
+   * mass back where its straight wood's is, on average, so a log resting on two supports sags in the middle
+   * instead of swinging its far end down from the root. That frame becomes the root's base (on top of e.off).
+   */
+  meanFrame(segs, root) {
+    let M = 0; const c = [0, 0, 0], d = [0, 0, 0], pts = [];
+    for (const s of segs) {
+      const m = segMass(s) + (s.leaf || 0); if (!(m > 0)) continue;
+      for (const t of [0.25, 0.75]) {
+        const x = lerp3(s.a, s.b, t), y = frameApply(this.at(s.id, t), x);
+        pts.push([m / 2, x, y]); M += m / 2;
+        for (let k = 0; k < 3; k++) { c[k] += m / 2 * x[k]; d[k] += m / 2 * (y[k] - x[k]); }
+      }
+    }
+    if (!(M > 0)) return;
+    for (let k = 0; k < 3; k++) { c[k] /= M; d[k] /= M; }
+    // the turn th (small) that best takes the bent wood back: I th = -sum m r x (y - x - d), I about c
+    const I = [0, 0, 0, 0, 0, 0, 0, 0, 0], h = [0, 0, 0];
+    for (const [m, x, y] of pts) {
+      const r = [x[0] - c[0], x[1] - c[1], x[2] - c[2]], u = [y[0] - x[0] - d[0], y[1] - x[1] - d[1], y[2] - x[2] - d[2]], rr = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) I[a * 3 + b] += m * ((a === b ? rr : 0) - r[a] * r[b]);
+      const q = cross(r, u); h[0] -= m * q[0]; h[1] -= m * q[1]; h[2] -= m * q[2];
+    }
+    const tr = I[0] + I[4] + I[8]; for (let a = 0; a < 3; a++) I[a * 4] += 1e-3 * tr + 1e-9;      // (about its own axis a stick has none)
+    const th = solve3(I, h); if (!th) return;
+    const e = this.st.get(root.id), q = quatFromVec(th), rc = rot(q, c);
+    // move by: turn th about c, then back by the mean shift
+    const F = { q, t: [c[0] - rc[0] - d[0], c[1] - rc[1] - d[1], c[2] - rc[2] - d[2]] };
+    const B = e.base, bt = rot(F.q, B.t);
+    e.base = { q: qmul(F.q, B.q), t: [bt[0] + F.t[0], bt[1] + F.t[1], bt[2] + F.t[2]] };
+    // every segment's frames follow (each child's base is its parent's tip)
+    const order = segs;
+    for (const s of order) {
+      const g = this.st.get(s.id); if (!g || g.loose) continue;
+      if (s !== root) { const ps = this.world.segs.get(s.parent); const pg = this.st.get(s.parent); if (pg && ps && ps.piece === s.piece) { const atBase = Math.abs(s.a[0] - ps.a[0]) + Math.abs(s.a[1] - ps.a[1]) + Math.abs(s.a[2] - ps.a[2]) < 1e-4; g.base = atBase ? this.at(s.parent, 0) : pg.tip; } }
+      g.tip = this.at(s.id, 1);
+    }
   }
 
   /**
@@ -149,8 +202,11 @@ export class Flex {
     }
   }
 
-  /** plane(seg) -> [e0, e1, e2], the bundle's strain plane, or null. */
-  update(dt, plane) {
+  /**
+   * plane(seg) -> [e0, e1, e2], the bundle's strain plane, or null. clamped: the root segments of loose pieces that
+   * a fibre zone holds (their base is the zone's face); every other loose piece bends about its mean position.
+   */
+  update(dt, plane, clamped = null) {
     const w = this.world, om = CFG.FLEX_FREQ, damp = 2 * CFG.FLEX_DAMP * om;
     const steps = Math.max(1, Math.ceil(dt * om / 0.25)), h = dt / steps;
     const seen = new Set(), fade = Math.exp(-dt * 5);
@@ -164,9 +220,10 @@ export class Flex {
       if (!w.segs.has(id) || (Math.abs(e.tip.q[3]) > 0.9999995 && Math.hypot(e.tip.t[0], e.tip.t[1], e.tip.t[2]) < 5e-4)) this.st.delete(id);
     }
     for (const piece of w.pieces.values()) {
-      if (!piece.fixed) continue;
+      const segs = w.segsOf(piece.id), free = [];
+      if (!segs.length) continue;
       this.frequencies(piece.id);
-      for (const s of w.segsOf(piece.id)) {
+      for (const s of segs) {
         seen.add(s.id);
         let e = this.st.get(s.id);
         if (e && e.loose) e = null;
@@ -193,18 +250,45 @@ export class Flex {
           e.extV += (om * om * (tx - e.ext) - damp * e.extV) * h;
           const d = e.extV * h; e.ext += d; moved += Math.abs(d);
         }
-        const pe = s.parent >= 0 ? this.st.get(s.parent) : null;
+        const ps0 = s.parent >= 0 ? w.segs.get(s.parent) : null, pe = ps0 && ps0.piece === s.piece ? this.st.get(s.parent) : null;
         // a child grows from its parent's tip, except the half of a lengthwise split, which hangs from its parent's base
-        const ps = pe ? w.segs.get(s.parent) : null, atBase = ps && Math.abs(s.a[0] - ps.a[0]) + Math.abs(s.a[1] - ps.a[1]) + Math.abs(s.a[2] - ps.a[2]) < 1e-4;
-        e.base = pe ? (atBase ? this.at(s.parent, 0) : pe.tip) : IDENT;
+        const ps = pe ? ps0 : null, atBase = ps && Math.abs(s.a[0] - ps.a[0]) + Math.abs(s.a[1] - ps.a[1]) + Math.abs(s.a[2] - ps.a[2]) < 1e-4;
+        if (pe) { e.base = atBase ? this.at(s.parent, 0) : pe.tip; e.off = null; }
+        else if (piece.fixed) e.base = IDENT;
+        else {
+          // the root of a loose piece: where it was when it came away (e.off). Held by a zone it stays there, the
+          // zone's face; free, it eases to the body's frame moved to the wood's mean position (below, once the rest
+          // of the piece has its shape)
+          // (held: the zone's face on the body is where its root's base was when it formed, so it stays there; the
+          // body itself was turned to fit the bent wood, structure.bentPose)
+          const held = clamped && clamped.has(s.id);
+          if (e.off && !held) { fadeFrame(e.off, fade); if (Math.abs(e.off.q[3]) > 0.9999995 && Math.hypot(e.off.t[0], e.off.t[1], e.off.t[2]) < 5e-4) e.off = null; }
+          e.base = e.off || IDENT;
+          if (!held) free.push(s);
+        }
         e.tip = this.at(s.id, 1);
       }
+      if (!piece.fixed && free.length === 1 && segs.length > 1) this.meanFrame(segs, free[0]);
     }
     for (const id of this.st.keys()) if (!seen.has(id)) { this.st.delete(id); moved = 1; }
     if (moved > 1e-7) this.ver++;                        // lets the view skip redrawing wood that has not moved
   }
 }
 
+function fadeFrame(f, k) {
+  for (let i = 0; i < 3; i++) { f.q[i] *= k; f.t[i] *= k; }
+  const n = Math.hypot(f.q[0], f.q[1], f.q[2], f.q[3]); for (let i = 0; i < 4; i++) f.q[i] /= n;
+}
+function solve3(A, b) {
+  const [a, b1, c, d, e, f, g, h, i] = A;
+  const det = a * (e * i - f * h) - b1 * (d * i - f * g) + c * (d * h - e * g);
+  if (!(Math.abs(det) > 1e-30)) return null;
+  return [
+    (b[0] * (e * i - f * h) - b1 * (b[1] * i - f * b[2]) + c * (b[1] * h - e * b[2])) / det,
+    (a * (b[1] * i - f * b[2]) - b[0] * (d * i - f * g) + c * (d * b[2] - b[1] * g)) / det,
+    (a * (e * b[2] - b[1] * h) - b1 * (d * b[2] - b[1] * g) + b[0] * (d * h - e * g)) / det,
+  ];
+}
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** A segment's bending stiffness EI (N m^2) from its intact fibres, at the mean of the tension and compression moduli. */
 export function bendStiffness(s) {

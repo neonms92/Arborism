@@ -96,6 +96,16 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Loose wood strains, bends and cracks (D194, 2026-12-04)
+
+Wood beyond a fibre zone, a falling tree and logs on the ground now carry loads, bend and show strain colours like
+standing wood. To check in game (bark hidden): crack a limb near the trunk with weight on it; the wood beyond the
+crack stays coloured and keeps bending as the load grows. Fell a tree with limbs: limbs that hit the ground first
+snap. Wood a zone holds bends but does not crack again (tried; it shattered limbs into short pieces); free wood cracks
+at its full strength (`LOOSE_ZONE_AT`). Stiffness: at defaults the engine is about 3.5 times softer than real green
+wood (FM-67), so nothing in the bending chain is too stiff; the rigid wood past a zone was what looked stiff. Smoke
+as main except FM-13 by 0.04 degrees (D194). Not played by a person.
+
 ## Water balloons stretch and burst (D190, 2026-12-04)
 
 - Balloons are balls up to 100 L and stretch into a teardrop, narrow at the neck, by 1000 L (1.1 m wide, 1.9 m tall).
