@@ -3893,3 +3893,27 @@ flight), as thick as it must be to carry `BAG_DRAIN` at that speed. Each bag's j
 **My choices (unreviewed):** `BAG_SPRAY_V` 5 m/s (about 2.5 m of throw on level ground; a real 2 cm neck at 15 L/s would
 be ~50 m/s), the direction per bag, the jet passes through whatever is in its way and wets nothing. Drawn only: the
 host's rules are unchanged.
+
+## D197 — Default wood is green northern red oak (2026-12-04)
+
+**Owner's ask:** pick one species and set the default wood to its real green-wood values from the USDA Wood
+Handbook, named in the Tab menu.
+
+**Values** (Wood Handbook 1999, Table 4-3a, northern red oak, green): specific gravity 0.56, MOR 57 MPa,
+MOE 9.3 GPa, compression parallel (maximum crushing) 23.7 MPa, shear parallel 8.3 MPa. Set as `MOR`, `COMP`,
+`SHEAR`; the fibre strains are `TENS_STRAIN = MOR / MOE = 0.00613` and `COMP_STRAIN = COMP / MOE = 0.00255`, so
+the wood is 9.3 GPa in tension and in compression (it was 5 and 1.33 GPa). `DENSITY` 980 kg/m3 = 0.56 x (1 + 75%
+green moisture). The Tab menu's wood section is titled with the species.
+
+**What it does:** FM-67 now sags like real 8–9 GPa wood (it was ~3.5x softer). A 38 cm limb first crushes on its
+underside (a fibre zone) at 23.7 MPa x S = 128 kN m and breaks at the fully plastic moment, 310 kN m, which is
+MOR x S to 1%: 3,000 kg breaks it about 10.4 m out (less the limb's own weight), against 5.5 m before.
+
+**Findings, not loosened:** the stiffer, stronger wood changes felling. In smoke, hinges release at about 44°
+instead of 92° (FM-13 at 4 rows fine, FM-20 fails: with 4 cm fibres the hinge never releases), FM-16's butt slides
+5.5 m, FM-06 jumps where a patch forms, FM-68 and FM-13 trip INV-3 (a piece flung faster than free fall:
+stronger wood stores more strain energy before it snaps). FM-06 and FM-13 pass with the old compression stiffness;
+FM-16, FM-20 and FM-68 follow the strength.
+
+**My choices (unreviewed):** northern red oak; 75% as the green moisture (heartwood 80%, sapwood 69%); MOR used as
+the fibres' tension strength as before.

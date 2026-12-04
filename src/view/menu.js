@@ -100,7 +100,7 @@ export const ROWS = [
   ['FOREST_DIST', 'Far tree line: distance (m)', 50, 2000, 10, 1],
   ['FOREST_DARK', 'Far tree line: darkness against the sky', 0, 1, 0.05, 1],
   ['FOREST_MIST', 'Far tree line: share of its height lost in the haze', 0, 1, 0.05, 1],
-  ['Wood fibres'],
+  ['Wood fibres: defaults are northern red oak, green (USDA Wood Handbook)'],
   ['MOR', 'Tension strength (MPa)', 2, 80, 1, 1e6, true],
   ['COMP', 'Crushing strength (MPa)', 1, 60, 1, 1e6, true],
   ['TENS_STRAIN', 'Tension deformation: stretch at full tension strength (% of length)', 0.05, 10, 0.05, 0.01],

@@ -510,3 +510,8 @@ shows up in the network box. Options, cheapest first:
    reversal of D3 that DESIGN.md risk 6 warns about.
 
 Recommendation: 1 now, 2 if climbing still feels late afterwards.
+
+
+## Default wood is green northern red oak (D197, 2026-12-04)
+
+USDA Wood Handbook values: MOR 57 MPa, MOE 9.3 GPa, crushing 23.7 MPa, shear 8.3 MPa, 980 kg/m3. Felling tests shifted (FM-06, FM-16, FM-20 fail; FM-13, FM-68 trip INV-3): see D197. Next: look at hinge release with the real values.
