@@ -1,13 +1,14 @@
 // The solid shape of wood, for collision (DESIGN.md 3.5; one shape for wood, step 2, D197). Pure: the sim makes
-// Rapier colliders from it (sim.addCollider), and the engine tests check it against the bark.
+// Rapier colliders from it (sim.addCollider).
 //
 // The wood is what the fibres say is there (model/bark.js fibreSpans), inside the bark skin (1.075 x the fibre
 // radius, as view/wood.js draws it), plus the collar where a branch flares into its parent. A segment is cut into
-// slices along its length at every cut face and trimmed end. A slice no fibre is missing from is one convex hull:
-// two rings round the stem, just outside the skin so the hull's flats touch it. A slice the saw has been through is
-// split into sectors round the stem, one hull each, made of the corners of the fibres' cells that are there, so a
-// notch is an open wedge, a kerf a gap and a lengthwise half a half. Hulls are convex, so a sector's hull fills in
-// any hollow inside its own sector and slice; sectors and slices are small enough that this stays near the bark.
+// slices along its length at every cut face and trimmed end. A slice no fibre is missing from is one round
+// cylinder at the bark's radius (one hull of two rings round the stem where a collar flares it). In a slice the saw
+// has been through, the fibres that end on the same faces (the same cut planes, or the slice's own ends) make one
+// hull each, made of the corners of their cells, so a notch is an open wedge, a kerf a gap and a lengthwise half a
+// half. Hulls are convex, so a group's hull fills in any hollow inside its own group and slice; each group is
+// bounded by flat faces, so this stays near the wood.
 
 import { CFG } from '../config.js';
 import { layout, bundleBasis } from './fibres.js';
@@ -56,15 +57,15 @@ function collarOf(world, s) {
 }
 
 /**
- * The convex hulls of segment s's wood: [{p: Float32Array of [x,y,z] points (piece-local, unbent), t: where along
- * the segment it sits (0..1, for placing it on bent wood), w: its share of the segment's wood (by fibre volume)}].
+ * The colliders of segment s's wood: [{p: Float32Array of [x,y,z] points (piece-local, unbent), t: where along
+ * the segment it sits (0..1, for placing it on bent wood), w: its share of the segment's wood (by fibre volume), cyl: for a round slice, {r, h (half height), c (centre), ax}}].
  * world: for the collar (optional). Empty when no wood is left.
  */
 export function hullsOf(s, world = null) {
   const f = s.f, L = segLen(s), ax = axisOf(s), { u, v } = bundleBasis(ax), Ly = layout(f.N, f.G), n = Ly.n, M = Ly.M;
   const rf = (z) => s.r0 + (s.r1 - s.r0) * clamp01(z / L);
   const at = (z, x, y) => { const r = rf(z); return [s.a[0] + ax[0] * z + (u[0] * x + v[0] * y) * r, s.a[1] + ax[1] * z + (u[1] * x + v[1] * y) * r, s.a[2] + ax[2] * z + (u[2] * x + v[2] * y) * r]; };
-  const thick = rf(L / 2) * SKIN > 0.1, sides = thick ? 12 : 8, out = 1 / Math.cos(Math.PI / sides);
+  const sides = rf(L / 2) * SKIN > 0.1 ? 12 : 8, out = 1 / Math.cos(Math.PI / sides);
   const col = collarOf(world, s);
 
   // what is left of each fibre, and the places along the segment where any of it starts or stops
@@ -110,16 +111,44 @@ export function hullsOf(s, world = null) {
 
   const slices = [];
   for (let k = 0; k + 1 < zs.length; k++) slices.push({ z0: zs[k], z1: zs[k + 1], full: full(zs[k], zs[k + 1]) });
-  // at most HULL_MAX hulls: fewer sectors first, then merge the shortest neighbouring slices
-  const cap = CFG.HULL_MAX || 24;
-  let S = thick ? 8 : 4;
-  const count = () => slices.reduce((c, q) => c + (q.full ? 1 : S), 0);
-  if (count() > cap) S = 4;
+  // In a slice the saw has been through, the fibres that end on the same faces (the same cut planes, or the slice's
+  // own ends) make one hull each: each such group's wood is bounded by flat faces, so its hull is close to it. (Split
+  // into sectors round the stem instead, a sector spanning the notch's face and the back cut filled the step between
+  // them with wood, and the stem pivoted on that: FM-10 fell 30° off its notch.)
+  const kerfAt = (i, z, up) => {
+    const sp = f.state[i] === 1 ? (f.sp && f.sp[i]) || [f.zmin[i], f.zmax[i]] : null, se = f.se && f.se[i];
+    if (sp) for (let k = up ? 0 : 1; k < sp.length; k += 2) if (Math.abs(sp[k] - z) < 1e-4) return se && se[k] >= 0 ? 'p' + se[k] : null;
+    return null;
+  };
+  const groupsOf = (q, quant = CLUSTER / 2) => {
+    const g = new Map();
+    for (let i = 0; i < n; i++) for (const [sa, sb] of spans[i]) {
+      const a = Math.max(sa, q.z0), b = Math.min(sb, q.z1);
+      if (b - a < 1e-4) continue;
+      // (an end not on a known plane, as a break leaves: by its height, in steps of `quant`)
+      const ka = a <= q.z0 + 1e-4 ? 'S' : kerfAt(i, a, false) || 'z' + Math.round(a / quant);
+      const kb = b >= q.z1 - 1e-4 ? 'S' : kerfAt(i, b, true) || 'z' + Math.round(b / quant);
+      const key = ka + '|' + kb;
+      let l = g.get(key); if (!l) g.set(key, l = []); l.push([i, a, b]);
+    }
+    return [...g.values()];
+  };
+  // (a slice with too many groups: coarser steps for ends on no known plane)
+  const grouped = (q, most) => { let qu = CLUSTER / 2, g = groupsOf(q, qu); while (g.length > most && qu < 1) g = groupsOf(q, qu *= 2); return g; };
+  // Each group is one hull: the convex hull of its fibres' cells, each cell from where its fibre starts to where it
+  // ends. (Cut into pie slices round the stem as well, with each slice's ends fitted to its fibres' ends, the felled
+  // stems fell further off their notches and the slices launched each other: FM-10 39/113 against 47/113.)
+  const parts = (q) => q.groups.map((l) => ({ l }));
+  for (const q of slices) if (!q.full) { q.groups = grouped(q, 8); q.parts = parts(q); }
+  // at most HULL_MAX colliders: past it, the shortest neighbouring slices merge
+  const cap = CFG.HULL_MAX || 32;
+  const count = () => slices.reduce((c, q) => c + (q.full ? 1 : q.parts.length), 0);
   while (count() > cap && slices.length > 1) {
     let best = 0, bl = Infinity;
     for (let k = 0; k + 1 < slices.length; k++) { const l = slices[k + 1].z1 - slices[k].z0; if (l < bl) { bl = l; best = k; } }
-    const a = slices[best], b = slices[best + 1];
-    slices.splice(best, 2, { z0: a.z0, z1: b.z1, full: a.full && b.full });
+    const a = slices[best], b = slices[best + 1], m = { z0: a.z0, z1: b.z1, full: a.full && b.full };
+    if (!m.full) { m.groups = grouped(m, 8); m.parts = parts(m); }
+    slices.splice(best, 2, m);
   }
 
   const hulls = [];
@@ -144,26 +173,16 @@ export function hullsOf(s, world = null) {
       }
       continue;
     }
-    // sectors round the stem: each fibre cell's corners that fall in the sector, at both ends of what is left of it
-    for (let k = 0; k < S; k++) {
-      const p0 = k / S * TAU, p1 = (k + 1) / S * TAU, pts = [];
-      let w = 0;
-      for (let i = 0; i < n; i++) {
+    // each group: the corners of its fibres' cells at both ends of each fibre (a cell on the axis: a ring of 8)
+    for (const { l } of q.parts) {
+      const pts = []; let w = 0;
+      for (const [i, a, b] of l) {
         const [ri, ro, hw, th] = cell(i);
-        // the part of the cell's angle range inside the sector
-        let c = th; const mid = (p0 + p1) / 2;
-        while (c - mid > Math.PI) c -= TAU; while (mid - c > Math.PI) c += TAU;
-        const a0 = Math.max(p0, c - hw), a1 = Math.min(p1, c + hw);
-        if (a1 <= a0 + 1e-6) continue;
-        for (const [sa, sb] of spans[i]) {
-          const a = Math.max(sa, q.z0), b = Math.min(sb, q.z1);
-          if (b - a < 1e-4) continue;
-          w += (b - a) * (a1 - a0) / (2 * hw);
-          for (const z of [a, b]) for (const r of ri > 0 ? [ri, ro] : [ro]) for (const g of [a0, a1]) pts.push(...at(z, r * Math.cos(g), r * Math.sin(g)));
-          if (ri === 0) { pts.push(...at(a, 0, 0), ...at(b, 0, 0)); }
-        }
+        w += b - a;
+        const cs = ri === 0 ? [...Array(8).keys()].map((j) => [ro, j / 8 * TAU]) : [[ri, th - hw], [ro, th - hw], [ro, th + hw], [ri, th + hw]];
+        for (const [r, g] of cs) { const x = r * Math.cos(g), y = r * Math.sin(g); pts.push(...at(a, x, y), ...at(b, x, y)); }
       }
-      if (pts.length >= 12 && w > 0) hulls.push({ p: Float32Array.from(pts), t, w });
+      if (w > 0) hulls.push({ p: Float32Array.from(pts), t, w });
     }
   }
   return hulls;
