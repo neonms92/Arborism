@@ -158,6 +158,16 @@ function spansAt(s, i, L, R, dx, dy, stem, keepEmpty) {
   return out;
 }
 
+/** The slope [dz/dx, dz/dy] (per m across the stem, in the bundle's u, v) of fibre i's wood where it ends at z:
+ *  its upper end (upper true) or its lower; as the bark and cut face are drawn there. R: the stem's radius there. */
+export function endSlope(s, i, L, z, R, upper) {
+  // (b.cg holds one slope a side: a fibre the saw has been through twice, as at a notch's mouth, has both cuts'
+  // edges on each side, and the later cut's slope tipped the earlier one's face: there, from its neighbours. The
+  // bark keeps the known slope there: fitted, FM-61 left more bark on steep cuts)
+  const f = s.f;
+  return slope(f, i, upper ? K0 : K1, L, z, R, f.state[i] === CUT && spansOf(f, i).length > 2);
+}
+
 const segLenOf = (q) => Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1], q.b[2] - q.a[2]);
 
 /**
@@ -165,9 +175,9 @@ const segLenOf = (q) => Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1], q.b[2] - q.
  * plane the saw cut in where the bundle knows it (f.cg); otherwise (a break, a scripted cut) a least-squares plane through the same edge of the fibres round it that have one near z (within a steep cut's
  * rise across them), held to at most 6 (80 degrees off square across the stem).
  */
-function slope(f, i, k, L, z, R) {
+function slope(f, i, k, L, z, R, fit = false) {
   // the plane the saw cut in, where it is known (D171)
-  const known = slopeOf(f, i, k === K0 || k === M0 || k === HI ? 0 : 1);
+  const known = !fit && slopeOf(f, i, k === K0 || k === M0 || k === HI ? 0 : 1);
   if (known) return known;
   const N = f.N, nb = neighbours(N, f.G)[i], cs = 2 * R / N, near = 6 * cs;
   let xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, m = 0;

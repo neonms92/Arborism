@@ -3992,3 +3992,55 @@ Solo and a second tab joining are clean.
 **My choices (unreviewed):** `TAIL_LEN` 1.5 (the plan's figure), the side fall-off and the fan; strength taken in
 the branch's hanging plane only; the facing fibres of a fork judged by more than 0.35 of the way toward the other
 stem; parent fibres swerve within 1.1 branch radii of the knot's line, over 1.2 branch radii up and down.
+
+## D200 — One shape for wood, step 4: tests of the one shape (2026-12-04)
+
+**Plan step 4:** test that wood collides where it is drawn, that a log with a flat rests on it, and that the grain
+through a union (D199) decides where a limb gives way.
+
+**New tests:** FM-70 (colliders against the drawn wood: whole, real-saw notch and kerf, slab, collar), FM-71 (a
+log with a flat sawn along it rolls onto the flat and stops on a ramp), FM-72 (a limb gives way just outside its
+collar; with its tails cut, at the union and sooner), FM-73 (a tight fork with included bark splits at the fork,
+sooner than a wide one). docs/TESTS.md has them.
+
+**Fixed, found by them:**
+- A limb never broke outside its collar. `insideStep` (D185) compared the stress inside a segment with its base's
+  raw stress, but a branch base holds `junctionStrength` times more: the inside of the limb was never weaker than
+  its base by that measure, so it broke at the next segment's base, further out and later. The base's stress now
+  counts over its union's strength. FM-72's 2 m, 12 cm limb now gives way 17 cm out at 1,007 N (before: 67 cm out
+  at 1,462 N); over its must points, 4–21 cm past the collar.
+- A notch's face stood out of its colliders by up to 11 cm. A cut slice's hull took each fibre's cell at one
+  height, the height of the fibre's centre, so a big outer-ring cell's corner stood below a sloped face, and the
+  hull of a group of cells stepped up the face ran under it. Each corner is now on the face as it is drawn, sloped
+  across the cell as the cut is (`bark.js endSlope`), and no further than the gap the saw left. Where the saw went
+  through a fibre twice (a notch's mouth) the slope comes from its neighbours: `seg.f.cg` keeps one slope a side,
+  so the later cut's slope had tipped the earlier one's face. The bark itself keeps the known slope there (fitted
+  from neighbours, FM-61 lost two points).
+- The collar's hulls bridged the hollow of the fillet under a branch by 7 cm: rings now every 0.4 of the branch's
+  radius up the flare (was 0.8 and 1.6).
+- A parent with no wood below it in its piece (a stub, a log's end) had a round end under it in the collar's
+  shape, so the collar's colliders reached below its sawn base. It ends flat there now, in `collarOf` and
+  `view/wood.js` alike.
+
+**Measuring:** Rapier's ray cast reports a flat convex hull (as a cut leaves) hit up to a centimetre beyond where
+its own point test says the hull ends, so FM-70 steps and halves on the point test. A ray grazing a sloped face
+is off by centimetres along it for a collider millimetres proud, so a ray off by more than the tolerance is
+measured again the shortest way.
+
+**FM-71's range:** on a steep slope a log whose flat starts uphill of where it touches rolls the long way round to
+it, and with most of a turn's speed behind it a shallow flat does not stop it (20°, flat 0.3 of the radius deep:
+9 m/s and 65 m down after 15 s), as it would not stop a real one. A log with a shallow flat 75° round can also rest on its
+round side on a gentle slope, its weight off centre holding it. The test keeps to slopes of 5–15° and flats that
+start within 45° of the ramp (explore 3–30°, ±90°).
+
+**My choices (unreviewed):** FM-70's tolerance, the larger of 8 % of the radius (the plan's) and one fibre cell
+corner to corner; FM-71's range as above; the collar ring spacing.
+
+**Measured (must ranges; step cost left out, as four runs at once slow every step), against main:** FM-70 21/21,
+FM-71 31/33, FM-72 25/25, FM-73 25/25. Unchanged: FM-04 7/49, FM-05 19/19, FM-06 21/25, FM-11 80/81, FM-12 28/49,
+FM-14 17/81, FM-17 21/21, FM-24 49/49, FM-61 31/33, FM-10 46/113. Better: FM-19 6/33 (main 5), FM-23 33/33 (32),
+FM-68 47/49 (46).
+
+**Finding, not loosened:** FM-71 fails on a 15° slope with a shallow flat (0.35 of the radius) started 45° round:
+the log rocks onto the flat with enough spin to roll over it and on. Its colliders have the flat (checked); whether
+a real log would stop there is not settled.

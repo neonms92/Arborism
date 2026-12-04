@@ -12,7 +12,7 @@
 
 import { CFG } from '../config.js';
 import { layout, bundleBasis } from './fibres.js';
-import { fibreSpans } from './bark.js';
+import { fibreSpans, endSlope } from './bark.js';
 
 const TAU = Math.PI * 2;
 const SKIN = 1.075;            // the bark's radius over the fibres' (view/wood.js skinOf)
@@ -25,9 +25,11 @@ const segLen = (s) => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[
 const axisOf = (s) => { const d = sub(s.b, s.a), l = Math.hypot(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
 /** Polynomial smooth minimum (view/wood.js): a fillet of size k where a and b meet. */
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
-function capsule(x, a, b, ra, rb) {
-  const ab = sub(b, a), l2 = dot(ab, ab) || 1e-9, t = clamp01(dot(sub(x, a), ab) / l2);
-  return Math.hypot(x[0] - a[0] - ab[0] * t, x[1] - a[1] - ab[1] * t, x[2] - a[2] - ab[2] * t) - (ra + (rb - ra) * t);
+function capsule(x, a, b, ra, rb, flat0 = false) {
+  const ab = sub(b, a), l2 = dot(ab, ab) || 1e-9, t0 = dot(sub(x, a), ab) / l2, t = clamp01(t0);
+  const d = Math.hypot(x[0] - a[0] - ab[0] * t, x[1] - a[1] - ab[1] * t, x[2] - a[2] - ab[2] * t) - (ra + (rb - ra) * t);
+  // flat0: a flat end at a instead of a round one
+  return flat0 && t0 < 0 ? Math.max(d, -t0 * Math.sqrt(l2)) : d;
 }
 /** The bark's radius along s, z m from its base. */
 export const skinR = (s, z, L = segLen(s)) => (s.r0 + (s.r1 - s.r0) * clamp01(z / L)) * SKIN;
@@ -38,7 +40,7 @@ export const skinR = (s, z, L = segLen(s)) => (s.r0 + (s.r1 - s.r0) * clamp01(z 
  * fillet from the union; null for a stem that carries on, a tight fork (included bark: a crease, no fillet), or a
  * branch too small to have one.
  */
-function collarOf(world, s) {
+export function collarOf(world, s) {
   if (!world || s.parent < 0) return null;
   const P = world.segs.get(s.parent);
   if (!P || P.piece !== s.piece || world.stemNext(P.id) === s.id) return null;
@@ -49,7 +51,9 @@ function collarOf(world, s) {
   if (reach < 0.2) return null;
   const J = P.b, cId = world.stemNext(P.id), C = cId !== undefined && cId !== null ? world.segs.get(cId) : null;
   const Lp = segLen(P), Ls = segLen(s);
-  const stemD = (x) => Math.min(capsule(x, P.a, P.b, skinR(P, 0, Lp), skinR(P, Lp, Lp)),
+  // (a parent with no wood below it in this piece ends flat there, as it is drawn: no round end under it)
+  const Q = world.segs.get(P.parent), flat = !Q || Q.piece !== P.piece || world.stemNext(Q.id) !== P.id;
+  const stemD = (x) => Math.min(capsule(x, P.a, P.b, skinR(P, 0, Lp), skinR(P, Lp, Lp), flat),
     C && C.piece === s.piece ? capsule(x, C.a, C.b, skinR(C, 0), skinR(C, segLen(C))) : Infinity);
   const fade = (x) => { const d = Math.hypot(x[0] - J[0], x[1] - J[1], x[2] - J[2]) / reach; if (d >= 1) return 0; if (d <= 0.4) return 1; const t = (d - 0.4) / 0.6; return 1 - t * t * (3 - 2 * t); };
   const k = 0.8 * rb, br = (x) => capsule(x, J, s.b, rb, skinR(s, Ls, Ls));
@@ -82,7 +86,9 @@ export function hullsOf(s, world = null) {
   for (const z of edges) { const c = cuts[cuts.length - 1]; if (c && z - c[1] < CLUSTER) c[1] = z; else cuts.push([z, z]); }
   const bounds = new Set([0, L]);
   for (const [a, b] of cuts) { bounds.add(a); bounds.add(b); }
-  if (col) for (const q of [0.8, 1.6]) { const z = q * col.rb; if (z < L - 0.05) bounds.add(z); }
+  // (rings every 0.4 of its radius up the flare: a hull between rings further apart bridged the hollow of the fillet
+  // under the branch and stood 7 cm proud of the drawn bark there, FM-70)
+  if (col) for (const q of [0.4, 0.8, 1.2, 1.6, 2.0]) { const z = q * col.rb; if (z < L - 0.05) bounds.add(z); }
   let zs = [...bounds].sort((a, b) => a - b).filter((z, k, a) => k === 0 || z - a[k - 1] > 1e-4);
 
   // is every fibre there all through z0..z1?
@@ -179,8 +185,20 @@ export function hullsOf(s, world = null) {
       for (const [i, a, b] of l) {
         const [ri, ro, hw, th] = cell(i);
         w += b - a;
+        // (an end the saw or a break left: each corner of the cell on the face as it is drawn, sloped across the
+        // cell as the cut is; at one height for the whole cell, a big outer cell's corner stood out of a notch's
+        // face, and the hull of a group's cells, stepped up the face, ran under it)
+        const ga = a > q.z0 + 1e-4 ? endSlope(s, i, L, a, rf(a), false) : null, gb = b < q.z1 - 1e-4 ? endSlope(s, i, L, b, rf(b), true) : null;
+        // (no further than the gap the saw left: a face does not run on past the cut that bounds it)
+        let lo = q.z0, hi = q.z1;
+        for (const [c, d] of spans[i]) { if (d <= a + 1e-4) lo = Math.max(lo, d); if (c >= b - 1e-4) hi = Math.min(hi, c); }
         const cs = ri === 0 ? [...Array(8).keys()].map((j) => [ro, j / 8 * TAU]) : [[ri, th - hw], [ro, th - hw], [ro, th + hw], [ri, th + hw]];
-        for (const [r, g] of cs) { const x = r * Math.cos(g), y = r * Math.sin(g); pts.push(...at(a, x, y), ...at(b, x, y)); }
+        for (const [r, g] of cs) {
+          const x = r * Math.cos(g), y = r * Math.sin(g), ox = x - Ly.X[i], oy = y - Ly.Y[i];
+          const za = ga ? Math.min(b, Math.max(lo, a + (ga[0] * ox + ga[1] * oy) * rf(a))) : a;
+          const zb = gb ? Math.max(za, Math.min(hi, b + (gb[0] * ox + gb[1] * oy) * rf(b))) : b;
+          pts.push(...at(za, x, y), ...at(zb, x, y));
+        }
       }
       if (w > 0) hulls.push({ p: Float32Array.from(pts), t, w });
     }

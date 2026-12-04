@@ -307,7 +307,10 @@ export class Structure {
       return Math.max((N / A + Mb / Sm) / CFG.MOR, (-N / A + Mb / Sm) / CFG.COMP);
     };
     const b0 = this.beam.get(s.id); if (!b0) return false;
-    const e0 = est(0, b0.F, b0.M);
+    // (the base of a branch is as strong as its union, junctionStrength: its stress counts against that, D200. Against
+    // the plain wood's, a collar's extra strength never moved a break out of the union: the limb still broke there,
+    // only later)
+    const e0 = est(0, b0.F, b0.M) / (s.parent >= 0 ? junctionStrength(this.sim.world, s) : 1);
     let best = e0, tb = 0, Fb = null;
     // (not within a diameter of its base, which its base's own check covers, nor within two of a fibre zone at its
     // top: that zone's patch already takes in that wood, D163)

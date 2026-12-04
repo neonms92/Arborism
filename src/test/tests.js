@@ -7,9 +7,10 @@
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE, TEST_DEFAULTS, DRONE_BITS } from '../config.js';
-import { segLen, segAxis, segMass, segRadius, lerp3 } from '../model/world.js';
+import { segLen, segAxis, segMass, segRadius, lerp3, junctionStrength } from '../model/world.js';
 import { layout, gridFor, kerfStrain, bundleBasis } from '../model/fibres.js';
-import { barkSpans, ownerOf } from '../model/bark.js';
+import { barkSpans, ownerOf, fibreSpans } from '../model/bark.js';
+import { collarOf } from '../model/shape.js';
 import { sawStep, segDist } from '../sim/saw.js';
 import { generateTree } from '../model/treegen.js';
 import { trunkOf } from '../model/stands.js';
@@ -379,6 +380,26 @@ async function loaderRun(env, p, place, offer) {
   m.hauled = +ctx.t.toFixed(2); m.truckKg = Math.round(w.loader.kg); m.dirt = (w.loader.dirt || []).length;
   await ctx.run(3, () => ld.phase === 'down');
   return m;
+}
+
+/**
+ * The real saw (sim/saw.js sawStep, full throttle) fed from A along f with its bar along b (world THREE vectors),
+ * until it has fed `dist` m or stops (pinched, or 20 s). As FM-61 drives it.
+ */
+async function sawFeed(ctx, A, f, b, dist) {
+  const sim = ctx.sim, len = CFG.BAR_LEN, A0 = A.clone();
+  const pl = { id: 1, body: { translation: () => ({ x: A.x + f.x * 0.5, y: A.y - CFG.EYE, z: A.z + f.z * 0.5 }) }, input: { pitch: 0, yaw: 0 }, pinchT: 0,
+    saw: { on: true, A: A.clone(), b: b.clone(), f: f.clone(), len, sy: 0, sp: 0, stuck: false, cutting: false, prog: new Map(), ropeT: 0 } };
+  let done = false;
+  const act = () => {
+    if (done) return;
+    sawStep(sim, pl, { lt: 1, rt: 1, sy: 0, sp: 0, yaw: 0 }, CFG.TICK, true, null);
+    if (!pl.saw.on || pl.saw.stuck || pl.saw.A.clone().sub(A0).dot(f) >= dist) done = true;
+  };
+  ctx.actions.push(act);
+  await ctx.run(20, () => done);
+  ctx.actions = ctx.actions.filter((x) => x !== act);
+  return pl.saw.A.clone().sub(A0).dot(f);
 }
 
 export const TESTS = [
@@ -1944,6 +1965,278 @@ export const TESTS = [
       is('every segment longer than 5 cm', m.lengths), is('N odd, 3 <= N <= GRID_MAX, = gridFor(r0)', m.grids), is('segment count <= SEG_CAP + one limb', m.capOk, m.segs),
       is('same seed and settings give the same segments', m.deterministic),
     ],
+  },
+
+  // ---------- one shape for wood (step 4, D200) ----------
+  {
+    id: 'FM-70', title: 'Wood collides where it is drawn: nothing passes through wood you can see, nothing rests on wood that is not there', time: 3,
+    params: {
+      SHAPE: P(list('whole', 'notch', 'kerf', 'slab', 'collar'), list('whole', 'notch', 'kerf', 'slab', 'collar'), 'notch'),
+      D: P([0.2, 0.6], [0.08, 0.9], 0.4, 'm'),
+    },
+    async run(env, p) {
+      // Rays from outside the wood in toward its axis, all round it and along the stretch the cut or union is in,
+      // against the wood's colliders. Where each should stop is where the wood is drawn: for a stem, the first
+      // fibre still there along the ray (model/bark.js fibreSpans; one in the outer ring wears bark, 1.075 x its
+      // radius); at a union, the bark's collar flare (model/shape.js collarOf, as view/wood.js draws it).
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, SKIN = 1.075;
+      const tanA = Math.tan(55 * DEG), dN = [1, 0, 0];
+      let m, h0, h1, R, branch = null;
+      if (p.SHAPE === 'collar') {
+        m = ctx.limb(2, p.D, 0.35, 0.6); R = p.D / 2;
+        branch = m.segs()[0].s;
+        h0 = 0; h1 = 0.75 * p.D + 2.5 * R;
+      } else {
+        m = ctx.stem(4, p.D, 0, 0, 0.9); const hc = 1.2; R = m.R(hc);
+        h0 = hc - 0.25; h1 = hc + 0.25;
+        // a notch and a kerf with the real saw, so their faces are the planes it cut in (as in play)
+        const bz = new THREE.Vector3(0, 0, 1), Rb = 1.075 * R;
+        if (p.SHAPE === 'notch') {
+          const qA = R - 0.3 * p.D, fl = new THREE.Vector3(-1, 0, 0), ft = new THREE.Vector3(-Math.cos(55 * DEG), -Math.sin(55 * DEG), 0);
+          await sawFeed(ctx, new THREE.Vector3(Rb + 0.05, hc, 0), fl, bz, Rb + 0.05 - qA);
+          const dt = (Rb - qA) / Math.cos(55 * DEG) + 0.05;
+          await sawFeed(ctx, new THREE.Vector3(qA, hc, 0).addScaledVector(ft, -dt), ft, bz, dt);
+          h1 = hc + 0.3 * p.D * tanA + 0.2;
+        }
+        if (p.SHAPE === 'kerf') await sawFeed(ctx, new THREE.Vector3(Rb + 0.05, hc, 0), new THREE.Vector3(-1, 0, 0), bz, Rb + 0.05 + 0.2 * R);
+        // a slab sawn off one side along the grain, 20 cm long
+        if (p.SHAPE === 'slab') m.cut((ov) => (dot(ov, dN) > 0.6 ? [hc, hc + 0.2] : null));
+      }
+      await ctx.run(0.5);
+      const wood = (c) => sim.colSeg.has(c.handle);
+      const plain = (x) => {
+        let d = Infinity;
+        for (const s of w.segs.values()) {
+          const ab = sub(s.b, s.a), l2 = dot(ab, ab) || 1e-9, t0 = dot(sub(x, s.a), ab) / l2, t = Math.min(1, Math.max(0, t0));
+          // (no round end where the wood simply stops: the stub's sawn-off base, a tip)
+          if ((t0 < 0 && s.parent < 0) || (t0 > 1 && ![...w.segs.values()].some((c) => c.parent === s.id))) continue;
+          d = Math.min(d, Math.hypot(x[0] - s.a[0] - ab[0] * t, x[1] - s.a[1] - ab[1] * t, x[2] - s.a[2] - ab[2] * t) - SKIN * (s.r0 + (s.r1 - s.r0) * t));
+        }
+        return d;
+      };
+      const col = branch ? collarOf(w, branch) : null;
+      // the bark's surface at the union: the collar's flare, else the plain skin
+      const barkF = (x) => Math.min(col ? col.F(x) : Infinity, plain(x));
+      // is x in the wood as it is drawn? (the collar's flare or the plain skin at a union; else the stem's fibres)
+      const drawn = (x) => {
+        if (branch) return barkF(x) < 0;
+        const hh = dot(sub(x, m.base), m.axis);
+        if (hh < 0 || hh > m.length) return false;
+        const e = m.segAt(hh), s = e.s, z = hh - e.h0, Rz = s.r0 + (s.r1 - s.r0) * z / e.L, { u, v } = bundleBasis(segAxis(s)), c = lerp3(s.a, s.b, z / e.L), o = sub(x, c);
+        const X = dot(o, u) / Rz, Y = dot(o, v) / Rz, rr = Math.hypot(X, Y), f = s.f, Ly = layout(f.N, f.G);
+        if (rr > SKIN) return false;
+        let best = -1, bd = Infinity;
+        for (let i = 0; i < Ly.n; i++) { const dd = (Ly.X[i] - X) ** 2 + (Ly.Y[i] - Y) ** 2; if (dd < bd) { bd = dd; best = i; } }
+        if (rr > 1 && Ly.ring[best] !== Ly.M - 1) return false;
+        return fibreSpans(s, best, e.L).some(([a, b]) => a <= z + 1e-4 && b >= z - 1e-4);
+      };
+      // the distance from x to the nearest point where test(point) holds, within tol (else tol + 1)
+      const near = (x, test) => {
+        let best = tol + 1;
+        const st = tol / 4;
+        for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) for (let k = -4; k <= 4; k++) {
+          const r = Math.hypot(i, j, k) * st;
+          if (r > tol || r >= best) continue;
+          if (test([x[0] + i * st, x[1] + j * st, x[2] + k * st])) best = r;
+        }
+        return best;
+      };
+      // where a ray in from o along -d first meets a wood collider: stepped and halved on Rapier's point test (its ray
+      // cast reports a flat hull, as a cut face leaves, up to a centimetre beyond where its point test ends it)
+      const inWood = (x) => { let hit = false; sim.rapier.intersectionsWithPoint(x, () => { hit = true; return false; }, undefined, undefined, undefined, undefined, wood); return hit; };
+      const solidAlong = (o, d, len) => {
+        const P = (t) => ({ x: o.x - d[0] * t, y: o.y - d[1] * t, z: o.z - d[2] * t });
+        let t = 0;
+        for (; t < len; t += 0.008) if (inWood(P(t))) break;
+        if (t >= len) return len;
+        let t0 = Math.max(0, t - 0.008), t1 = t;
+        for (let k = 0; k < 6; k++) { const tm = (t0 + t1) / 2; if (inWood(P(tm))) t1 = tm; else t0 = tm; }
+        return t1;
+      };
+      // (the plan's 8 % of the radius, or the drawn wood's own grain: a fibre's cell, corner to corner)
+      const N0 = m.segAt((h0 + h1) / 2).s.f.N, errs = [], tol = Math.max(0.08 * R, Math.SQRT2 * 2 * R / N0);
+      let worstIn = 0, worstOut = 0, nIn = 0, nOut = 0, n = 0;
+      // (between the cut planes, not on them: on a cut face itself the wood is both there and not)
+      for (let h = h0 + 0.005; h <= h1 + 1e-9; h += 0.01) {
+        for (let k = 0; k < 24; k++) {
+          const ang = (k + 0.5) / 24 * Math.PI * 2;
+          let q, d, rv = null;
+          const ax = m.axis, e = m.segAt(h), s = e.s, z = Math.min(e.L, Math.max(0, h - e.h0)), { u, v } = bundleBasis(segAxis(s));
+          d = [u[0] * Math.cos(ang) + v[0] * Math.sin(ang), u[1] * Math.cos(ang) + v[1] * Math.sin(ang), u[2] * Math.cos(ang) + v[2] * Math.sin(ang)];
+          const c0 = lerp3(s.a, s.b, z / e.L);
+          q = c0;
+          if (branch) {
+            // the bark's surface along the ray: the collar's flare where there is one, else the plain skin
+            const F = barkF;
+            const far = 3 * R + 0.5;
+            // (a ray that starts inside other wood, the stub below, is no test of this union)
+            if (F([q[0] + d[0] * far, q[1] + d[1] * far, q[2] + d[2] * far]) < 0.01) continue;
+            for (let r = far; r > -far; r -= 0.002) { if (F([q[0] + d[0] * r, q[1] + d[1] * r, q[2] + d[2] * r]) < 0) { rv = r; break; } }
+          } else {
+            const f = s.f, Ly = layout(f.N, f.G), Rz = s.r0 + (s.r1 - s.r0) * z / e.L, dx = Math.cos(ang), dy = Math.sin(ang);
+            for (let r = 1; r > -1; r -= 0.004) {
+              const x = r * dx, y = r * dy;
+              let best = -1, bd = Infinity;
+              for (let i = 0; i < Ly.n; i++) { const dd = (Ly.X[i] - x) ** 2 + (Ly.Y[i] - y) ** 2; if (dd < bd) { bd = dd; best = i; } }
+              if (fibreSpans(s, best, e.L).some(([a, b]) => a <= z + 1e-4 && b >= z - 1e-4)) { rv = (Ly.ring[best] === Ly.M - 1 && r > 0 ? SKIN : r) * Rz; break; }
+            }
+          }
+          if (rv === null) continue;
+          const far = 3 * R + 0.5, o = { x: q[0] + d[0] * far, y: q[1] + d[1] * far, z: q[2] + d[2] * far };
+          const rc = far - solidAlong(o, d, 2 * far);
+          // how far off, the shortest way: a ray that grazes a sloped face meets a collider standing a few millimetres
+          // proud of it centimetres along the ray (only worked out where the ray says it is off by more than tol)
+          let err = rc - rv;
+          const P = (r) => [q[0] + d[0] * r, q[1] + d[1] * r, q[2] + d[2] * r];
+          if (err > tol) err = Math.min(err, near(P(rc - 0.002), drawn));
+          else if (-err > tol) err = -Math.min(-err, near(P(rv - 0.002), (x) => inWood({ x: x[0], y: x[1], z: x[2] })));
+          n++;
+          if (-err > worstIn) worstIn = -err;
+          if (err > worstOut) worstOut = err;
+          if (-err > tol) nIn++;
+          if (err > tol) nOut++;
+          errs.push(err);
+        }
+      }
+      return { n, tol: +tol.toFixed(4), worstIn: +worstIn.toFixed(4), worstOut: +worstOut.toFixed(4), nIn, nOut, cols: [...w.segs.values()].reduce((a, s) => a + sim.colsOf(s.id).length, 0) };
+    },
+    judge: (m) => [
+      ge('rays checked', m.n, 100),
+      le('nothing passes through wood you can see: deepest a collider sits inside the drawn wood (m)', m.worstIn, m.tol),
+      le('nothing rests on wood that is not there: furthest a collider stands out from the drawn wood (m)', m.worstOut, m.tol),
+    ],
+    view: (p) => ({ target: [0, 1.2, 0], dist: 2 + p.D * 3, yaw: 0.6, pitch: 0.2 }),
+  },
+  {
+    id: 'FM-71', title: 'A log with a flat sawn along it rolls down a slope onto its flat and stops there', time: 16,
+    params: {
+      SLOPE: P([5, 15], [3, 30], 12, '°'), D: P([0.2, 0.5], [0.1, 0.8], 0.35, 'm'),
+      DEPTH: P([0.35, 0.6], [0.15, 0.8], 0.4, '× R'), START: P([-45, 45], [-90, 90], 30, '°'),
+    },
+    async run(env, p) {
+      // A 2 m log lies across a ramp (fixed, friction 0.8) with a slab sawn off one side all along it, DEPTH of
+      // the way in to the axis, the flat facing START round from straight down the ramp's normal. Let go, it rolls
+      // until the flat comes round to the ramp, and stops on it (it tips off a flat only past the angle the
+      // flat's edge makes with the axis, acos(1 - DEPTH): 66° at 0.6). Before (D197) it collided as a whole round
+      // log and rolled on for ever. (Kept to gentler slopes and flats starting within 90° of the ramp: on a steep
+      // slope a log whose flat is uphill of where it touches rolls the long way round to it, and with a turn's speed
+      // behind it a shallow flat does not stop it, as it would not stop a real one.)
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, R = p.D / 2, th = p.SLOPE * DEG;
+      const nrm = [Math.sin(th), Math.cos(th), 0];
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -th);
+      // (the ramp's top passes through (0, Y0, 0), high enough that its lower end is clear of the flat ground)
+      // (and long enough downhill, 60 m, that a log that does not stop on its first pass is not caught by the flat
+      // ground past its end)
+      const Y0 = 30;
+      sim.rapier.createCollider(sim.R.ColliderDesc.cuboid(70, 0.5, 4).setTranslation(-0.5 * nrm[0] + 60 * nrm[1], Y0 - 0.5 * nrm[1] - 60 * nrm[0], 0).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setFriction(0.8));
+      const c = [nrm[0] * (1.075 * R + 0.01), Y0 + nrm[1] * (1.075 * R + 0.01), 0];
+      const ids = ctx.plant([{ parent: -1, a: [c[0], c[1], -1.1], b: [c[0], c[1], -1], r0: R, r1: R },
+        { parent: 0, a: [c[0], c[1], -1], b: [c[0], c[1], 0], r0: R, r1: R }, { parent: 1, a: [c[0], c[1], 0], b: [c[0], c[1], 1], r0: R, r1: R }]);
+      const segs = ids.slice(1).map((id) => w.segs.get(id));
+      // the flat's outward direction: START round from -nrm, about the log's axis (+z)
+      const st = p.START * DEG, flat = [-nrm[0] * Math.cos(st) + nrm[1] * Math.sin(st), -nrm[1] * Math.cos(st) - nrm[0] * Math.sin(st), 0];
+      for (const s of segs) {
+        const Ly = layout(s.f.N, s.f.G), { u, v } = bundleBasis([0, 0, 1]), du = dot(u, flat), dv = dot(v, flat), L = segLen(s), i2 = [], z2 = [];
+        for (let i = 0; i < Ly.n; i++) if (Ly.X[i] * du + Ly.Y[i] * dv > 1 - p.DEPTH) { i2.push(i, i); z2.push(0, L); }
+        if (i2.length) sim.emit({ t: 'cut', seg: s.id, i: i2, z: z2 });
+      }
+      sim.emit({ t: 'split', seg: ids[1], at: 0, newPiece: w.newId() });
+      sim.emit({ t: 'rmpiece', piece: w.segs.get(ids[0]).piece });
+      sim.outbox.length = 0;
+      const piece = segs[0].piece, body = () => sim.bodies.get(piece);
+      body().wakeUp();
+      const x0 = body().worldCom().x;
+      let still = null;
+      ctx.hooks.push((cx) => {
+        const b = body(); if (!b) return;
+        const vl = b.linvel(), av = b.angvel(), sp = Math.hypot(vl.x, vl.y, vl.z) + R * Math.hypot(av.x, av.y, av.z);
+        if (sp < 0.03) { if (still === null) still = cx.t; } else still = null;
+      });
+      await ctx.run(15, (cx) => still !== null && cx.t - still > 1.5);
+      const b = body(), rq = b.rotation(), fq = new THREE.Vector3(...flat).applyQuaternion(new THREE.Quaternion(rq.x, rq.y, rq.z, rq.w));
+      const facing = Math.acos(Math.max(-1, Math.min(1, -(fq.x * nrm[0] + fq.y * nrm[1] + fq.z * nrm[2])))) / DEG;
+      const vl = b.linvel();
+      return { rolled: +((b.worldCom().x - x0) / Math.cos(th)).toFixed(3), stopped: still !== null, facing: +facing.toFixed(1), speed: +Math.hypot(vl.x, vl.y, vl.z).toFixed(3),
+        edge: +(Math.acos(1 - p.DEPTH) / DEG).toFixed(1), slope: p.SLOPE };
+    },
+    judge: (m) => [
+      is('comes to rest', m.stopped, m.speed),
+      le('rests on its flat: the flat faces the slope within 20°', m.facing, 20),
+    ],
+    view: (p) => ({ target: [2, 0, 0], dist: 7, yaw: 0, pitch: 0.3 }),
+  },
+  {
+    id: 'FM-72', title: 'A limb loaded to breaking gives way just outside its collar; with its collar cut away, at the union and sooner', time: 40,
+    params: { L: P([1.5, 3], [1, 5], 2, 'm'), D: P([0.08, 0.2], [0.05, 0.35], 0.12, 'm'), ANGLE: P([-20, 30], [-45, 60], 0, '°') },
+    async run(env, p) {
+      // A limb of even thickness (so without the union's grain it is weakest right at the union) on a stub 1.5 x
+      // as thick, a weight at its tip ramped up over 20 s, twice: as grown, and with every tail of its grain cut
+      // where it leaves the limb (a flush cut into the collar that leaves the limb on: model/grain.js, D199).
+      const go = async (cutTails) => {
+        const ctx = await env.ctx(), sim = ctx.sim, m = ctx.limb(p.L, p.D, p.ANGLE * DEG, 1);
+        const s0 = m.segs()[0].s;
+        if (cutTails) { const n = s0.f.n; sim.emit({ t: 'tail', seg: s0.id, i: [...Array(n).keys()], d: new Array(n).fill(0) }); sim.outbox.length = 0; }
+        const Pmax = 6 * Math.max(50, limbYield(p.L, p.D)), t0 = ctx.t, Pof = (c) => Pmax * Math.min(1, (c.t - t0) / 20);
+        ctx.addLoad(m, p.L, (c) => [0, -Pof(c), 0], { weight: true });
+        let first = null;
+        const was = new Map([...m.segs(), ...m.stub.segs()].map((x) => [x.s.id, { h0: x.h0, L: x.L }])), limb = new Set(m.segs().map((x) => x.s.id));
+        ctx.hooks.push((c) => {
+          if (first || !c.splits.length) return;
+          // (where along the segment as it was before it split: the split has shortened it since)
+          const sp = c.splits[0], e = was.get(sp.seg);
+          first = { P: Pof(c), at: e ? e.h0 + sp.at * e.L : null, onLimb: limb.has(sp.seg) };
+        });
+        await ctx.run(22, () => first !== null);
+        return { first, k: junctionStrength(ctx.world, s0) };
+      };
+      const a = await go(false), b = await go(true);
+      // the collar: the parent's bark, and the flare past it (its fillet is 0.8 of the limb's bark radius, model/shape.js)
+      const collar = 1.075 * (0.75 * p.D / 2) + 0.8 * 1.075 * p.D / 2;
+      return { collar: +collar.toFixed(3), k: +a.k.toFixed(2), kCut: +b.k.toFixed(2),
+        at: a.first && a.first.onLimb ? +a.first.at.toFixed(3) : null, P: a.first ? +a.first.P.toFixed(0) : null,
+        atCut: b.first && b.first.onLimb ? +b.first.at.toFixed(3) : null, Pcut: b.first ? +b.first.P.toFixed(0) : null };
+    },
+    judge: (m) => [
+      is('as grown, it gives way', m.P !== null && m.at !== null, m.P),
+      ge('as grown, it gives way outside its collar (m out from the stub axis)', m.at ?? NaN, m.collar),
+      is('collar cut, it gives way at the union (within its collar)', m.atCut !== null && m.atCut < m.collar, m.atCut),
+      le('collar cut, it gives way at a lower load (x as grown)', m.Pcut !== null && m.P ? m.Pcut / m.P : NaN, 0.95),
+    ],
+    view: (p) => ({ target: [p.L / 2, p.L + 1, 0], dist: p.L * 1.6 + 1, yaw: 0, pitch: 0.1 }),
+  },
+  {
+    id: 'FM-73', title: 'A tight fork of two near-equal stems (included bark) splits at the fork, sooner than a wide fork', time: 50,
+    params: { D: P([0.12, 0.3], [0.06, 0.5], 0.18, 'm'), TIGHT: P([10, 22], [4, 25], 16, '°'), WIDE: P([50, 80], [40, 100], 60, '°') },
+    async run(env, p) {
+      // A rooted stub 1.25 x as thick, two stems 2 m long from its top, the same size, the angle between them TIGHT
+      // (under INCLUDED_ANGLE: bark is trapped between them) or WIDE. Ropes at their tips pull them apart, ramped up
+      // over 20 s. Where and at what pull does the wood first give way?
+      const go = async (deg) => {
+        const ctx = await env.ctx(), sim = ctx.sim, R = p.D / 2, list = [], h = deg / 2 * DEG;
+        const top = Ctx.chain(list, -1, [0, 0, 0], [0, 1, 0], 1.5, 1.25 * R, 1.25 * R);
+        const A = [Math.sin(h), Math.cos(h), 0], B = [-Math.sin(h), Math.cos(h), 0], base = [0, 1.5, 0];
+        const ia = list.length; Ctx.chain(list, top, base, A, 2, R, 0.7 * R);
+        const ib = list.length; Ctx.chain(list, top, base, B, 2, R, 0.7 * R);
+        const ids = ctx.plant(list);
+        const ma = new Member(ctx, base, A, 2, R, 0.7 * R), mb = new Member(ctx, base, B, 2, R, 0.7 * R);
+        const firsts = new Set([ids[ia], ids[ib]]);
+        const Pmax = 4 * Math.max(200, limbYield(2, p.D)), t0 = ctx.t, Pof = (c) => Pmax * Math.min(1, (c.t - t0) / 20);
+        ctx.addLoad(ma, 2, (c) => [Pof(c), 0, 0]);
+        ctx.addLoad(mb, 2, (c) => [-Pof(c), 0, 0]);
+        let first = null;
+        ctx.hooks.push((c) => { if (!first && c.splits.length) { const sp = c.splits[0]; first = { P: Pof(c), union: firsts.has(sp.seg) && sp.at < 0.02 }; } });
+        await ctx.run(22, () => first !== null);
+        return { first, k: [junctionStrength(ctx.world, ctx.world.segs.get(ids[ia])), junctionStrength(ctx.world, ctx.world.segs.get(ids[ib]))] };
+      };
+      const t = await go(p.TIGHT), wd = await go(p.WIDE);
+      return { tightUnion: !!(t.first && t.first.union), Ptight: t.first ? +t.first.P.toFixed(0) : null, kTight: t.k.map((x) => +x.toFixed(2)),
+        Pwide: wd.first ? +wd.first.P.toFixed(0) : null, wideUnion: !!(wd.first && wd.first.union), kWide: wd.k.map((x) => +x.toFixed(2)) };
+    },
+    judge: (m) => [
+      is('the tight fork gives way at the fork', m.tightUnion, m.Ptight),
+      le('...at a lower pull than the wide fork gives way anywhere (x)', m.Ptight !== null && m.Pwide !== null ? m.Ptight / m.Pwide : NaN, 0.8),
+    ],
+    view: (p) => ({ target: [0, 2.5, 0], dist: 5, yaw: 0, pitch: 0.1 }),
   },
 ];
 
