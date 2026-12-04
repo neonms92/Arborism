@@ -523,4 +523,4 @@ Recommendation: 1 now, 2 if climbing still feels late afterwards.
 
 ## Default wood is green northern red oak (D198, 2026-12-04)
 
-USDA Wood Handbook values: MOR 57 MPa, MOE 9.3 GPa, crushing 23.7 MPa, shear 8.3 MPa, 980 kg/m3. Felling tests shifted (FM-06, FM-16, FM-20 fail; FM-13, FM-68 trip INV-3): see D198. Next: look at hinge release with the real values.
+USDA Wood Handbook values: MOR 57 MPa, MOE 9.3 GPa, crushing 23.7 MPa, shear 8.3 MPa, 980 kg/m3. Smoke adds FM-06 and INV-3 in FM-20, FM-21, FM-23: see D198. Next: look at hinge release with the real values.

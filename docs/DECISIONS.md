@@ -3949,11 +3949,10 @@ green moisture). The Tab menu's wood section is titled with the species.
 underside (a fibre zone) at 23.7 MPa x S = 128 kN m and breaks at the fully plastic moment, 310 kN m, which is
 MOR x S to 1%: 3,000 kg breaks it about 10.4 m out (less the limb's own weight), against 5.5 m before.
 
-**Findings, not loosened:** the stiffer, stronger wood changes felling. In smoke, hinges release at about 44°
-instead of 92° (FM-13 at 4 rows fine, FM-20 fails: with 4 cm fibres the hinge never releases), FM-16's butt slides
-5.5 m, FM-06 jumps where a patch forms, FM-68 and FM-13 trip INV-3 (a piece flung faster than free fall:
-stronger wood stores more strain energy before it snaps). FM-06 and FM-13 pass with the old compression stiffness;
-FM-16, FM-20 and FM-68 follow the strength.
+**Findings, not loosened:** the stiffer, stronger wood changes felling: hinges release at about 44° instead of
+92°. Against main with D197's hulls, smoke adds FM-06 (the limb no longer holds the person) and INV-3 in FM-20,
+FM-21 and FM-23 (their shared felling scene flings a piece at 5.8 m/s; stronger wood stores more strain energy
+before it snaps). FM-13, FM-16 and FM-68 fail on that main too.
 
 **My choices (unreviewed):** northern red oak; 75% as the green moisture (heartwood 80%, sapwood 69%); MOR used as
 the fibres' tension strength as before.
