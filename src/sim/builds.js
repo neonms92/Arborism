@@ -25,6 +25,7 @@ import { CFG } from '../config.js';
 import { groundRange } from '../model/terrain.js';
 import { compose, regroup, partMass, breakForce, qrot, qmul, modProxies, buildDensity, SHED, FENCE, CAR } from '../model/builds.js';
 import { planYards, footprint } from '../model/yards.js';
+import { planWalls } from '../model/walls.js';
 import { generateTree } from '../model/treegen.js';
 import { trunkOf } from '../model/stands.js';
 import { SHAPE as CHIP_SHAPE, cageArc } from '../model/chipper.js';
@@ -93,7 +94,7 @@ export class Builds {
    * down a slope and its posts go deeper into the ground on the uphill side.
    */
   place() {
-    const sim = this.sim, w = sim.world, list = (this.planned || this.plan()).builds.map((b) => ({ ...b, id: w.newId(), p: b.p.slice() }));
+    const sim = this.sim, w = sim.world, P = this.planned || this.plan(), list = P.builds.map((b) => ({ ...b, id: w.newId(), p: b.p.slice() }));
     this.planned = null;
     for (const b of list) {
       const toW = (l) => { const r = qrot(b.q, l); return [b.p[0] + r[0], b.p[2] + r[2]]; };
@@ -119,7 +120,36 @@ export class Builds {
         } else b.p[1] = +g.hi.toFixed(4);
       }
     }
+    for (const b of this.walls(P, list)) list.push({ ...b, id: w.newId() });
     sim.emit({ t: 'builds', list });
+  }
+
+  /**
+   * Retaining walls along the ledges (model/walls.js, D204), on the finished ground, clear of everything the yard
+   * plan put down. list: the builds as they will go up.
+   */
+  walls(P, list) {
+    const sim = this.sim, t = sim.world.terrain; if (!t || !(CFG.TERRAIN_WALLS > 0)) return [];
+    const yaw = (q) => 2 * Math.atan2(q[1], q[3]), boxes = [], avoid = [];
+    for (const b of list) {
+      if (b.kind === 'house') { const W = b.h.nx * b.h.rw / 2, D = b.h.nz * b.h.rd / 2; boxes.push({ x: b.p[0], z: b.p[2], yaw: yaw(b.q), hx: W + 0.5, hz: D + 0.5 }); }
+      else if (b.kind === 'shed') boxes.push({ x: b.p[0], z: b.p[2], yaw: yaw(b.q), hx: SHED.W / 2 + 0.3, hz: SHED.D / 2 + 0.3 });
+      else if (b.kind === 'car') boxes.push({ x: b.p[0], z: b.p[2], yaw: yaw(b.q), hx: CAR.W / 2 + 0.3, hz: CAR.L / 2 + 0.3 });
+      else if (b.kind.startsWith('fence:')) {
+        const L = b.n * (b.span || FENCE[b.kind.slice(6)].SPAN) / 2, r = qrot(b.q, [L, 0, 0]);
+        boxes.push({ x: b.p[0] + r[0], z: b.p[2] + r[2], yaw: yaw(b.q), hx: L + 0.3, hz: 0.3 });
+      }
+    }
+    for (const A of P.areas || []) {
+      if (A.shape === 'circle') avoid.push({ x: A.x, z: A.z, r: A.r });
+      else boxes.push({ x: A.x, z: A.z, yaw: A.yaw || 0, hx: A.w / 2, hz: A.d / 2 });
+    }
+    for (const [x, z, , , d] of P.trees || []) avoid.push({ x, z, r: d / 2 + 0.5 });
+    for (const [x, z] of P.poles || []) avoid.push({ x, z, r: CFG.POLE_DIAMETER / 2 + 0.5 });
+    return planWalls(t, {
+      seed: CFG.TERRAIN_SEED, share: CFG.TERRAIN_WALLS, reach: CFG.YARD_EXTENT + CFG.YARD_LOT_MAX, avoid, boxes,
+      streets: P.streets, streetBlend: CFG.STREET_BLEND, trunk: this.trunkFoot(), trunkR: CFG.TREE_DIAMETER / 2 + 0.5,
+    });
   }
 
   body(id) { return this.bodies.get(id) || null; }
@@ -307,11 +337,23 @@ export class Builds {
       other: other && other.isDynamic() ? other : null, otherPre,
     };
     const { loose } = regroup(b, m.body, mi);
-    sim.awards.broke(b.kind === 'car' ? 'car' : m.shape === 'shed' ? 'shed' : m.shape === 'room' || m.shape === 'found' ? 'house' : 'fence', hit.o);   // a sticker for whoever sent it (D107)
-    sim.emit({
-      t: 'smash', b: bid, m: mi, at, parts: m.parts.map(() => w.newId()),
-      loose: loose.map((mods) => ({ body: w.newId(), mods, p: at.p, q: at.q })),
-    });
+    sim.awards.broke(b.kind === 'car' ? 'car' : b.kind === 'wall' ? 'fence' : m.shape === 'shed' ? 'shed' : m.shape === 'room' || m.shape === 'found' ? 'house' : 'fence', hit.o);   // a sticker for whoever sent it (D107)
+    const parts = m.parts.map(() => w.newId());
+    sim.emit({ t: 'smash', b: bid, m: mi, at, parts, loose: loose.map((mods) => ({ body: w.newId(), mods, p: at.p, q: at.q })) });
+    // a retaining wall: what of it starts inside the ground (its backfill, its footing) stays where it is (D204)
+    if (b.kind === 'wall') {
+      const list = [];
+      m.parts.forEach((pt, k) => {
+        const l = compose(m.p, m.q, pt.c, pt.q), f = compose(at.p, at.q, l.p, l.q);
+        let deep = 0;
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+          const c = qrot(f.q, [sx * pt.h[0], sy * pt.h[1], sz * pt.h[2]]);
+          deep = Math.max(deep, sim.groundY(f.p[0] + c[0], f.p[2] + c[2]) - (f.p[1] + c[1]));
+        }
+        if (deep > 0.03) list.push({ id: parts[k], p: f.p.map((v) => +v.toFixed(4)), q: f.q.map((v) => +v.toFixed(5)) });
+      });
+      if (list.length) sim.emit({ t: 'freeze', b: bid, list });
+    }
   }
 
   /** Calls fn(id, translation, rotation, awake) for every loose body (for snapshots). */

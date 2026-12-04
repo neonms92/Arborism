@@ -70,6 +70,7 @@ synced by different mechanisms (section 2).
 | `src/model/flex.js` | Elastic bending: per-segment frames from the bundles' stress planes | all |
 | `src/model/treegen.js` | Seeded tree generator → segment list | host |
 | `src/model/terrain.js` | The ground: seeded height field from a spec (hills, ledges, level pads); `heightAt`, `normalAt`, `slopeAt`, `range` | all |
+| `src/model/walls.js` | Retaining walls along the ledges: `planWalls` fits sections to the finished ground, clear of the yards' builds (D204) | host |
 | `src/model/fibres.js` | Fibre bundles: layout, severing, static load sharing (pure functions) | all (analysis host only) |
 | `src/sim/sim.js` | Host simulation: Rapier world, fixed step, orchestration, `emit` | host |
 | `src/sim/structure.js` | Beam pass, stiff bundles (static solve), live bundles (per-fibre springs, implicit solve) | host |
@@ -1276,8 +1277,25 @@ a `terrain` event and in the welcome; every machine builds the same grid from
 it. `world.terrain` null is flat ground at y = 0 (the slab the engine tests
 use: the harness keeps it, `Sim` option `terrain: true` turns it on).
 
-- **Hills**: three octaves of seeded gradient noise, about `TERRAIN_HILL_H`
-  high and `TERRAIN_HILL_W` from top to top.
+- **Hills**: three octaves of seeded gradient noise added together (noise, not
+  sine waves, so they never repeat): big swells `TERRAIN_HILL_H` from their
+  lowest troughs to their highest crests and `TERRAIN_HILL_W` from top to top,
+  smaller hills (`TERRAIN_HILL2_H/W`) and bumps (`TERRAIN_HILL3_H/W`) on them
+  (D204). A spec with only `hillH, hillW` (before D204) still builds the old
+  ground.
+- **Grade**: the whole ground falls `TERRAIN_GRADE` (m per m) toward the
+  compass bearing `TERRAIN_GRADE_DIR` (0 north = −z, 90 east = +x; 135 is
+  northwest to southeast); negative rises that way (D204).
+- **Retaining walls** (D204): `TERRAIN_WALLS` of the ledges (chosen per
+  stretch of sharp ledge face, seeded) get a wall of concrete blocks along
+  the face, a build of kind `wall` (6.6) with one module per ~1.6 m section.
+  `model/terrain.js ledgeLines` traces the faces (marching squares over the
+  ledge field); `model/walls.js planWalls` fits each section to the finished
+  ground (blocks on the lower ground in front of the face, soil backfill over
+  the face, top just above the upper ground) and leaves it out where a pad or
+  street has levelled the step or anything else stands there. A section
+  breaks at `WALL_BREAK_F`; whatever of it starts inside the ground (the
+  backfill, the footing) stays put, the blocks above fall.
 - **Ledges**: a stair over a second noise field, `TERRAIN_LEDGES` levels of
   `TERRAIN_LEDGE_H`: flat treads, and a riser (`TERRAIN_LEDGE_SHARP` of the
   gap between ledges, so about a cell wide) wherever the field crosses a

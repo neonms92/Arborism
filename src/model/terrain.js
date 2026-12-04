@@ -6,7 +6,11 @@
 //
 // spec = {seed, size, cell, hillH, hillW, ledges, ledgeH, ledgeW, ledgeSharp, pads}
 //   size, cell   m: a square grid size x size centred on the origin, a height every cell metres
-//   hillH, hillW m: rolling hills, about hillH high and hillW from one top to the next
+//   hills        [[h, w], ...] m: octaves of rolling hills, each rising about h from its lowest troughs to its
+//                highest crests, w from one top to the next (the first sets the swells, the rest roughen them)
+//                (hillH, hillW: the old form, before the octaves were tunable, still read)
+//   grade        m per m: the whole ground falls this much toward the compass bearing gradeDir (degrees,
+//                0 north = -z, 90 east = +x; 135 = from northwest to southeast). Negative: it rises that way.
 //   ledges       how many ledge levels across the ledge field (0 = no ledges)
 //   ledgeH       m, height of one ledge (a step in the ground)
 //   ledgeW       m, how far apart ledges wind (the scale of the field they follow)
@@ -35,6 +39,7 @@
 // diagonal), so heightAt is exactly the surface things collide with.
 
 const TAU = Math.PI * 2;
+const HILL_N = 1.2;        // an octave of noise2 spans about this from its lowest to its highest
 const RAMP = 0.3;          // riser width where a ledge has eased into a slope, as a fraction of the gap between ledges
 
 /** A seeded 2-D gradient noise, about -0.7..0.7. Integer hashing, so every machine gets the same field. */
@@ -55,28 +60,45 @@ function noise2(seed) {
 
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-/** The natural ground (before pads) for a spec: fn(x, z) -> y. */
-function naturalFn(s) {
+/** The fields the natural ground is made of: {raw(x, z) (not yet shifted to 0 at the origin), ledgeT(x, z), gap(x, z)}. */
+function fields(s) {
   const hills = noise2(s.seed | 0), ledgeN = noise2((s.seed | 0) + 7919), gapN = noise2((s.seed | 0) + 104729);
   const thr = (0.5 - Math.min(1, Math.max(0, s.ledgeGaps ?? 0))) * 0.7;   // the gap field is above this over about ledgeGaps of the ground
-  const hw = Math.max(1, s.hillW), lw = Math.max(1, s.ledgeW), e = Math.min(1, Math.max(1e-3, s.ledgeSharp));
+  const lw = Math.max(1, s.ledgeW), e = Math.min(1, Math.max(1e-3, s.ledgeSharp));
+  // Hill octaves: [height, spacing, x offset, z offset]. A spec from before the octaves were tunable (hillH, hillW
+  // only) gets the old fixed second and third octaves. One octave of the noise runs about -0.6..0.6 at its
+  // extremes, so HILL_N scales it to rise about `height` from its lowest troughs to its highest crests.
+  const oct = s.hills || (s.hillH ? [[s.hillH, s.hillW], [0.35 * s.hillH, s.hillW / 2.1], [0.12 * s.hillH, s.hillW / 4.3]].map(([h, w]) => [h * HILL_N, w]) : []);
+  const offs = [[0, 0], [17.3, -4.1], [-9.7, 23.9], [31.1, 7.7], [-21.5, -15.3]];
+  // The grade: the ground falls `grade` m per m toward the compass bearing gradeDir (degrees, 0 north = -z, 90 east = +x)
+  const gb = (s.gradeDir ?? 135) * Math.PI / 180, gx = Math.sin(gb), gz = -Math.cos(gb), G = s.grade || 0;
+  const ledgeT = (x, z) => {
+    const L = ledgeN(x / lw, z / lw) + 0.3 * ledgeN(2.3 * x / lw + 41.2, 2.3 * z / lw - 13.7);
+    return (L / 0.9 + 1) * 0.5 * s.ledges;
+  };
+  // where the gap field is high the riser widens to a walkable slope (about RAMP of the gap between ledges): 0 sharp .. 1 ramp
+  const gap = (x, z) => smooth((gapN(1.7 * x / lw - 3.1, 1.7 * z / lw + 8.3) - thr) / 0.12 + 0.5);
   const raw = (x, z) => {
-    let y = 0;
-    if (s.hillH) {
-      // three octaves; the first sets the hills, the rest roughen them a little
-      y += s.hillH * (hills(x / hw, z / hw) + 0.35 * hills(2.1 * x / hw + 17.3, 2.1 * z / hw - 4.1) + 0.12 * hills(4.3 * x / hw - 9.7, 4.3 * z / hw + 23.9));
-    }
+    let y = -G * (x * gx + z * gz);
+    oct.forEach(([h, w], i) => {
+      if (!h) return;
+      const o = offs[i % offs.length], k = Math.max(1, w);
+      y += h / HILL_N * hills(x / k + o[0], z / k + o[1]);
+    });
     if (s.ledges > 0 && s.ledgeH) {
       // a stair over a second field: flat treads, and a riser wherever the field crosses a level
-      const L = ledgeN(x / lw, z / lw) + 0.3 * ledgeN(2.3 * x / lw + 41.2, 2.3 * z / lw - 13.7);
-      // where the gap field is high the riser widens to a walkable slope (about RAMP of the gap between ledges)
-      const g = smooth((gapN(1.7 * x / lw - 3.1, 1.7 * z / lw + 8.3) - thr) / 0.12 + 0.5), ee = e + (Math.max(e, RAMP) - e) * g;
-      const t = (L / 0.9 + 1) * 0.5 * s.ledges, k = Math.floor(t), f = t - k;
+      const g = gap(x, z), ee = e + (Math.max(e, RAMP) - e) * g;
+      const t = ledgeT(x, z), k = Math.floor(t), f = t - k;
       y += s.ledgeH * (k + Math.min(1, Math.max(0, (f - (1 - ee)) / ee)));
     }
     return y;
   };
-  const y0 = raw(0, 0);
+  return { raw, ledgeT, gap, sharp: e };
+}
+
+/** The natural ground (before pads) for a spec: fn(x, z) -> y. */
+function naturalFn(s) {
+  const { raw } = fields(s), y0 = raw(0, 0);
   return (x, z) => raw(x, z) - y0;
 }
 
@@ -214,6 +236,66 @@ export class Terrain {
   }
 }
 
+/**
+ * The ledges' faces as lines on the ground: where the ledge field crosses each level (model of the natural
+ * ground, before pads and streets; the caller checks the finished ground). Marching squares over the grid, at
+ * `step` m. Each line is {pts: [[x, z]...], k (the level it steps up to)}; walking along pts, the upper side
+ * is toward (-dz, dx) from each step (dx, dz). Ledge faces that have eased into a walkable slope are
+ * left out (the line breaks there), so each line is one stretch of sharp ledge face.
+ */
+export function ledgeLines(t, step = t.cell, maxGap = 0.5) {
+  const s = t.spec; if (!(s.ledges > 0 && s.ledgeH)) return [];
+  const F = fields(s), n = Math.max(2, Math.round(2 * t.half / step)), N = n + 1, h = t.half;
+  const T = new Float64Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) T[i + j * N] = F.ledgeT(-h + j * step, -h + i * step);
+  let lo = Infinity, hi = -Infinity; for (const v of T) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const out = [];
+  for (let k = Math.max(1, Math.ceil(lo)); k <= Math.floor(hi); k++) {
+    const iso = k - F.sharp / 2;                          // the middle of the riser up to level k
+    // a crossing on each grid edge: key -> [x, z]; edges of cell (i, j): 0 bottom (z = i), 1 right (x = j + 1), 2 top, 3 left
+    const ekey = (i, j, d) => (d === 0 ? (i * N + j) * 2 : d === 1 ? (i * N + j + 1) * 2 + 1 : d === 2 ? ((i + 1) * N + j) * 2 : (i * N + j) * 2 + 1);
+    const tv = (i, j) => T[i + j * N] - iso;
+    const pt = (i0, j0, i1, j1) => { const a = tv(i0, j0), b = tv(i1, j1), f = a / (a - b); return [-h + (j0 + (j1 - j0) * f) * step, -h + (i0 + (i1 - i0) * f) * step]; };
+    const at = new Map(), link = new Map();
+    const seg = (ka, kb, pa, pb) => { at.set(ka, pa); at.set(kb, pb); (link.get(ka) || link.set(ka, []).get(ka)).push(kb); (link.get(kb) || link.set(kb, []).get(kb)).push(ka); };
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const c = [tv(i, j) > 0, tv(i, j + 1) > 0, tv(i + 1, j + 1) > 0, tv(i + 1, j) > 0];   // corners: bl, br, tr, tl
+      const edges = [];
+      if (c[0] !== c[1]) edges.push([ekey(i, j, 0), pt(i, j, i, j + 1)]);
+      if (c[1] !== c[2]) edges.push([ekey(i, j, 1), pt(i, j + 1, i + 1, j + 1)]);
+      if (c[2] !== c[3]) edges.push([ekey(i, j, 2), pt(i + 1, j + 1, i + 1, j)]);
+      if (c[3] !== c[0]) edges.push([ekey(i, j, 3), pt(i + 1, j, i, j)]);
+      if (edges.length === 2) seg(edges[0][0], edges[1][0], edges[0][1], edges[1][1]);
+      else if (edges.length === 4) { seg(edges[0][0], edges[1][0], edges[0][1], edges[1][1]); seg(edges[2][0], edges[3][0], edges[2][1], edges[3][1]); }
+    }
+    // chains: start from the ends (one link), then whatever is left is closed loops
+    const used = new Set(), chains = [];
+    const walk = (k0) => {
+      const ch = [k0]; used.add(k0);
+      for (let cur = k0; ;) { const nx = (link.get(cur) || []).find((x) => !used.has(x)); if (nx === undefined) break; used.add(nx); ch.push(nx); cur = nx; }
+      return ch;
+    };
+    for (const [key, l] of link) if (l.length === 1 && !used.has(key)) chains.push(walk(key));
+    for (const key of link.keys()) if (!used.has(key)) chains.push(walk(key));
+    for (const ch of chains) {
+      let pts = ch.map((key) => at.get(key));
+      // orient it: the upper side (t above iso) on the right of the walking direction
+      if (pts.length > 1) {
+        const a = pts[0], b = pts[1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const rx = -dz / L, rz = dx / L;                  // right of (dx, dz) with +y up: (-dz, dx)
+        if (F.ledgeT(m[0] + rx * 0.05, m[1] + rz * 0.05) < iso) pts = pts.reverse();
+      }
+      // break it where the face eases into a ramp
+      let cur = [];
+      for (const p of pts) {
+        if (F.gap(p[0], p[1]) > maxGap) { if (cur.length > 1) out.push({ pts: cur, k }); cur = []; } else cur.push(p);
+      }
+      if (cur.length > 1) out.push({ pts: cur, k });
+    }
+  }
+  return out;
+}
+
 /** A terrain from a spec, or null for flat ground. */
 export function makeTerrain(spec) { return spec ? new Terrain(spec) : null; }
 
@@ -221,7 +303,8 @@ export function makeTerrain(spec) { return spec ? new Terrain(spec) : null; }
 export function terrainSpec(CFG, pads = [], streets = [], root = { r: CFG.TREE_DIAMETER / 2, sink: CFG.ROOT_SINK }) {
   return {
     seed: CFG.TERRAIN_SEED, size: CFG.TERRAIN_SIZE, cell: CFG.TERRAIN_CELL,
-    hillH: CFG.TERRAIN_HILL_H, hillW: CFG.TERRAIN_HILL_W,
+    hills: [[CFG.TERRAIN_HILL_H, CFG.TERRAIN_HILL_W], [CFG.TERRAIN_HILL2_H, CFG.TERRAIN_HILL2_W], [CFG.TERRAIN_HILL3_H, CFG.TERRAIN_HILL3_W]],
+    grade: CFG.TERRAIN_GRADE, gradeDir: CFG.TERRAIN_GRADE_DIR,
     ledges: CFG.TERRAIN_LEDGES, ledgeH: CFG.TERRAIN_LEDGE_H, ledgeW: CFG.TERRAIN_LEDGE_W, ledgeSharp: CFG.TERRAIN_LEDGE_SHARP,
     ledgeGaps: CFG.TERRAIN_LEDGE_GAPS, pads,
     streets, streetSmooth: CFG.STREET_SMOOTH, streetBlend: CFG.STREET_BLEND, root,

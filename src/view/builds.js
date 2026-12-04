@@ -7,7 +7,8 @@ import { compose } from '../model/builds.js';
 
 const COLORS = {
   wall: 0x7a5534, door: 0x5e7f4a, floor: 0x8f6a42, post: 0x6b4a2c, roof: 0x3b3f44, rail: 0xb08a5a, picket: 0xc19a66, rough: 0xa39a8a,
-  found: 0x8d8a84, glass: 0xd4dee2,   // frosted: pale and opaque, no seeing in
+  found: 0x8d8a84, block: 0x9c968a, cap: 0xb3ada2, fill: 0x6e5a43,   // retaining walls: concrete blocks, their cap, the soil behind
+  glass: 0xd4dee2,   // frosted: pale and opaque, no seeing in
   // parked cars ('paint' is picked per car)
   tyre: 0x1c1c1e, cglass: 0x26313b, under: 0x2c2c2e, engine: 0x4b4d50, grille: 0x1f2022, bumper: 0x34363a, lamp: 0xf1eedc, tail: 0xa8221e, seat: 0x3b3632,
 };
