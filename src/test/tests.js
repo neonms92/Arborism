@@ -1366,8 +1366,8 @@ export const TESTS = [
     id: 'FM-65', title: 'A drone hangs a tether over a limb; a water bag on it weighs on the limb and never touches the ground; flying into the rope brings it down', time: 12,
     params: { W: P([5, 200], [0, 900], 60, 'L'), X: P([1, 2.5], [0.5, 2.8], 2, 'm') },
     async run(env, p) {
-      // a limb 3 m long and 20 cm thick, level, 4.5 m up. Player 1's drone flies (as the pilot's machine sends it) over
-      // the limb X m out and presses {tether}; a bag with W litres is tied on (as {interact} would after the hose).
+      // a limb 3 m long and 20 cm thick, level, 4.5 m up. Player 1's drone hovers (as the pilot's machine sends it) 2 m
+      // to the side of the limb, level with it, its reticle on the limb X m out, and presses {tether}; a bag with W litres is tied on (as {interact} would after the hose).
       // Then the drone flies level through the rope 2 m over the ground
       const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, pl = sim.players, m0 = ctx.limb(3, 0.2, 0);
       pl.add(1, 'Pilot', 0x3a9be8, [], false, [-6, 3]);
@@ -1375,14 +1375,16 @@ export const TESTS = [
       sim.drones.launch(pl.list.get(1));
       await ctx.run(0.1);
       const top = m0.pointAt(p.X).y + 0.1 + 0.5, q = pl.list.get(1);
-      let dr = [p.X, top, 0, 0, -0.3, 0, 0, 0, 0, 0], c = { ...q.input.c };
+      const ya = m0.pointAt(p.X).y + 0.05;                       // the camera sits 5 cm under the drone
+      let dr = [p.X, ya, 2, 0, 0, 0, 0, 0, 0, 0], c = { ...q.input.c };
       ctx.actions.push(() => { if (w.drones.has(1)) pl.setInput(1, { ...q.input, c: { ...c }, dr }); });
       await ctx.run(0.2);
       c = { ...c, tether: (c.tether || 0) + 1 };
       await ctx.run(0.2);
-      const t = w.water.tethers[0], m = { tether: !!t, tieUp: NaN, load: NaN, sag: NaN, clear: NaN, broke: false, down: false, dropped: false, kept: NaN };
+      const t = w.water.tethers[0], m = { tether: !!t, at: NaN, tieUp: NaN, load: NaN, sag: NaN, clear: NaN, broke: false, down: false, dropped: false, kept: NaN };
       if (!t) return m;
       const L0 = sim.water.layout(t), y0 = m0.pointAt(p.X).y;
+      m.at = +Math.hypot(L0.A.x - m0.pointAt(p.X).x, L0.A.z - m0.pointAt(p.X).z).toFixed(3);
       m.tieUp = +(L0.tie[1] - sim.groundY(L0.tie[0], L0.tie[2])).toFixed(3);
       const id = w.newId();
       sim.emit({ t: 'bag', id, c: 0, w: p.W, at: { t: t.id } });
@@ -1410,7 +1412,8 @@ export const TESTS = [
       return m;
     },
     judge: (m, p) => [
-      is('{tether} over the limb hangs a rope from it', m.tether, m.tether),
+      is('{tether} with the reticle on the limb hangs a rope from it', m.tether, m.tether),
+      le('...tied where the reticle was (m off, across)', m.at, 0.05),
       le('its end hangs at hand height (m over the ground)', Math.abs(m.tieUp - CFG.TETHER_END), 0.05),
       le('the bag weighs on the limb at the knot (kg)', Math.abs(m.load - p.W - CFG.BAG_M0), 0.01 * p.W + 0.01),
       ge('...and the limb gives under it (m)', m.sag, p.W >= 5 ? 1e-5 : -1e-3),

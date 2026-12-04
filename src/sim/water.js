@@ -1,8 +1,9 @@
 // Host only: tether ropes, water bags, the spigot and its garden hose (D187). The layout is world.water
 // (model/water.js), changed by events; here are the rules.
 //
-//   - A flying drone's {tether} puts a rope over the first wood thick enough straight below it (TETHER_REACH): tied
-//     round the underside of the bark, hanging to TETHER_END over the ground. A drone that flies into a tether rope
+//   - A flying drone's {tether} puts a rope on the wood at the camera's reticle (the first thing its aim meets, within
+//     TETHER_REACH; wood thinner than TETHER_MIN_R is passed by): tied round the underside of the bark at that spot,
+//     hanging to TETHER_END over the ground. Where the drone itself is does not matter. A drone that flies into a tether rope
 //     (or the rigging line) breaks, and so does the rope: its bags drop to the ground where they were (the remote
 //     untie). A running chain parts a tether rope as it does any rope.
 //   - Bags come off a chipper's bag rack, beside the tube salads ({interact}, empty, in the hand). In hand, {interact}
@@ -118,28 +119,33 @@ export class Water {
   }
 
   // ---- the drone's tether ----
-  /** The wood straight under drone pose d ([x, y, z...]) within TETHER_REACH that a tether goes over: {seg, P} or null. */
-  below(d) {
+  /** The wood at the reticle of drone pose d ([x, y, z, yaw, pitch...]) within TETHER_REACH that a tether goes on: {seg, P}
+   *  or null (the aim meets nothing, or something that is not wood first). The camera is where the view puts it. */
+  aimed(d, p) {
     const sim = this.sim, w = sim.world;
-    const o = { x: d[0], y: d[1] - CFG.DRONE_HH - 0.01, z: d[2] };
-    const hit = sim.rapier.castRay(new sim.R.Ray(o, { x: 0, y: -1, z: 0 }), CFG.TETHER_REACH, true, undefined, undefined, undefined, undefined,
-      (c) => { const s = w.segs.get(sim.colSeg.get(c.handle)); return !!s && Math.max(s.r0, s.r1) >= CFG.TETHER_MIN_R; });
+    const cp = Math.cos(d[4]), o = { x: d[0], y: d[1] - 0.05, z: d[2] };
+    const dir = { x: -Math.sin(d[3]) * cp, y: Math.sin(d[4]), z: -Math.cos(d[3]) * cp };
+    const hit = sim.rapier.castRay(new sim.R.Ray(o, dir), CFG.TETHER_REACH, true, undefined, undefined, undefined, p && p.body,
+      (c) => { const s = w.segs.get(sim.colSeg.get(c.handle)); return !s || Math.max(s.r0, s.r1) >= CFG.TETHER_MIN_R; });
     if (!hit) return null;
-    return { seg: sim.colSeg.get(hit.collider.handle), P: new THREE.Vector3(o.x, o.y - hit.timeOfImpact, o.z) };
+    const seg = sim.colSeg.get(hit.collider.handle);
+    if (!w.segs.get(seg)) return null;
+    const k = hit.timeOfImpact;
+    return { seg, P: new THREE.Vector3(o.x + dir.x * k, o.y + dir.y * k, o.z + dir.z * k) };
   }
   /** What the flying drone's pilot is told about {tether}. */
   dronePrompt(p) {
     if (!p.dr) return '';
     if (this.W.tethers.length >= CFG.TETHER_MAX) return `${CFG.TETHER_MAX} tethers up: no more`;
-    return this.below(p.dr) ? '{tether}: tether rope over the branch below' : 'tether: fly over a branch';
+    return this.aimed(p.dr, p) ? '{tether}: tether rope on the branch at the reticle' : 'tether: aim at a branch';
   }
-  /** Pilot p pressed {tether}: a rope over the wood under their drone. */
+  /** Pilot p pressed {tether}: a rope on the wood at their drone camera's reticle. */
   tether(p) {
     const sim = this.sim, w = sim.world, W = this.W;
     if (!p.dr) return;
     if (W.tethers.length >= CFG.TETHER_MAX) { sim.toast(`${CFG.TETHER_MAX} tethers are up already: cut one down first`, p.id); return; }
-    const hit = this.below(p.dr);
-    if (!hit) { sim.toast('No branch under the drone to put a tether over', p.id); return; }
+    const hit = this.aimed(p.dr, p);
+    if (!hit) { sim.toast('No branch at the reticle to put a tether on', p.id); return; }
     const s = w.segs.get(hit.seg), loc = sim.segToLocal(s, hit.P), t = Math.min(1, Math.max(0, segParam(s, loc)));
     const C = sim.segToWorld(s, lerp3(s.a, s.b, t), new THREE.Vector3()), ax = sim.segDirToWorld(s, segAxis(s), new THREE.Vector3(), t).normalize();
     if (Math.abs(ax.y) > 0.9) { sim.toast('That wood stands straight up: a tether needs a branch to go over', p.id); return; }

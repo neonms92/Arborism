@@ -3707,6 +3707,22 @@ FM-06 18/25, FM-11 81/81, FM-24 49/49, FM-12 29/49, FM-10 110/113, FM-14 17/81, 
 
 **Not yet:** collision still uses the segment's capsule (step 2, hulls per segment from these spans).
 
+## D189 — The drone's tether goes on the wood at the reticle (2026-12-04)
+
+**Owner's ask:** the tether button should attach the tether where the reticle is targeting, with no tricks about
+flying over the branch.
+
+**Done:** {tether} casts the camera's own ray (from where the view puts the camera, 5 cm under the drone, along its
+yaw and pitch) up to `TETHER_REACH` (now 3 m, the owner's pick; was 4 m straight down). The first thing it meets decides: wood at
+least `TETHER_MIN_R` thick gets the rope at that spot (knot on the underside of the bark there, as before); wood
+thinner than that is passed by (the weight would slip off); anything else (a house, the ground, a roof) means no
+branch at the reticle. The pilot's own body is ignored. Where the drone is no longer matters. The prompt reads
+"{tether}: tether rope on the branch at the reticle" / "tether: aim at a branch". Wood standing straight up is still
+refused (nothing for a rope to go over). FM-65 now aims level at the limb from 2 m to the side and checks the knot
+lands within 5 cm of the reticle point.
+
+**My choices (unreviewed):** things that are not wood block the aim.
+
 ## D190 — Water balloons stretch into teardrops and burst (2026-12-04)
 
 **Owner's ask:** balloons morph from a sphere to a teardrop from 100 L to 1000 L; using the hose on a balloon attaches
