@@ -14,6 +14,7 @@ import { Net } from './net/net.js';
 import { encodeSnapshot, Interp } from './net/snapshot.js';
 import { NetStats, upCount, upLoss } from './net/stats.js';
 import { ClimbPredict } from './net/predict.js';
+import { AuxPacker, AuxUnpacker } from './net/auxpack.js';
 import { randomSeed, seedNumbers } from './model/seed.js';
 import { cleanName, cleanColor, playerName } from './model/world.js';
 import { PLAYER_COLORS, PLAID_COLORS, PANTS_COLORS } from './view/avatar.js';
@@ -88,6 +89,8 @@ const book = new StickerBook();
 const stk = new StickerUI(book, stage);
 
 let sim = null, interp = null, me = -1, aux = null, room = '', role = '', running = false;
+const auxOut = new AuxPacker();   // host: aux goes out with only the wood stress that changed (D208)
+let auxIn = null;                 // joined: puts it back together
 // a joined player's copy of the power lines' points, as the host last sent them (aux.ln); kept for taking over (D104)
 const linePoses = new LinePoses(), lineOf = (i) => linePoses.get(i);
 world.on((ev) => { if (ev.t === 'lines' || ev.t === 'reset' || ev.t === 'load') linePoses.clear(); });
@@ -178,7 +181,7 @@ function wireHost() {
     else { c.pid = nextPid++; sim.players.add(c.pid, ''); }   // name and colour follow in their 'me' message
     flushEvents();                               // ...including the new player
     net.sendRel(c, { t: 'welcome', pid: c.pid, tick: sim.tick, world: world.serialize() });
-    c.ready = true;
+    c.ready = true; auxOut.rekey();
   };
   net.onLeave = (key, c) => { if (c.pid > 0 && ![...net.clients.values()].some((o) => o !== c && o.pid === c.pid)) { const n = playerName(world, c.pid); sim.players.remove(c.pid); sim.toast(`${n} left`); } };
   net.onClientData = (key, c, d) => {
@@ -228,7 +231,7 @@ async function joinEither(ms, meta, still = () => true) {
 }
 
 function wireClient() {
-  interp = new Interp(); stats = new NetStats(); predict = new ClimbPredict(world);
+  interp = new Interp(); stats = new NetStats(); predict = new ClimbPredict(world); auxIn = new AuxUnpacker();
   lastHeard = performance.now();
   net.onHostData = (d) => {
     const now = performance.now(); lastHeard = now;
@@ -244,7 +247,7 @@ function wireClient() {
     if (m.t === 'po') { stats.pong(m, now); return; }
     if (m.t === 'welcome') { if (sim || role === 'taking') return; world.load(m.world); me = m.pid; role = 'client'; aux = null; net.sendRel(net, { t: 'me', ...look() }); handover.done(); begin(); }
     else if (m.t === 'ev') for (const ev of m.evs) world.apply(ev);
-    else if (m.t === 'aux') { if (!aux || m.tick > aux.tick) aux = m; linePoses.take(m.ln); }
+    else if (m.t === 'aux') { if (!aux || m.tick > aux.tick) aux = auxIn.unpack(m); linePoses.take(m.ln); }
   };
   net.onLost = () => { if (role === 'client') handover.lost(); };
 }
@@ -457,7 +460,7 @@ function frame(now) {
       sim.step();
       if (net.clients.size) {
         if (sim.tick % CFG.SNAP_EVERY === 0) net.broadcastFast(encodeSnapshot(sim, sim.tick % CFG.FULL_EVERY === 0));
-        if (sim.tick % CFG.AUX_EVERY === 0) net.broadcastFast(sim.aux());
+        if (sim.tick % CFG.AUX_EVERY === 0) net.broadcastFast(auxOut.pack(sim.aux()));
       }
     }
     if (acc > CFG.TICK * 4) acc = 0;
