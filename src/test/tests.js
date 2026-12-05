@@ -1595,7 +1595,7 @@ export const TESTS = [
   {
     id: 'FM-74', title: 'A fire hydrant breaks off when hit hard, flies up and leaves a fountain; a fire hose\'s jet pushes what it hits', time: 10,
     params: {
-      HOW: P(list(0, 1, 2, 3), list(0, 1, 2, 3), 0, '(0 hit, 1 spray, 2 lift, 3 saw a bag)'),
+      HOW: P(list(0, 1, 2, 3, 4, 5), list(0, 1, 2, 3, 4, 5), 0, '(0 hit, 1 spray, 2 lift, 3 saw a bag, 4 spray a live line, 5 spray the neutral)'),
       V: P(list(1, 8), [0.5, 12], 8, 'm/s'), M: P([100, 600], [50, 1000], 400, 'kg'),
     },
     async run(env, p) {
@@ -1605,6 +1605,8 @@ export const TESTS = [
       // nozzle's height. HOW 2 (lift, D203): the hydrant broken (its top thrown far up, out of the way), a chipper
       // set over the fountain, its centre of mass on the standpipe's axis, for 4 s. HOW 3 (saw a bag, D203): player 1
       // looks down at a 400 L bag on the ground 1.2 m ahead, holds {raise} to plant the saw on it, then runs the chain.
+      // HOW 4/5 (D209): as HOW 1 with no crate, a power line (4 a phase, 5 the neutral) put up 3 m ahead slanting across
+      // the jet's path, crossing it; player 1 sprays for 1 s.
       const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, R = sim.R, W = sim.water, gy = sim.groundY(0, 0);
       const hyd = w.newId();
       sim.emit({ t: 'hydrants', list: [{ id: hyd, p: [0, gy, 0], ry: 0 }] });
@@ -1659,6 +1661,26 @@ export const TESTS = [
         inp.rt = 1;
         await ctx.run(0.3);
         m.popped = !w.water.bags.some((x) => x.id === bid);
+      } else if (p.HOW >= 4) {
+        const pl = sim.players; pl.add(1, 'Tester', 0x3a9be8, [], false, [-4, 4]);
+        const hid = w.newId(); sim.emit({ t: 'hose', id: hid, y: hyd, at: { h: 1 } });
+        await ctx.run(0.5);
+        const q = pl.list.get(1), inp = { ...q.input, yaw: -Math.PI / 2, pitch: 0, rt: 0, c: { ...q.input.c } };
+        ctx.actions.push(() => pl.setInput(1, { ...inp, c: { ...inp.c } }));
+        await ctx.run(0.3);
+        // where the jet will cross x = nozzle + 3 m (sprayFrom's nozzle and the fall of the water)
+        const { o, d } = sim.eye(q), yaw = q.input.yaw;
+        const n = o.clone().add(new THREE.Vector3(Math.cos(yaw) * 0.18, -0.35, -Math.sin(yaw) * 0.18)).addScaledVector(d, 0.45);
+        const tx = 3 / (d.x * CFG.HOSE_V), X = [n.x + 3, n.y + d.y * CFG.HOSE_V * tx - CFG.GRAVITY * tx * tx / 2, n.z + d.z * CFG.HOSE_V * tx];
+        const A = [X[0], X[1] - 3, X[2] - 3], B = [X[0], X[1] + 3, X[2] + 3], c = Math.hypot(6, 6);
+        sim.emit({ t: 'lines', list: [{ a: { w: A }, b: { w: B }, n: 4, L0: +c.toFixed(4), kind: p.HOW === 4 ? 0 : 2 }], hw: [] });
+        await ctx.run(0.1);
+        const inj0 = q.inj; let zaps = 0;
+        const em = sim.emit.bind(sim); sim.emit = (ev, ...r) => { if (ev.t === 'zap' && ev.id === 1) zaps++; return em(ev, ...r); };
+        inp.rt = 1;
+        try { await ctx.run(1); } finally { sim.emit = em; }
+        inp.rt = 0;
+        m.inj0 = inj0; m.inj = q.inj; m.zaps = zaps;
       } else {
         const pl = sim.players; pl.add(1, 'Tester', 0x3a9be8, [], false, [-4, 4]);
         const hid = w.newId(); sim.emit({ t: 'hose', id: hid, y: hyd, at: { h: 1 } });
@@ -1694,6 +1716,8 @@ export const TESTS = [
     },
     judge: (m, p) => {
       if (p.HOW === 2) return [le('the fountain lifts a chipper about 10 ft in 4 s (m off)', Math.abs(m.lift - 3.048), 0.6)];
+      if (p.HOW === 4) return [is('spraying a live line shocks the player holding the hose, once (SHOCK_AGAIN)', m.inj > m.inj0 && m.zaps === 1, `inj ${m.inj0}->${m.inj}, ${m.zaps} shocks`)];
+      if (p.HOW === 5) return [is('spraying the neutral does not shock', m.zaps === 0 && m.inj === m.inj0, `inj ${m.inj0}->${m.inj}, ${m.zaps} shocks`)];
       if (p.HOW === 3) return [is('{raise} plants the saw against the bag looked at', m.planted, m.planted), is('...and running the chain bursts it', m.popped, m.popped)];
       if (p.HOW === 1) return [
         le('the jet pushes the crate along it, HOSE_PUSH of the water\'s push (share off)', Math.abs(m.push / m.want - 1), 0.15),

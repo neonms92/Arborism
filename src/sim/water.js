@@ -17,7 +17,8 @@
 //     from the nozzle along the eyes' aim, falling as anything thrown does. Where it first meets something it pushes
 //     it, HOSE_PUSH of the jet's real push (water density x flow x speed there), and pushes the shooter back by the
 //     same share of the push at the nozzle: a token. Wood takes it as any other force (sim.applyForce); a jet goes
-//     through water bags (D203). With the nozzle in hand, {interact} on a bag puts it in
+//     through water bags (D203). Water conducts: a jet that touches a live power line (HOSE_JET_R, any line but the
+//     neutral, up to where it meets something) shocks the player holding the hose, as touching it would (D209). With the nozzle in hand, {interact} on a bag puts it in
 //     the bag's neck (D190): it stays there filling it (BAG_FILL) until someone takes it out ({interact} on the bag) or
 //     the bag bursts. Anywhere else, {interact} puts the hose down in a pile.
 //   - A hydrant hit by anything moving but a person with HYDRANT_BREAK_F in a tick breaks off (what hit it goes on as
@@ -214,7 +215,7 @@ export class Water {
    * Water bags are not in its way: it goes through them (owner, D203). Returns s of flight to where it met something
    * (or the 4 s).
    */
-  jet(o, d, v, Q, skip, push) {
+  jet(o, d, v, Q, skip, push, shooter) {
     const sim = this.sim, g = CFG.GRAVITY, dt = CFG.TICK, STEP = 0.04;
     const vx = d.x * v, vy = d.y * v, vz = d.z * v;
     const at = (t, out) => out.set(o.x + vx * t, o.y + vy * t - g * t * t / 2, o.z + vz * t);
@@ -222,6 +223,12 @@ export class Water {
     for (let t = STEP; t <= 4 + 1e-6; t += STEP) {
       at(t, b); dir.subVectors(b, a); const L = dir.length(); if (L < 1e-6) continue; dir.divideScalar(L);
       const hit = sim.rapier.castRay(new sim.R.Ray(a, dir), L, true, undefined, undefined, undefined, skip || undefined, (c) => !c.isSensor());
+      // a hose's water conducts: a live line anywhere along it, up to what it meets, shocks whoever holds the hose
+      if (shooter && sim.lines) {
+        const e = hit ? a.clone().addScaledVector(dir, hit.timeOfImpact) : b;
+        const w = sim.lines.liveOn([a.x, a.y, a.z], [e.x, e.y, e.z], CFG.HOSE_JET_R);
+        if (w) { sim.lines.sprayed(shooter, w); shooter = null; }
+      }
       if (hit) {
         const k = hit.timeOfImpact, th = t - STEP + STEP * k / L, ux = vx, uy = vy - g * th, uz = vz, sp = Math.hypot(ux, uy, uz) || 1;
         const P = a.clone().addScaledVector(dir, k);
@@ -254,7 +261,7 @@ export class Water {
   sprayFrom(p, dt) {
     const sim = this.sim, { o, d } = sim.eye(p), yaw = p.input.yaw;
     const n = o.clone().add(_a.set(Math.cos(yaw) * 0.18, -0.35, -Math.sin(yaw) * 0.18)).addScaledVector(d, 0.45);
-    this.jets.set(p.id, +this.jet(n, d, CFG.HOSE_V, CFG.HOSE_FLOW, p.body, CFG.HOSE_PUSH).toFixed(2));
+    this.jets.set(p.id, +this.jet(n, d, CFG.HOSE_V, CFG.HOSE_FLOW, p.body, CFG.HOSE_PUSH, p).toFixed(2));
     const F = Math.max(0, CFG.HOSE_PUSH) * CFG.HOSE_FLOW * CFG.HOSE_V;
     if (p.body.isDynamic()) p.body.applyImpulse({ x: -d.x * F * dt, y: -d.y * F * dt, z: -d.z * F * dt }, true);
     this.owed += CFG.HOSE_FLOW * dt / GALLON * CFG.WATER_PRICE_GAL;

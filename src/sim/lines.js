@@ -423,6 +423,31 @@ export class Lines {
     return false;
   }
 
+  /** The point where the segment from a to b (world [x, y, z]) first comes within r of a live line, or null (a jet of
+   *  water from a fire hose, sim/water.js: the stream conducts). */
+  liveOn(a, b, r) {
+    const w = this.sim.world;
+    if (!w.lines) return null;
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], half = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2;
+    let best = null, bt = Infinity;
+    for (let i = 0; i < this.st.length; i++) {
+      const S = this.st[i], L = w.lines.list[i];
+      if (!L || !isLive(L) || !Lines.near(S.box, mid, half + r + R_LINE)) continue;
+      for (let k = 0; k < L.n; k++) {
+        if (L.brk.includes(k)) continue;
+        const q = closest(S.x, 3 * k, 3 * k + 3, a, b);
+        if (q.d < r + R_LINE && q.t < bt) { bt = q.t; best = [q.qx, q.qy, q.qz]; }
+      }
+    }
+    return best;
+  }
+  /** Player p's hose jet met a live line at world point `at`: the current comes back down the water to them. */
+  sprayed(p, at) {
+    if (!p || p.inj >= INJ.DOWN || this.shockT.has(p.id)) return;
+    this.shockT.set(p.id, CFG.SHOCK_AGAIN);
+    this.sim.players.shock(p, at.map((v) => +v.toFixed(3)), 'sprayed a power line');
+  }
+
   /** Links near world point o (within r), for anything that can cut a line: [from, to, {line, k}]. */
   spans(o, r) {
     const w = this.sim.world, out = [];

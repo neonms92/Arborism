@@ -522,6 +522,7 @@ export const CFG = {
   HOSE_COUNT: 4,           // fire hoses in the drawer under the truck bed
   HOSE_FLOW: 9.5,          // L/s out of a fire hose's nozzle while it sprays (150 US gal/min, a 1¾" hand line)
   HOSE_V: 20,              // m/s the water leaves the nozzle at
+  HOSE_JET_R: 0.03,        // m, radius of a hose's stream: a live power line it touches shocks the player holding the hose (D209)
   HOSE_PUSH: 0.25,         // of the jet's real push (water density x flow x speed) put on the target and back on the shooter: a token
   HYDRANT_SPACING: 60,     // m between hydrants along a street
   HYDRANT_BREAK_F: 80000,  // N of contact force in one tick from anything moving but a person that breaks a hydrant off (about 1300 N s in a tick: a 100 kg limb falling 9 m, a loader at 1 m/s)

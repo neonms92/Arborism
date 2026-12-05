@@ -4281,3 +4281,19 @@ lights (six) are in every lit shader even with no drone out (D174 fixed counts).
 **My choices (unreviewed):** the three tunables' values; deflate only above 16 kB (small events stay plain strings).
 Clients need `DecompressionStream` (Safari 16.4+); a host without `CompressionStream` sends plain strings.
 
+## D209 — A fire hose's jet on a live power line shocks whoever holds the hose (2026-12-05)
+
+**Owner's ask:** if the player sprays a power line, shock the player.
+
+**Now:** water conducts. Every tick a hose sprays, each step of the jet's arc (up to the first thing it meets) is
+checked against the power lines (`lines.liveOn`): if it comes within `HOSE_JET_R` (3 cm, stream radius) plus the
+line's radius of a live line, the player holding the hose gets the existing shock (`players.shock`: hurt and thrown
+back, DOWN if already hurt, the white 'zap' flash at the point on the wire, a toast "... sprayed a power line and was
+shocked"). The same `SHOCK_AGAIN` cooldown as touching a line, shared with it. The jet goes on past the wire (it is
+3 cm thick). The neutral never shocks; downed lines still do (D122). Fountains shock nobody (no one holds them).
+Host only; clients see it through the zap event, the toast and the player's injury, as with any shock.
+
+**My choices (unreviewed):** any distance counts (a 20 m/s jet reaches about 40 m), no fall-off with distance or
+voltage; the stream radius 3 cm; the player is thrown away from the point on the wire, as with a touch; the jet is not
+stopped by the wire. FM-74 HOW 4 (a phase across the jet: one shock) and HOW 5 (the neutral: none).
+

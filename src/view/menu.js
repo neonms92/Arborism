@@ -310,6 +310,7 @@ export const ROWS = [
   ['HOSE_COUNT', 'Fire hose: hoses in the truck drawer', 1, 12, 1, 1],
   ['HOSE_FLOW', 'Fire hose: water out of the nozzle (L/s)', 0.5, 60, 0.5, 1],
   ['HOSE_V', 'Fire hose: speed the water leaves the nozzle (m/s)', 2, 60, 0.5, 1],
+  ['HOSE_JET_R', 'Fire hose: stream radius (a live power line it touches shocks the holder) (m)', 0, 0.3, 0.005, 3],
   ['HOSE_PUSH', 'Fire hose: share of the jet\'s real push on target and shooter', 0, 2, 0.01, 1],
   ['HYDRANT_BREAK_F', 'Hydrant: force that breaks it off (N)', 500, 200000, 500, 1],
   ['HYDRANT_LAUNCH_V', 'Hydrant: speed the water throws a broken one up (m/s)', 0, 60, 0.5, 1],
