@@ -40,6 +40,7 @@ import { Avatar, PLAYER_COLORS } from './avatar.js';
 import { GOE_NAME, GOE_COLOR } from '../model/loader.js';
 import { DroneView } from './drone.js';
 import { WaterView } from './water.js';
+import { DivotsView } from './divots.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _c = new THREE.Color();
@@ -106,6 +107,7 @@ export class View {
 
     this.terrainView = new TerrainView(this.scene, world);  // the ground: hills and ledges, or flat
     this.paverView = new PaverView(this.scene, world);   // concrete pavers round the tree, and their cracks
+    this.divotsView = new DivotsView(this.scene, world); // holes wood dug landing hard (D209)
     this.chipperView = new ChipperView(this.scene, world);   // the wood chipper and its chip piles
     this.binView = new BinView(this.scene, world);           // the chip bins
     this.loaderView = new LoaderView(this.scene, world);     // the grapple loader and the log truck
@@ -173,6 +175,7 @@ export class View {
   onEvent(ev, info) {
     this.terrainView.onEvent(ev);
     this.paverView.onEvent(ev);
+    this.divotsView.onEvent(ev);
     this.chipperView.onEvent(ev);
     this.binView.onEvent(ev);
     this.loaderView.onEvent(ev);
@@ -564,6 +567,7 @@ export class View {
     if (aux && CFG.SHOW_FIBRES && aux.tick !== this.lastAuxTick && (CFG.STRESS_COLORS || !this.painted)) { this.lastAuxTick = aux.tick; this.painted = true; this.paintFibres(aux); }
     this.chipperView.update(dt, src, aux, this.sky.dark || 0);
     this.binView.update(src);
+    this.divotsView.update();
     this.loaderView.update(dt, src, aux);
     this.poseWinch(aux);
     this.buildsView.update(src);

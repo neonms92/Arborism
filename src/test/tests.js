@@ -2369,6 +2369,43 @@ export const TESTS = [
     ],
     view: (p) => ({ target: [0, 2.5, 0], dist: 5, yaw: 0, pitch: 0.1 }),
   },
+  {
+    id: 'FM-75', title: 'Wood landing hard digs a divot as deep as its energy over the soil\'s resistance and the area that strikes', time: 3,
+    params: {
+      HOW: P(list(0, 1), list(0, 1), 0, '(0 end first, 1 flat)'),
+      V: P([6, 14], [2, 18], 10, 'm/s'), D: P([0.2, 0.4], [0.1, 0.6], 0.3, 'm'),
+    },
+    async run(env, p) {
+      // A 2 m log D across dropped onto flat ground (D209) from high enough to land at V m/s: HOW 0 standing on its
+      // end, HOW 1 lying level. It digs a hole d deep where E = SOIL_Q x the area that strikes x d: its end face
+      // pi r^2 end first, its length x its width (2 r L) flat. E: half its mass times its speed as it lands.
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, R = p.D / 2, L = 2, gap = p.V * p.V / (2 * CFG.GRAVITY);
+      const segs = p.HOW === 0
+        ? [{ parent: -1, a: [0, gap - 0.1, 0], b: [0, gap, 0], r0: R, r1: R }, { parent: 0, a: [0, gap, 0], b: [0, gap + 1, 0], r0: R, r1: R }, { parent: 1, a: [0, gap + 1, 0], b: [0, gap + 2, 0], r0: R, r1: R }]
+        : [{ parent: -1, a: [0, R + gap, -1.1], b: [0, R + gap, -1], r0: R, r1: R }, { parent: 0, a: [0, R + gap, -1], b: [0, R + gap, 0], r0: R, r1: R }, { parent: 1, a: [0, R + gap, 0], b: [0, R + gap, 1], r0: R, r1: R }];
+      const ids = ctx.plant(segs);
+      sim.emit({ t: 'split', seg: ids[1], at: 0, newPiece: w.newId() });
+      sim.emit({ t: 'rmpiece', piece: w.segs.get(ids[0]).piece });
+      sim.outbox.length = 0;
+      const piece = w.segs.get(ids[1]).piece, body = sim.bodies.get(piece);
+      body.wakeUp();
+      const m = body.mass(), n0 = w.divots.length;
+      sim.divots.log = [];
+      await ctx.run(p.V / CFG.GRAVITY + 0.4);
+      const E = 0.5 * m * p.V * p.V;
+      const A = p.HOW === 0 ? Math.PI * R * R : 2 * R * L;
+      const big = sim.divots.log.reduce((a, b) => (b.E > (a ? a.E : 0) ? b : a), null);
+      const dv = w.divots.slice(n0).reduce((a, b) => Math.max(a, b.d), 0);
+      return { E: Math.round(E), want: +(E / (CFG.SOIL_Q * A)).toFixed(4), got: big ? big.d : 0, gotE: big ? big.E : 0, divot: dv, min: CFG.DIVOT_MIN };
+    },
+    judge: (m) => [
+      le('the blow\'s energy is half its mass times its landing speed squared (share off)', Math.abs(m.gotE / m.E - 1), 0.15),
+      le('the hole is that energy over SOIL_Q and the area that strikes (share off)', Math.abs(m.got / m.want - 1), 0.2),
+      m.want >= m.min * 1.3 ? le('...and leaves a divot that deep (share off)', Math.abs(m.divot / m.got - 1), 0.01)
+        : m.want < m.min * 0.7 ? is('...too shallow for a divot: none', m.divot === 0, m.divot) : is('(near DIVOT_MIN: either)', true),
+    ],
+    view: (p) => ({ target: [0, 0.5, 0], dist: 5, yaw: 0.6, pitch: 0.35 }),
+  },
 ];
 
 export const TEST_BY_ID = new Map(TESTS.map((t) => [t.id, t]));

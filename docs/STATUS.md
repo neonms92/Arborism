@@ -98,6 +98,14 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Divots: wood landing hard digs a hole (D209, 2026-12-05)
+
+First step toward buried water and gas lines (owner: divots first). Wood landing hard on bare ground leaves a patch
+of torn soil as long and wide as what struck, its depth worked out from the landing energy over `SOIL_Q` and the
+area that struck. End first digs deep, flat barely at all. Synced as `divot` events, kept in the world for late
+joiners, cleared with a new tree. Tunables under Physics in the Tab menu. Test FM-75. Next: the pipelines
+themselves, once the owner has judged divots in play.
+
 ## Performance pass: lighter network, tiled ground (D208, 2026-12-05)
 
 A joined player now receives about 17 kB/s instead of 94 kB/s with nobody moving (two tabs, local PeerServer):
@@ -113,6 +121,7 @@ Every driveway lies on one even slope from the street to its house, level across
 (D206's level driveways were reverted by the owner). Slabs sit flush, within 2.5 cm of a plane on seeds `oak`,
 `maple`, `birch`. Pavers on a slope stretch to keep thin joints. Smoke as main; solo console clean; a second tab
 joins. Screenshot: project files `driveways/ramp-after.png`. Not played by a person.
+
 
 ## Loose wood strains, bends and cracks (D194, 2026-12-04)
 

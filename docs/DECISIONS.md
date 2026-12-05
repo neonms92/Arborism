@@ -4281,3 +4281,36 @@ lights (six) are in every lit shader even with no drone out (D174 fixed counts).
 **My choices (unreviewed):** the three tunables' values; deflate only above 16 kB (small events stay plain strings).
 Clients need `DecompressionStream` (Safari 16.4+); a host without `CompressionStream` sends plain strings.
 
+## D209 — Divots: wood landing hard digs a hole as deep as its energy allows (2026-12-05)
+
+**Owner ask:** buried water and gas lines that wood can break by sinking into the ground (design proposal, project
+doc "Buried water and gas lines"); the owner asked for the hole rule ("divots") to get its own pass first, before
+any pipes.
+
+**Rule (sim/divots.js):** the ground stays a hard surface; what a blow would have dug is worked out when it lands.
+Energy is the one `sim/pavers.js` already uses for cracking paving: E = ½ m_eff v_n², v_n the closing speed at the
+contact before the step, m_eff the mass the body presents there. It is spent pushing the area that strikes into
+soil resisting `SOIL_Q` (1 MPa) per m²: each segment touching strikes with its end face (π r² sin φ, φ its angle to
+the ground) and a strip 2r wide along it, as long as the part of it within the depth reached (plus `SOIL_GIVE`,
+2 cm) at its angle, up to its whole length. A segment further from the ground than the nearest joins once the
+hole is that deep. Depth d solves E = Q ∫₀ᵈ A(x) dx (stepped in 2 mm). Paving resists `SOIL_Q_PAVED` (5×) or
+`SOIL_Q_ASPHALT` (8×) more and is not dug (it cracks by its own rule). On bare ground a hole at least `DIVOT_MIN`
+(3 cm) deep is a `divot` event, one per segment that struck: as wide as the wood and as long as the strip, plus
+`DIVOT_SPREAD` (0.5) of its depth all round. A deeper hole where one already is replaces it. The world keeps
+`DIVOT_KEEP` (300); a new tree clears them.
+
+**What it gives:** a 2 m log end first sinks ρ L v² / 2Q whatever its thickness: 3.5 cm landing at 6 m/s
+(a 1.8 m drop), 19 cm at 14 m/s (a 10 m drop). Landing flat, the same log digs under 3 cm and leaves no divot.
+
+**Why `SOIL_GIVE`:** with perfectly rigid soil a log lying 0.2° off level strikes with one end first and needs a
+centimetre of hole before its whole length is in; real ground gives that much without being dug.
+
+**Drawn (view/divots.js):** one mesh of torn-soil patches lying on the ground, darker inside the deeper the hole.
+
+**Found on the way:** `contactPair`'s manifold points are in each collider's own frame; `sim/pavers.js` adds the
+ground's translation to them, which is only right for the heightfield at the origin. Divots use the solver's
+world-space contact points, and drop the odd one the solver lists far from the wood (seen 1.9 m off a 2 m log
+standing on its end). Pavers left as they are.
+
+**My choices (unreviewed):** SOIL_Q 1 MPa, SOIL_GIVE 2 cm, DIVOT_MIN 3 cm, the spread and colours; only wood digs
+(players, the chipper, the loader and cars do not yet); paving gets no divot; no dent in the ground itself.
