@@ -21,6 +21,10 @@
 //                into the natural ground over the next `blend` m. y omitted: the natural height at
 //                (x, z), or at yAt [x, z] if given (a patio level with its house's pad). Applied in order, so a later pad wins where they overlap. This is how
 //                anything that needs level ground (the tree's yard, a shed, a house) gets it.
+//                {x, z, hx, hz, yaw, blend, ...}: a rectangle 2hx by 2hz turned by yaw (about y) instead of a circle.
+//                yStreet [x, z]: at the height of the street nearest that point, as the street is there
+//                ramp [x, z] (with y1, or y1At [x, z] for the natural height there): instead of flat, one even
+//                slope from y at yStreet to y1 at that point, level across (a driveway from the street to its house).
 //   root         {r, sink} or absent: the job tree's base radius and how deep it sits (see below)
 //   streets      [{z0, z1}] strips along x, the whole width of the grid: level across, and along their
 //                length the natural ground averaged over streetSmooth m either way, so hills and ledges
@@ -140,24 +144,49 @@ export class Terrain {
     const n = this.n = Math.max(2, Math.round(s.size / cell));     // cells along each side
     this.half = n * cell / 2;
     const nat = naturalFn(s);
-    const pads = (s.pads || []).map((p) => ({ ...p, y: p.y ?? (p.yAt ? nat(p.yAt[0], p.yAt[1]) : nat(p.x, p.z)), blend: p.blend ?? 0 }));
-    this.pads = pads;
     const streets = this.streets = (s.streets || []).map((st) => ({ z0: Math.min(st.z0, st.z1), z1: Math.max(st.z0, st.z1), prof: null }));
     const sb = this.streetBlend = Math.max(0, s.streetBlend ?? 0);
     for (const st of streets) st.prof = streetProfile(nat, st, n, cell, this.half, s.streetSmooth ?? 0);
+    // the street's own height at (x, z): the nearest street's profile at x (the natural ground if there is none)
+    const streetY = (x, z) => {
+      let best = null, bd = Infinity;
+      for (const st of streets) { const d = z < st.z0 ? st.z0 - z : z > st.z1 ? z - st.z1 : 0; if (d < bd) { bd = d; best = st; } }
+      if (!best) return nat(x, z);
+      const f = Math.min(n, Math.max(0, (x + this.half) / cell)), j = Math.min(n - 1, Math.floor(f)), u = f - j;
+      return best.prof[j] + (best.prof[j + 1] - best.prof[j]) * u;
+    };
+    const pads = (s.pads || []).map((p) => {
+      const y = p.y ?? (p.yStreet ? streetY(p.yStreet[0], p.yStreet[1]) : p.yAt ? nat(p.yAt[0], p.yAt[1]) : nat(p.x, p.z));
+      // a ramp: one even slope from y at yStreet (or the pad's middle) to y1 at the point `ramp`, level across it
+      let at = null;
+      if (p.ramp) {
+        const [ax, az] = p.yStreet || [p.x, p.z], bx = p.ramp[0] - ax, bz = p.ramp[1] - az, L2 = bx * bx + bz * bz || 1;
+        const y1 = p.y1 ?? (p.y1At ? nat(p.y1At[0], p.y1At[1]) : nat(p.ramp[0], p.ramp[1]));
+        at = (x, z) => y + (y1 - y) * ((x - ax) * bx + (z - az) * bz) / L2;
+      }
+      const c = Math.cos(p.yaw || 0), sn = Math.sin(p.yaw || 0);
+      // how far (x, z) is outside the pad's level ground: a circle of radius r, or a rectangle hx by hz turned by yaw
+      const out = p.hx != null
+        ? (x, z) => { const dx = x - p.x, dz = z - p.z, lx = Math.abs(dx * c - dz * sn) - p.hx, lz = Math.abs(dx * sn + dz * c) - p.hz; return Math.hypot(Math.max(0, lx), Math.max(0, lz)) + Math.min(0, Math.max(lx, lz)); }
+        : (x, z) => Math.hypot(x - p.x, z - p.z) - p.r;
+      return { ...p, y, blend: p.blend ?? 0, out, at };
+    });
+    this.pads = pads.map(({ out, at, ...p }) => p);
     // Rapier's layout: column-major, heights[i + j * (n + 1)] for row i (along z) and column j (along x)
     const H = this.h = new Float32Array((n + 1) * (n + 1));
     for (let j = 0; j <= n; j++) {
       const x = -this.half + j * cell;
       for (let i = 0; i <= n; i++) {
         const z = -this.half + i * cell;
-        let y = nat(x, z);
+        let y = nat(x, z), keep = 0;          // keep: how much a pad levelled to a street holds its own height here
         for (const p of pads) {
-          const w = 1 - smooth((Math.hypot(x - p.x, z - p.z) - p.r) / Math.max(1e-6, p.blend));
-          if (w > 0) y += (p.y - y) * w;
+          const w = 1 - smooth(p.out(x, z) / Math.max(1e-6, p.blend));
+          if (w > 0) { y += ((p.at ? p.at(x, z) : p.y) - y) * w; if (p.yStreet) keep = Math.max(keep, w); }
         }
         for (const st of streets) {
-          const w = streetW(st, z, sb);
+          // beside the street a driveway stays level: the street's blend does not tilt it to the street's grade
+          let w = streetW(st, z, sb);
+          if (w < 1) w *= 1 - keep;
           if (w > 0) y += (st.prof[j] - y) * w;
         }
         H[i + j * (n + 1)] = y;
@@ -170,7 +199,7 @@ export class Terrain {
       for (let k = 0; k < 16; k++) low = Math.min(low, this.heightAt(Math.cos(k * TAU / 16) * r, Math.sin(k * TAU / 16) * r));
       const dy = (s.root.sink || 0) - low;
       for (let q = 0; q < H.length; q++) H[q] += dy;
-      for (const p of pads) p.y += dy;
+      for (const p of this.pads) p.y += dy;
     }
     let lo = Infinity, hi = -Infinity;
     for (const y of H) { if (y < lo) lo = y; if (y > hi) hi = y; }
@@ -239,9 +268,10 @@ export class Terrain {
 /**
  * The ledges' faces as lines on the ground: where the ledge field crosses each level (model of the natural
  * ground, before pads and streets; the caller checks the finished ground). Marching squares over the grid, at
- * `step` m. Each line is {pts: [[x, z]...], k (the level it steps up to)}; walking along pts, the upper side
- * is toward (-dz, dx) from each step (dx, dz). Ledge faces that have eased into a walkable slope are
- * left out (the line breaks there), so each line is one stretch of sharp ledge face.
+ * `step` m. Each line is {pts: [[x, z]...], k (the level it steps up to), ledge (which whole ledge face it is
+ * on)}; walking along pts, the upper side is toward (-dz, dx) from each step (dx, dz). Ledge faces that have
+ * eased into a walkable slope are left out (the line breaks there), so each line is one stretch of sharp ledge
+ * face; the stretches of one unbroken contour share a `ledge` number.
  */
 export function ledgeLines(t, step = t.cell, maxGap = 0.5) {
   const s = t.spec; if (!(s.ledges > 0 && s.ledgeH)) return [];
@@ -249,7 +279,7 @@ export function ledgeLines(t, step = t.cell, maxGap = 0.5) {
   const T = new Float64Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) T[i + j * N] = F.ledgeT(-h + j * step, -h + i * step);
   let lo = Infinity, hi = -Infinity; for (const v of T) { if (v < lo) lo = v; if (v > hi) hi = v; }
-  const out = [];
+  const out = []; let nLedge = 0;
   for (let k = Math.max(1, Math.ceil(lo)); k <= Math.floor(hi); k++) {
     const iso = k - F.sharp / 2;                          // the middle of the riser up to level k
     // a crossing on each grid edge: key -> [x, z]; edges of cell (i, j): 0 bottom (z = i), 1 right (x = j + 1), 2 top, 3 left
@@ -278,6 +308,7 @@ export function ledgeLines(t, step = t.cell, maxGap = 0.5) {
     for (const [key, l] of link) if (l.length === 1 && !used.has(key)) chains.push(walk(key));
     for (const key of link.keys()) if (!used.has(key)) chains.push(walk(key));
     for (const ch of chains) {
+      const ledge = ++nLedge;                             // one whole ledge face: its stretches between ramps share this
       let pts = ch.map((key) => at.get(key));
       // orient it: the upper side (t above iso) on the right of the walking direction
       if (pts.length > 1) {
@@ -288,9 +319,9 @@ export function ledgeLines(t, step = t.cell, maxGap = 0.5) {
       // break it where the face eases into a ramp
       let cur = [];
       for (const p of pts) {
-        if (F.gap(p[0], p[1]) > maxGap) { if (cur.length > 1) out.push({ pts: cur, k }); cur = []; } else cur.push(p);
+        if (F.gap(p[0], p[1]) > maxGap) { if (cur.length > 1) out.push({ pts: cur, k, ledge }); cur = []; } else cur.push(p);
       }
-      if (cur.length > 1) out.push({ pts: cur, k });
+      if (cur.length > 1) out.push({ pts: cur, k, ledge });
     }
   }
   return out;

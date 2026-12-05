@@ -145,6 +145,8 @@ multi-body.
   connects to that ID. Signaling is only used to set up the connection.
 - Each client opens **two** data connections to the host:
   - `rel` — reliable, ordered. JSON strings. Events, welcome, chat/toasts.
+    A message over `NET_ZIP_MIN` characters goes deflated, as binary parts
+    (D208): the welcome shrinks about five times.
   - `fast` — unreliable, unordered. Snapshots (binary), aux state (JSON),
     client input (JSON).
 - Both use PeerJS `serialization: 'raw'` so we control the bytes.
@@ -162,6 +164,12 @@ multi-body.
 | **Aux** (small continuous state) | per-player mode/tool/injury/lanyard position/saw bar endpoints; rope rest-length, tension, wraps; per-bundle stress plane and per-fibre forces of live bundles (for fibre colours) | `fast`, JSON | 10 Hz |
 | **Input** (client → host) | sticks, triggers, look angles, saw swing angles, button press counters | `fast`, JSON | 30 Hz |
 | **Welcome** (host → joining client) | `world.serialize()` + assigned player id + current tick | `rel` | once |
+
+Aux's wood stress (`fs`, four numbers a standing segment, most of the packet)
+goes as changes (D208, `net/auxpack.js`): a key packet with every segment
+once a second, on join, and whenever the set of segments changes; between
+keys only the segments more than `NET_STRAIN_STEP` off the last key. Each
+packet is measured against the key, so a lost one costs nothing.
 
 **Clients never simulate.** They have no Rapier world. A client's own avatar
 is moved by the host from the client's input and comes back in snapshots like

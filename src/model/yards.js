@@ -21,11 +21,12 @@
 //   trees (model/stands.js), wherever there is room left, clear of everything above.
 // DENSITY (0..1) raises the chance of each of these, and lots get smaller as it rises (LOT_MAX at 0,
 // LOT_MIN at 1). The plan is laid out in x, z only: heights come later from the ground, which is made
-// with the pads the plan asks for (houses, patios and sheds stand on level ground; fences and sidewalks
+// with the pads the plan asks for (houses, patios and sheds stand on level ground, a driveway on
+// one even slope from the street to its house; fences and sidewalks
 // follow the slopes).
 //
 // plan = {lots: [{x0, x1, z0, z1, face, tree}], builds: [{kind, p:[x, 0, z], q, ...}],
-//         areas: [paver areas, model/pavers.js], pads: [{x, z, r, blend, yAt?}],
+//         areas: [paver areas, model/pavers.js], pads: [{x, z, r, blend, yAt?} or a driveway's ramp {x, z, hx, hz, yaw, yStreet, ramp, y1At}],
 //         streets: [{z0, z1}] (strips along x, the whole width of the ground, flattened by the terrain),
 //         chipper: {x, z, yaw} | null (where it is parked), treePave: radius of the tree's paving (or undefined),
 //         trees: [[x, z, seed, height, diameter]] (the other trees), front: [x, z] (the tree's lot faces its street this way),
@@ -256,7 +257,8 @@ function fillLot(plan, lot, R, d, o, posts, edges, key) {
     add('house', u, w, 0, { h });
     // the house's level ground reaches its porch
     const [x, z] = toW(u, w);
-    plan.pads.push({ x: r4(x), z: r4(z), r: r4(Math.hypot(hw / 2, hd / 2 + 2) + 0.5), blend: B });
+    const hpad = { x: r4(x), z: r4(z), r: r4(Math.hypot(hw / 2, hd / 2 + 2) + 0.5), blend: B };
+    plan.pads.push(hpad);
 
     // porch and sidewalk from the door
     const du = u + (h.door - (h.nx - 1) / 2) * h.rw - h.rw / 4, front = w + hd / 2, kind = R();
@@ -289,6 +291,11 @@ function fillLot(plan, lot, R, d, o, posts, edges, key) {
         plan.areas.push({ shape: 'rect', x: r4(x), z: r4(z), yaw, w: dw, d: r4(L), mat: 'slab', c: DV.cell });
         take(cu - dw / 2, cu + dw / 2, w0, D);
         house.drive = [cu - dw / 2, cu + dw / 2];
+        // the ground under it one even slope from the street (at the street's height where it meets it) to its far
+        // end (at the house's level ground), level across, so every slab lies on it; its sides blend into the
+        // ground like any pad, from a grid cell or so past the slabs so their edges meet the ground too
+        const [fx, fz] = toW(cu, D), [bx, bz] = toW(cu, w0);
+        plan.pads.push({ x: r4(x), z: r4(z), hx: r4(dw / 2 + 0.6), hz: r4(L / 2 + 0.5), yaw, blend: B, yStreet: [r4(fx), r4(fz)], ramp: [r4(bx), r4(bz)], y1At: [hpad.x, hpad.z] });
         if (DV.car && Rd() < DV.cars) {
           const cw = w0 + 0.4 + CL / 2 + Rd() * Math.max(0, Math.min(2, L - CL - 0.8)), nose = Rd() < 0.7 ? Math.PI : 0;   // usually parked nose in
           add('car', cu + (Rd() - 0.5) * Math.max(0, dw - DV.car.W - 0.4), cw, nose);

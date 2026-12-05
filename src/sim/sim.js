@@ -582,7 +582,10 @@ export class Sim {
     this.rollResist();
     this.solid.pre(dt);
     const pushed = this.pushStart();
-    this.rapier.step(this.eq, this.hooks);
+    // World.step would then walk every body and collider across to JS to map any the step made (rapier 0.21:
+    // only soft-body cuts do); bodies, colliders and joints made or removed through the World are mapped then (D208)
+    const R = this.rapier;
+    R.physicsPipeline.step(R.gravity, R.integrationParameters, R.islands, R.broadPhase, R.narrowPhase, R.bodies, R.colliders, R.softBodies, R.impulseJoints, R.multibodyJoints, R.ccdSolver, this.eq, this.hooks);
     this.pushEnd(pushed);
     this.structure.measureOthers(dt);   // what else moved the wood live zones hold (D184)
     this.eq.drainContactForceEvents((e) => this.onContact(e));

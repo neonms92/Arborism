@@ -4181,6 +4181,106 @@ concrete, `WALL_DENSITY` 2100 kg/m³.
 level, so on a slope along the wall it steps); the backfill drawn as a strip of soil behind the cap; 40 kN; breaking
 a wall gives the fence sticker; walls along streets, pads and building edges are not added (only on ledges).
 
+## D205 — Retaining walls run whole ledges (2026-12-05)
+
+**Owner's ask:** make the retaining walls more contiguous; roll once for each complete ledge instead of by segment.
+
+**What was patchy:** D204 rolled once per stretch of ledge face between two ramps, and within a stretch every 1.6 m
+section was fitted on its own. Since the hills went in, a face often eases for a metre or two (a step under half a
+ledge, or a climb a little gentler than the strict fit), so walls stopped and started: on seed `oak` 49 walls,
+19 of them a single section.
+
+**Now:** `ledgeLines` numbers each whole ledge face (one unbroken contour, `ledge`) and its stretches between ramps
+share the number; `planWalls` rolls once per number, so a ledge is walled along all its length on both sides of its
+ramps, or bare. Ramps stay open. Inside a stretch, a gap of up to `WALL.BRIDGE` (4) sections between two fitted
+sections is fitted again with a looser fit (`WALL.LOOSE`: climbs faster than 0.45, by at least a quarter ledge,
+over at most 1.8 m) and filled if every section in it fits and is clear of other things. Gaps for houses, fences,
+paving, trees, poles, streets and pads stay. Seed `oak`: 36 walls, 291 sections, 4 single sections; seed `3`:
+13 walls, 118 sections; `maple`: 13 walls, 81 sections (before 170 and 117: a few long ledges rolled bare). Within
+the yards there are about 12–14 ledges, so the walled length now swings more from seed to seed.
+
+**Join fix found on the way:** the world sent to a joining player was close to WebRTC's 256 kB message limit (wood
+about 160 kB, builds up to 100 kB); with the longer walls on `oak` it went over and the guest never loaded.
+`net.js` now sends a reliable message over 60 000 characters as ordered parts and joins them on arrival.
+
+**My choices (unreviewed):** the loose fit's numbers and bridging at most 4 sections (6.4 m); the 60 000-character
+part size.
+
+
+## D206 — Driveways sit on level ground, front to back (2026-12-05)
+
+**Owner's ask:** driveways should dictate flat ground beneath them from front to back.
+
+**Was:** a driveway was paving laid on the ground as it was (D138). Since the hillier ground (D204) a driveway could
+fall up to 2.4 m along its length, and on some lots a ledge or bank ran straight through it (seed `maple`).
+
+**Now:** each driveway asks the terrain for a rectangular pad (`{x, z, hx, hz, yaw}`, new beside the round pads),
+0.6 m wider each side and 0.5 m longer than the slabs so their edges sit on level ground too. Its height is the
+street's own height where the driveway meets it (`yStreet`), so it runs dead level from the street to its far end.
+The house the driveway belongs to, and that house's patio, take the same height, so a driveway beside a house runs
+level up to the house instead of meeting a different pad at a step. The street's blend no longer tilts the end of
+a driveway to the street's grade: the only change of height is inside the last half-metre grid cell, at most a few
+cm, where the street's along-the-road grade meets the level slabs. Sides blend into the hills over `TERRAIN_BLEND`
+like any pad. Measured on seeds `oak`, `maple`, `birch` (18 driveways): within 1 cm along every driveway, was up to
+2.4 m. Retaining walls, cars and houses fit as before (walls already left driveways out; wall counts unchanged).
+
+**My choices (unreviewed):** level with the street rather than with the house's natural ground (so houses with a
+driveway may now sit up to a metre or two higher or lower than before, cut into or built up from the hill); the house
+follows its driveway; dead level rather than a slight fall for drainage.
+
+## D207 — Driveways slope with the ground, which meets them (2026-12-05)
+
+**Owner's ask (correcting D206):** level is boring; what was wanted is consistency. Let a driveway slant, but shape
+the ground to meet the slant so the driveway does not clip into the ground.
+
+**Was clipping:** each slab is laid flat, tilted to the ground under its middle. On curved ground its corners went
+into the ground or hung over it, and slabs of one driveway tilted different ways.
+
+**Now:** a driveway's pad is a ramp (`ramp`, `y1At` on a rectangular pad, D206's shape kept): one even slope, level
+across, from the street's height where the driveway meets it to the house's level ground at its far end. Every slab
+lies on the same plane (seeds `oak`, `maple`, `birch`: 18 driveways within 2.5 cm of a plane; grades 0–33 %), and the
+sides blend into the hills over `TERRAIN_BLEND`. Houses are back on their own ground (D206 moved them to the
+street's height). The view stretches each paver by its tilt so its plan size still covers the ground: on a slope
+the joints no longer open into wide grass gaps (any paving on a slope, not only driveways).
+
+**My choices (unreviewed):** the far end at the house pad's height (both placements of a driveway end inside that
+pad); no cap on the grade (the steepest seen was 33 %, under the 30° paver limit).
+
+## D208 — Performance pass outside the wood: lighter network, cheaper physics bookkeeping, tiled ground (2026-12-05)
+
+**Owner's ask:** a performance pass on everything but the wood simulation, especially the multiplayer
+connection; is compression present, and would it help?
+
+**Measured (seed `oak`, fresh job tree, nobody moving):** nothing was compressed. The welcome was 269 kB of JSON
+(segments 161 kB, builds 98 kB), sent in five parts (D205). Aux was 8.9 kB ten times a second, 8.5 kB of it the
+wood stress `fs` (487 segments x 4 numbers), which barely moves between packets; a two-tab game received 94 kB/s per
+player. An 8.9 kB message on the unreliable channel goes as about eight network packets, and losing any one loses
+it all, so 2 % packet loss lost about 15 % of aux. Snapshots were 126 bytes. Rapier 0.21's `World.step` walks all
+3 259 colliders and 74 bodies across to JS after every step to map any the step made (0.5 ms of a ~5 ms step). The
+ground was one mesh of 320 000 triangles drawn whole every frame.
+
+**Now:**
+- Aux wood stress goes as changes (`net/auxpack.js`): a key packet with every segment every `AUX_KEY_EVERY` (10)
+  packets, when someone joins and when the set of segments changes; between them only the segments more than
+  `NET_STRAIN_STEP` (1e-6 strain) off the key. Measured against the key, not the last packet, so a lost packet
+  costs nothing. Idle aux: 405 bytes (one network packet). Two tabs: 94 → 17 kB/s per player; the client's stress
+  matched the host's exactly.
+- Reliable messages over `NET_ZIP_MIN` (16 384 characters) go deflated (`CompressionStream`), in binary parts;
+  sends and receipts keep their order while one is being packed. Welcome 269 → 55 kB (one part); about 10 ms to
+  pack, 2 ms to unpack. Small messages go as before.
+- The host steps Rapier through `physicsPipeline.step` directly, without the remap (bodies, colliders and joints are
+  mapped when made or removed through the World; only soft-body cuts make them inside a step).
+- The ground is drawn in 50-cell tiles cut from the whole grid (normals from the whole, so no seams: the rendered
+  frame was pixel-identical), so ground off-screen is not drawn: 769 k → 589 k triangles in the default view.
+
+**Not done, worth considering:** the host's sim runs on the main thread (5–7 ms a step, mostly the wood), so the
+host's frame rate carries it; `src/sim` is already worker-safe (D41), and moving it into a Web Worker, with the host
+drawing from it like a client, would free the frame. Key packets (8.9 kB, once a second) still fragment. Drone
+lights (six) are in every lit shader even with no drone out (D174 fixed counts).
+
+**My choices (unreviewed):** the three tunables' values; deflate only above 16 kB (small events stay plain strings).
+Clients need `DecompressionStream` (Safari 16.4+); a host without `CompressionStream` sends plain strings.
+
 ## D209 — Divots: wood landing hard digs a hole as deep as its energy allows (2026-12-05)
 
 **Owner ask:** buried water and gas lines that wood can break by sinking into the ground (design proposal, project
@@ -4214,4 +4314,3 @@ standing on its end). Pavers left as they are.
 
 **My choices (unreviewed):** SOIL_Q 1 MPa, SOIL_GIVE 2 cm, DIVOT_MIN 3 cm, the spread and colours; only wood digs
 (players, the chipper, the loader and cars do not yet); paving gets no divot; no dent in the ground itself.
-

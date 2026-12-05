@@ -16,6 +16,9 @@ export const CFG = {
   NET_STATS: false,        // network and debug figures: the network box when joined, ping, fps, wage math
   NET_QUEUE_MAX: 64,       // kB: snapshots / aux / inputs are skipped while more than this waits to be sent (D89)
   NET_LAG_MAX: 0.25,       // s: ...or while what waits would take longer than this to go out at the link's pace
+  NET_ZIP_MIN: 16384,      // characters: a reliable message longer than this goes deflated (the joining world, big event batches; D208)
+  NET_STRAIN_STEP: 1e-6,   // strain: a joined player's copy of the wood's stress is sent again only once it is off by more than this (D208)
+  AUX_KEY_EVERY: 10,       // aux packets between two that carry every segment's stress (the rest carry only what changed, D208)
   INVERT_Y: true,          // push forward / mouse forward looks down
   LOOK_SENS: 0.008,         // rad of look per pixel of mouse travel
   TOUCH_LOOK_SENS: 0.006,  // rad of look per pixel a finger drags on the right of the screen

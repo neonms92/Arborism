@@ -25,7 +25,9 @@ const LOOK = {
 };
 const SAND = 0xa89b80;
 const _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3(), _yaw = new THREE.Quaternion();
-const _m = new THREE.Matrix4(), _c = new THREE.Color(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _m = new THREE.Matrix4(), _c = new THREE.Color(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _a = new THREE.Vector3();
+/** A paver's size is its plan size: tilted by q onto a slope, its local x and z are stretched by these so it still covers it (no wide joints on a slope). */
+const reach = (q, ax) => { _a.set(ax === 0 ? 1 : 0, 0, ax === 0 ? 0 : 1).applyQuaternion(q); return 1 / Math.max(0.5, Math.hypot(_a.x, _a.z)); };
 
 function rng(seed) {      // mulberry32
   let a = seed >>> 0;
@@ -69,7 +71,7 @@ export class PaverView {
     this.bed.receiveShadow = true;
     for (let i = 0; i < n; i++) {
       const p = list[i], y = this.seat(p, _q), L = LOOK[p.m] || LOOK.paver;
-      this.bed.setMatrixAt(i, _m.compose(_p.set(p.x, y + 0.003, p.z), _q, L.slab ? _s.set(2 * p.hx, 1, 2 * p.hz) : _s.set(0, 0, 0)));
+      this.bed.setMatrixAt(i, _m.compose(_p.set(p.x, y + 0.003, p.z), _q, L.slab ? _s.set(2 * p.hx * reach(_q, 0), 1, 2 * p.hz * reach(_q, 2)) : _s.set(0, 0, 0)));
     }
     this.group.add(this.bed);
 
@@ -83,8 +85,8 @@ export class PaverView {
   place(i, hidden = false) {
     const p = this.world.paving.L.list[i], L = LOOK[p.m] || LOOK.paver;
     if (!L.slab) hidden = true;
-    _s.set(hidden ? 0 : 2 * p.hx - L.gap, hidden ? 0 : L.thick, hidden ? 0 : 2 * p.hz - L.gap);
     const y = this.seat(p, _q);
+    _s.set(hidden ? 0 : 2 * p.hx * reach(_q, 0) - L.gap, hidden ? 0 : L.thick, hidden ? 0 : 2 * p.hz * reach(_q, 2) - L.gap);
     _m.compose(_p.set(p.x, y, p.z).addScaledVector(_n, L.top - L.thick / 2), _q, _s);
     this.slabs.setMatrixAt(i, _m); this.slabs.instanceMatrix.needsUpdate = true;
   }
@@ -113,6 +115,7 @@ export class PaverView {
     const geo = gravel ? gravelGeo(lp, i, D, G, L) : crackGeo(lp, i, pv.hits[i], D, G, L);
     const mesh = new THREE.Mesh(geo, this.dmgMat); mesh.receiveShadow = true;
     mesh.position.set(p.x, this.seat(p, mesh.quaternion), p.z);
+    mesh.scale.set(reach(mesh.quaternion, 0), 1, reach(mesh.quaternion, 2));
     this.group.add(mesh);
     this.broken.set(i, { mesh, dmg: D });
   }

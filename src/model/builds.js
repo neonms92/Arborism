@@ -302,7 +302,11 @@ function carParts(shape) {
 // start, +x along the wall, +z into the bank (toward the upper ground), +y up. Its front FACE m are courses
 // of concrete blocks about BLOCK long, every other course offset half a block, with a cap course on top; the
 // rest of its depth, back to t, is the backfill (one box of soil) that fills the ledge's face behind it.
-export const WALL = { SPAN: 1.6, FACE: 0.3, T_MAX: 1.2, FOOT: 0.25, CAP: 0.06, BLOCK: 0.45, COURSE: 0.2, STEEP: 0.9 };
+export const WALL = {
+  SPAN: 1.6, FACE: 0.3, T_MAX: 1.2, FOOT: 0.25, CAP: 0.06, BLOCK: 0.45, COURSE: 0.2, STEEP: 0.9, STEP: 0.5,
+  BRIDGE: 4,                                    // sections: a gap this short between two fitted ones is fitted loosely (D205)
+  LOOSE: { STEEP: 0.45, STEP: 0.25, T_MAX: 1.8 },
+};
 
 /** One section's parts: courses of blocks (mat 'block'), a cap course ('cap') and the backfill ('fill'). */
 export function wallParts(s) {
