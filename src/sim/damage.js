@@ -17,7 +17,7 @@ import { MAT_CFG } from '../model/pavers.js';
 // build kind (before any ':') -> [cost setting, what to call one broken module]
 const BUILD = { shed: ['SHED_COST', 'The shed'], fence: ['FENCE_COST', 'A fence section'], house: ['HOUSE_COST', 'A room of a house'], car: ['CAR_COST', 'Part of a parked car'] };
 // paving material -> [one, several] for the toast
-const CRACKED = { paver: ['A paver', 'pavers'], slab: ['A driveway slab', 'driveway slabs'], asphalt: ['The street', 'patches of street'] };
+const CRACKED = { paver: ['A paver', 'pavers'], slab: ['A driveway slab', 'driveway slabs'], asphalt: ['The street', 'patches of street'], walk: ['A sidewalk slab', 'sidewalk slabs'] };
 
 export class Damage {
   constructor(sim) {

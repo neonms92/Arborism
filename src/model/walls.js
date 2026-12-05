@@ -39,7 +39,7 @@ export function planWalls(t, o) {
   const R = rng((o.seed | 0) * 104729 + 31), lines = ledgeLines(t), out = [], H = t.spec.ledgeH;
   const near = (x, z, m) => {
     if (Math.abs(x) > o.reach || Math.abs(z) > o.reach) return true;
-    for (const st of o.streets || []) if (z > st.z0 - o.streetBlend - m && z < st.z1 + o.streetBlend + m) return true;
+    for (const st of o.streets || []) if (z > st.z0 - (st.l0 || 0) - o.streetBlend - m && z < st.z1 + (st.l1 || 0) + o.streetBlend + m) return true;
     for (const c of o.avoid) if (Math.hypot(x - c.x, z - c.z) < c.r + m) return true;
     for (const b of o.boxes) {
       const ca = Math.cos(b.yaw), sa = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z;

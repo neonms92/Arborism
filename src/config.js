@@ -171,6 +171,8 @@ export const CFG = {
   STREET_CRACK_E: 2500,    // J of impact energy on one patch of street that cracks it
   STREET_GRAVEL: 40,       // damage at which a patch of street is a pothole
   STREET_CELL: 3,          // m, side of the patches a street cracks in (they are not drawn: the asphalt is one surface)
+  WALK_CRACK_E: 2000,      // J of impact energy on one sidewalk slab that cracks it
+  WALK_GRAVEL: 40,         // damage at which a sidewalk slab is drawn as rubble
 
   // --- fibres (every segment is a bundle of them) ---
   FIBRE_PITCH: 0.03,       // m, target fibre width; a segment gets round(diameter / pitch) fibres across
@@ -304,7 +306,7 @@ export const CFG = {
   STICKER_SALADS: 3,       // tube salads a player eats in a job for the salad sticker
   STICKER_LOWER_KG: 600,   // kg: the piece let down on the rope for the "lower" sticker (owner)
   STICKER_LOWER_T: 10,     // s after it touches down with nothing damaged (owner)
-  STICKER_GROUND: 100,     // $ of pavers, driveway and street one player cracks in a job for Sorry, Ground! (owner)
+  STICKER_GROUND: 100,     // $ of pavers, driveway, sidewalk and street one player cracks in a job for Sorry, Ground! (owner)
   STICKER_LINE_T: 10,      // s: a line that snaps is blamed on whoever's wood last leaned on it, or held its end, this long before (owner)
   STICKER_SHARE: 0.1,      // share of the sawing (tree) or of the feeding (chipper) a player must do to get those stickers
   STICKER_TRIES: 48,       // candidate spots weighed when the sticker dialog picks the emptiest patch of the helmet (D155)
@@ -421,6 +423,10 @@ export const CFG = {
   YARD_STREET: 9,          // m, street between blocks of lots
   STREET_SMOOTH: 30,       // m: a street's grade is the ground averaged this far either way along it (bigger = flatter)
   STREET_BLEND: 3,         // m beside a street over which it blends into the ground
+  YARD_WALK: 0.5,          // chance each side of a street gets a concrete sidewalk (owner, 2026-12-05)
+  WALK_WIDTH: 1.5,         // m, a sidewalk's width
+  WALK_VERGE: 1,           // m of grass between the street and its sidewalk (hydrants and utility poles stand in it)
+  WALK_CELL: 1.5,          // m, about how long a sidewalk slab is between joints
   YARD_FENCE: 0.5,         // chance a lot is fenced round its sides and back
   YARD_DRIVE: 0.8,         // chance a lot with a house gets a driveway from the street, where one fits
   YARD_CARS: 0.6,          // chance a driveway has a car parked on it
@@ -445,6 +451,7 @@ export const CFG = {
   PAVER_COST: 25,          // one paver, the first time it cracks
   DRIVE_COST: 400,         // one driveway slab, the first time it cracks
   STREET_COST: 600,        // one patch of street (STREET_CELL square), the first time it cracks
+  WALK_COST: 250,          // one sidewalk slab, the first time it cracks
   CAR_COST: 4000,          // one part of a parked car broken apart (a car is four: body, cabin, bonnet, boot)
   FENCE_COST: 300,         // one fence section broken apart
   SHED_COST: 2500,         // the shed broken apart
