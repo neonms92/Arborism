@@ -98,6 +98,15 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Performance pass: lighter network, tiled ground (D208, 2026-12-05)
+
+A joined player now receives about 17 kB/s instead of 94 kB/s with nobody moving (two tabs, local PeerServer):
+aux sends only the wood stress that changed, with a whole key packet once a second. The world a joining player
+is sent is deflated, 269 → 55 kB. The host skips Rapier's per-step remap of every collider (0.5 ms a step) and
+draws the ground in tiles, so ground off-screen is not drawn (769 k → 589 k triangles; the frame is
+pixel-identical). Smoke as main (FM-22's timing passed this time). Solo console clean. Not tried on a real LAN or
+over the internet. Next big win, not built: the host's sim in a Web Worker (DECISIONS D208).
+
 ## Driveways slope evenly with the ground (D207, 2026-12-05)
 
 Every driveway lies on one even slope from the street to its house, level across, with the ground shaped to meet it

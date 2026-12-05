@@ -4245,3 +4245,39 @@ the joints no longer open into wide grass gaps (any paving on a slope, not only 
 
 **My choices (unreviewed):** the far end at the house pad's height (both placements of a driveway end inside that
 pad); no cap on the grade (the steepest seen was 33 %, under the 30° paver limit).
+
+## D208 — Performance pass outside the wood: lighter network, cheaper physics bookkeeping, tiled ground (2026-12-05)
+
+**Owner's ask:** a performance pass on everything but the wood simulation, especially the multiplayer
+connection; is compression present, and would it help?
+
+**Measured (seed `oak`, fresh job tree, nobody moving):** nothing was compressed. The welcome was 269 kB of JSON
+(segments 161 kB, builds 98 kB), sent in five parts (D205). Aux was 8.9 kB ten times a second, 8.5 kB of it the
+wood stress `fs` (487 segments x 4 numbers), which barely moves between packets; a two-tab game received 94 kB/s per
+player. An 8.9 kB message on the unreliable channel goes as about eight network packets, and losing any one loses
+it all, so 2 % packet loss lost about 15 % of aux. Snapshots were 126 bytes. Rapier 0.21's `World.step` walks all
+3 259 colliders and 74 bodies across to JS after every step to map any the step made (0.5 ms of a ~5 ms step). The
+ground was one mesh of 320 000 triangles drawn whole every frame.
+
+**Now:**
+- Aux wood stress goes as changes (`net/auxpack.js`): a key packet with every segment every `AUX_KEY_EVERY` (10)
+  packets, when someone joins and when the set of segments changes; between them only the segments more than
+  `NET_STRAIN_STEP` (1e-6 strain) off the key. Measured against the key, not the last packet, so a lost packet
+  costs nothing. Idle aux: 405 bytes (one network packet). Two tabs: 94 → 17 kB/s per player; the client's stress
+  matched the host's exactly.
+- Reliable messages over `NET_ZIP_MIN` (16 384 characters) go deflated (`CompressionStream`), in binary parts;
+  sends and receipts keep their order while one is being packed. Welcome 269 → 55 kB (one part); about 10 ms to
+  pack, 2 ms to unpack. Small messages go as before.
+- The host steps Rapier through `physicsPipeline.step` directly, without the remap (bodies, colliders and joints are
+  mapped when made or removed through the World; only soft-body cuts make them inside a step).
+- The ground is drawn in 50-cell tiles cut from the whole grid (normals from the whole, so no seams: the rendered
+  frame was pixel-identical), so ground off-screen is not drawn: 769 k → 589 k triangles in the default view.
+
+**Not done, worth considering:** the host's sim runs on the main thread (5–7 ms a step, mostly the wood), so the
+host's frame rate carries it; `src/sim` is already worker-safe (D41), and moving it into a Web Worker, with the host
+drawing from it like a client, would free the frame. Key packets (8.9 kB, once a second) still fragment. Drone
+lights (six) are in every lit shader even with no drone out (D174 fixed counts).
+
+**My choices (unreviewed):** the three tunables' values; deflate only above 16 kB (small events stay plain strings).
+Clients need `DecompressionStream` (Safari 16.4+); a host without `CompressionStream` sends plain strings.
+
