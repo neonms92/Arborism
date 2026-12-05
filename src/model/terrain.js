@@ -21,6 +21,9 @@
 //                into the natural ground over the next `blend` m. y omitted: the natural height at
 //                (x, z), or at yAt [x, z] if given (a patio level with its house's pad). Applied in order, so a later pad wins where they overlap. This is how
 //                anything that needs level ground (the tree's yard, a shed, a house) gets it.
+//                {x, z, hx, hz, yaw, blend, ...}: a rectangle 2hx by 2hz turned by yaw (about y) instead of a circle.
+//                yStreet [x, z]: flat at the height of the street nearest that point, as the street is there
+//                (a driveway, level from the street to its far end, and the house it leads to).
 //   root         {r, sink} or absent: the job tree's base radius and how deep it sits (see below)
 //   streets      [{z0, z1}] strips along x, the whole width of the grid: level across, and along their
 //                length the natural ground averaged over streetSmooth m either way, so hills and ledges
@@ -140,24 +143,42 @@ export class Terrain {
     const n = this.n = Math.max(2, Math.round(s.size / cell));     // cells along each side
     this.half = n * cell / 2;
     const nat = naturalFn(s);
-    const pads = (s.pads || []).map((p) => ({ ...p, y: p.y ?? (p.yAt ? nat(p.yAt[0], p.yAt[1]) : nat(p.x, p.z)), blend: p.blend ?? 0 }));
-    this.pads = pads;
     const streets = this.streets = (s.streets || []).map((st) => ({ z0: Math.min(st.z0, st.z1), z1: Math.max(st.z0, st.z1), prof: null }));
     const sb = this.streetBlend = Math.max(0, s.streetBlend ?? 0);
     for (const st of streets) st.prof = streetProfile(nat, st, n, cell, this.half, s.streetSmooth ?? 0);
+    // the street's own height at (x, z): the nearest street's profile at x (the natural ground if there is none)
+    const streetY = (x, z) => {
+      let best = null, bd = Infinity;
+      for (const st of streets) { const d = z < st.z0 ? st.z0 - z : z > st.z1 ? z - st.z1 : 0; if (d < bd) { bd = d; best = st; } }
+      if (!best) return nat(x, z);
+      const f = Math.min(n, Math.max(0, (x + this.half) / cell)), j = Math.min(n - 1, Math.floor(f)), u = f - j;
+      return best.prof[j] + (best.prof[j + 1] - best.prof[j]) * u;
+    };
+    const pads = (s.pads || []).map((p) => {
+      const y = p.y ?? (p.yStreet ? streetY(p.yStreet[0], p.yStreet[1]) : p.yAt ? nat(p.yAt[0], p.yAt[1]) : nat(p.x, p.z));
+      const c = Math.cos(p.yaw || 0), sn = Math.sin(p.yaw || 0);
+      // how far (x, z) is outside the pad's level ground: a circle of radius r, or a rectangle hx by hz turned by yaw
+      const out = p.hx != null
+        ? (x, z) => { const dx = x - p.x, dz = z - p.z, lx = Math.abs(dx * c - dz * sn) - p.hx, lz = Math.abs(dx * sn + dz * c) - p.hz; return Math.hypot(Math.max(0, lx), Math.max(0, lz)) + Math.min(0, Math.max(lx, lz)); }
+        : (x, z) => Math.hypot(x - p.x, z - p.z) - p.r;
+      return { ...p, y, blend: p.blend ?? 0, out };
+    });
+    this.pads = pads.map(({ out, ...p }) => p);
     // Rapier's layout: column-major, heights[i + j * (n + 1)] for row i (along z) and column j (along x)
     const H = this.h = new Float32Array((n + 1) * (n + 1));
     for (let j = 0; j <= n; j++) {
       const x = -this.half + j * cell;
       for (let i = 0; i <= n; i++) {
         const z = -this.half + i * cell;
-        let y = nat(x, z);
+        let y = nat(x, z), keep = 0;          // keep: how much a pad levelled to a street holds its own height here
         for (const p of pads) {
-          const w = 1 - smooth((Math.hypot(x - p.x, z - p.z) - p.r) / Math.max(1e-6, p.blend));
-          if (w > 0) y += (p.y - y) * w;
+          const w = 1 - smooth(p.out(x, z) / Math.max(1e-6, p.blend));
+          if (w > 0) { y += (p.y - y) * w; if (p.yStreet) keep = Math.max(keep, w); }
         }
         for (const st of streets) {
-          const w = streetW(st, z, sb);
+          // beside the street a driveway stays level: the street's blend does not tilt it to the street's grade
+          let w = streetW(st, z, sb);
+          if (w < 1) w *= 1 - keep;
           if (w > 0) y += (st.prof[j] - y) * w;
         }
         H[i + j * (n + 1)] = y;
@@ -170,7 +191,7 @@ export class Terrain {
       for (let k = 0; k < 16; k++) low = Math.min(low, this.heightAt(Math.cos(k * TAU / 16) * r, Math.sin(k * TAU / 16) * r));
       const dy = (s.root.sink || 0) - low;
       for (let q = 0; q < H.length; q++) H[q] += dy;
-      for (const p of pads) p.y += dy;
+      for (const p of this.pads) p.y += dy;
     }
     let lo = Infinity, hi = -Infinity;
     for (const y of H) { if (y < lo) lo = y; if (y > hi) hi = y; }
