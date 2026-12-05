@@ -270,12 +270,12 @@ export class Players {
    * A live power line touched at world point `at` (sim/lines.js): a shock that throws p back from it and hurts them,
    * or puts them DOWN if they were already hurt. Like any injury it shakes them first, and a climber comes off.
    */
-  shock(p, at) {
+  shock(p, at, how = 'touched a power line') {
     const sim = this.sim, was = p.inj, lvl = was >= INJ.HURT ? INJ.DOWN : INJ.HURT;
     p.inj = lvl; p.shakenT = Math.max(p.shakenT, CFG.SHAKEN_TIME);
     if (lvl === INJ.DOWN) sim.awards.down(p.id);
     sim.emit({ t: 'zap', p: at.map((v) => +v.toFixed(3)), id: p.id });
-    sim.toast(lvl === INJ.DOWN ? `${this.name(p.id)} touched a power line and is DOWN` : `${this.name(p.id)} was shocked by a power line`);
+    sim.toast(lvl === INJ.DOWN ? `${this.name(p.id)} ${how} and is DOWN` : `${this.name(p.id)} ${how} and was shocked`);
     sawOff(sim, p);
     if (p.mode === MODE.CLIMB) this.toGround(p);
     if (p.mode === MODE.ROPE) this.leaveRope(p);
