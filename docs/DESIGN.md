@@ -1334,6 +1334,13 @@ use: the harness keeps it, `Sim` option `terrain: true` turns it on).
   above it, and a new ground lifts anyone it would bury.
 - **Reset.** A new tree makes the ground again from the current settings
   (and `TERRAIN_SEED`, which the world seed word sets; see 6.9), before the pavers, chipper and builds.
+- **Divots** (D209, `sim/divots.js`): wood landing hard on bare ground digs a
+  hole as deep as d where its impact energy ½ m_eff v_n² = `SOIL_Q` ∫₀ᵈ A(x) dx,
+  A the area that strikes at depth x (its end face, plus a 2r strip along it
+  as far as that depth reaches at its angle, plus `SOIL_GIVE`). The ground does
+  not change shape; a hole at least `DIVOT_MIN` deep is a `divot` event, drawn
+  as torn soil (`view/divots.js`). Paving resists more (`SOIL_Q_PAVED`,
+  `SOIL_Q_ASPHALT`) and cracks instead.
 
 ### 6.8 Yards
 

@@ -16,6 +16,7 @@ import { Players } from './players.js';
 import { Rope } from './rope.js';
 import { Structure } from './structure.js';
 import { Pavers } from './pavers.js';
+import { Divots } from './divots.js';
 import { Damage } from './damage.js';
 import { Chippers } from './chipper.js';
 import { Bins } from './bin.js';
@@ -93,6 +94,7 @@ export class Sim {
     world.on((ev, info) => this.onEvent(ev, info));
     this.players = new Players(this);
     this.pavers = new Pavers(this);   // needs the ground collider and nothing else yet
+    this.divots = new Divots(this);   // holes wood digs landing hard (D209): reads what pavers saw touch the ground
     this.rope = new Rope(this);
     this.structure = new Structure(this);
     this.chipper = new Chippers(this); // all the chippers; the first one's body is made by the first 'chipper' event (grow)
@@ -588,6 +590,7 @@ export class Sim {
     this.structure.measureOthers(dt);   // what else moved the wood live zones hold (D184)
     this.eq.drainContactForceEvents((e) => this.onContact(e));
     this.players.post(dt);
+    this.divots.post();          // before pavers.post: it reads what touched the ground and the velocities from before the step (D209)
     this.builds.post();          // before pavers.post: it reads the velocities from before the step
     this.chipper.crumpleCheck(); // so does this
     this.pavers.post();

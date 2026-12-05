@@ -18,7 +18,7 @@
 //     it, HOSE_PUSH of the jet's real push (water density x flow x speed there), and pushes the shooter back by the
 //     same share of the push at the nozzle: a token. Wood takes it as any other force (sim.applyForce); a jet goes
 //     through water bags (D203). Water conducts: a jet that touches a live power line (HOSE_JET_R, any line but the
-//     neutral, up to where it meets something) shocks the player holding the hose, as touching it would (D209). With the nozzle in hand, {interact} on a bag puts it in
+//     neutral, up to where it meets something) shocks the player holding the hose, as touching it would (D210). With the nozzle in hand, {interact} on a bag puts it in
 //     the bag's neck (D190): it stays there filling it (BAG_FILL) until someone takes it out ({interact} on the bag) or
 //     the bag bursts. Anywhere else, {interact} puts the hose down in a pile.
 //   - A hydrant hit by anything moving but a person with HYDRANT_BREAK_F in a tick breaks off (what hit it goes on as

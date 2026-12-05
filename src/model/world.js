@@ -125,6 +125,7 @@ export class World {
     this.droneBits = new Map();   // pieces of broken camera drones (and G.O.E.s' chipped hard hats, k 'hat', D169): id -> {k: which piece (DRONE_BITS), o: whose, c: their shirt colour then (-1: default), p, q, v: the drone's velocity when it broke (D173), fz: 1 once frozen} (sim/drones.js)
     this.awards = newAwards();    // stickers handed out this job (sim/awards.js, model/stickers.js)
     this.water = newWater();      // street hydrants, fire hoses, tether ropes the drones put up, and water bags (model/water.js, D187, D202)
+    this.divots = [];             // holes wood dug landing hard: [{id, p: [x, y, z], yaw, a, b (half width and length, m), d (deep, m)}] (sim/divots.js, D209)
     this.seed = '';               // the world's seed word, '' when none (model/seed.js; set by the 'terrain' event)
     this.nextId = 1;              // host allocates all ids
     this.listeners = [];
@@ -340,8 +341,13 @@ export class World {
       case 'damage': this.damage += ev.cost; break;   // the price of something broken (sim/damage.js)
       case 'budget': this.job = ev.job; this.wages = 0; this.spent = 0; break;   // a new job: what it pays to start with (sim/damage.js)
       case 'wages': this.wages += ev.cost; break;     // the crew's pay since the last of these
-      case 'terrain': this.terrain = makeTerrain(ev.spec); this.seed = ev.seed || ''; break;   // the ground, made from its spec on every machine; seed: the world's word (model/seed.js)
-      case 'pavers': this.paving = newPaving(ev.c, ev.areas, this.terrain, ev.slope); break;   // laid fresh (no damage): the tree's circle and the yards' paving
+      case 'terrain': this.terrain = makeTerrain(ev.spec); this.seed = ev.seed || ''; this.divots = []; break;   // the ground, made from its spec on every machine; seed: the world's word (model/seed.js)
+      case 'pavers': this.paving = newPaving(ev.c, ev.areas, this.terrain, ev.slope); this.divots = []; break;
+      case 'divot': {               // wood landing hard dug a hole (sim/divots.js, D209): new, or deeper where one was
+        const { t: _t, ...d } = ev, i = this.divots.findIndex((v) => v.id === ev.id);
+        if (i >= 0) this.divots[i] = d; else { this.divots.push(d); if (this.divots.length > CFG.DIVOT_KEEP) this.divots.shift(); }
+        break;
+      }   // laid fresh (no damage): the tree's circle and the yards' paving
       case 'crack':                 // impacts on pavers this tick: h = [[paver, x, z, damage added], ...]
         if (this.paving) for (const [i, x, z, add] of ev.h) crackPaver(this.paving, i, x, z, add);
         break;
@@ -579,7 +585,7 @@ export class World {
       rope: this.rope, players: [...this.players.values()], paving: packPaving(this.paving), chipper: this.chipper, builds: packBuilds(this.builds),
       terrain: this.terrain ? this.terrain.spec : null, damage: this.damage, job: this.job, wages: this.wages, spent: this.spent, stands: this.stands, mark: this.mark, seed: this.seed || '', lines: this.lines,
       bins: this.bins, prog: this.prog, awards: this.awards, loader: this.loader, drones: [...this.drones], droneBits: [...this.droneBits],
-      water: this.water,
+      water: this.water, divots: this.divots,
     };
   }
   load(o) {
@@ -599,6 +605,7 @@ export class World {
     this.stands = o.stands || null; this.mark = o.mark || null; this.seed = o.seed || ''; this.lines = o.lines || null;
     const { spigot: _s, hose: _h, ...wo } = o.water || {};   // (a save from before D202 had a spigot and one garden hose)
     this.water = { ...newWater(), ...wo };
+    this.divots = Array.isArray(o.divots) ? o.divots : [];
     this.loader = o.loader || null; this.bins = o.bins || []; this.prog = o.prog || newProg(); this.awards = { ...newAwards(), ...(o.awards || {}) };
     this._dirty();
     for (const fn of this.listeners) fn({ t: 'load' }, {});

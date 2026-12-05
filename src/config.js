@@ -103,6 +103,13 @@ export const CFG = {
   GROUND_LEN: 0.1,         // m: ...growing e-fold for every this much deeper the buried part is
   GROUND_DAMP: 30,         // 1/s: a body loses velocity at this rate times the share of its wood that is underground
   GROUND_V_MAX: 1.5,       // m/s: the ground never throws wood up faster than this
+  SOIL_Q: 1e6,             // Pa: how hard soil resists wood driven into it; a blow digs as deep as its energy / (this x the area that strikes) (D209)
+  SOIL_GIVE: 0.02,         // m the soil gives before it is dug: wood lying within this of level strikes with all its length at once
+  SOIL_Q_PAVED: 5,         // x SOIL_Q under pavers and driveway slabs (they are not dug: they crack, sim/pavers.js)
+  SOIL_Q_ASPHALT: 8,       // x SOIL_Q under street asphalt
+  DIVOT_MIN: 0.03,         // m: a blow that digs at least this deep into bare ground leaves a divot
+  DIVOT_SPREAD: 0.5,       // m of soil thrown up round a divot, per m it is deep
+  DIVOT_KEEP: 300,         // divots kept in the world; the oldest go first
   DEBRIS_MASS: 2,          // kg, pieces lighter than this are removed...
   DEBRIS_LIFE: 10,         // ...this many seconds after creation
 
@@ -522,7 +529,7 @@ export const CFG = {
   HOSE_COUNT: 4,           // fire hoses in the drawer under the truck bed
   HOSE_FLOW: 9.5,          // L/s out of a fire hose's nozzle while it sprays (150 US gal/min, a 1¾" hand line)
   HOSE_V: 20,              // m/s the water leaves the nozzle at
-  HOSE_JET_R: 0.03,        // m, radius of a hose's stream: a live power line it touches shocks the player holding the hose (D209)
+  HOSE_JET_R: 0.03,        // m, radius of a hose's stream: a live power line it touches shocks the player holding the hose (D210)
   HOSE_PUSH: 0.25,         // of the jet's real push (water density x flow x speed) put on the target and back on the shooter: a token
   HYDRANT_SPACING: 60,     // m between hydrants along a street
   HYDRANT_BREAK_F: 80000,  // N of contact force in one tick from anything moving but a person that breaks a hydrant off (about 1300 N s in a tick: a 100 kg limb falling 9 m, a loader at 1 m/s)
