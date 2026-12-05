@@ -22,8 +22,9 @@
 //                (x, z), or at yAt [x, z] if given (a patio level with its house's pad). Applied in order, so a later pad wins where they overlap. This is how
 //                anything that needs level ground (the tree's yard, a shed, a house) gets it.
 //                {x, z, hx, hz, yaw, blend, ...}: a rectangle 2hx by 2hz turned by yaw (about y) instead of a circle.
-//                yStreet [x, z]: flat at the height of the street nearest that point, as the street is there
-//                (a driveway, level from the street to its far end, and the house it leads to).
+//                yStreet [x, z]: at the height of the street nearest that point, as the street is there
+//                ramp [x, z] (with y1, or y1At [x, z] for the natural height there): instead of flat, one even
+//                slope from y at yStreet to y1 at that point, level across (a driveway from the street to its house).
 //   root         {r, sink} or absent: the job tree's base radius and how deep it sits (see below)
 //   streets      [{z0, z1}] strips along x, the whole width of the grid: level across, and along their
 //                length the natural ground averaged over streetSmooth m either way, so hills and ledges
@@ -156,14 +157,21 @@ export class Terrain {
     };
     const pads = (s.pads || []).map((p) => {
       const y = p.y ?? (p.yStreet ? streetY(p.yStreet[0], p.yStreet[1]) : p.yAt ? nat(p.yAt[0], p.yAt[1]) : nat(p.x, p.z));
+      // a ramp: one even slope from y at yStreet (or the pad's middle) to y1 at the point `ramp`, level across it
+      let at = null;
+      if (p.ramp) {
+        const [ax, az] = p.yStreet || [p.x, p.z], bx = p.ramp[0] - ax, bz = p.ramp[1] - az, L2 = bx * bx + bz * bz || 1;
+        const y1 = p.y1 ?? (p.y1At ? nat(p.y1At[0], p.y1At[1]) : nat(p.ramp[0], p.ramp[1]));
+        at = (x, z) => y + (y1 - y) * ((x - ax) * bx + (z - az) * bz) / L2;
+      }
       const c = Math.cos(p.yaw || 0), sn = Math.sin(p.yaw || 0);
       // how far (x, z) is outside the pad's level ground: a circle of radius r, or a rectangle hx by hz turned by yaw
       const out = p.hx != null
         ? (x, z) => { const dx = x - p.x, dz = z - p.z, lx = Math.abs(dx * c - dz * sn) - p.hx, lz = Math.abs(dx * sn + dz * c) - p.hz; return Math.hypot(Math.max(0, lx), Math.max(0, lz)) + Math.min(0, Math.max(lx, lz)); }
         : (x, z) => Math.hypot(x - p.x, z - p.z) - p.r;
-      return { ...p, y, blend: p.blend ?? 0, out };
+      return { ...p, y, blend: p.blend ?? 0, out, at };
     });
-    this.pads = pads.map(({ out, ...p }) => p);
+    this.pads = pads.map(({ out, at, ...p }) => p);
     // Rapier's layout: column-major, heights[i + j * (n + 1)] for row i (along z) and column j (along x)
     const H = this.h = new Float32Array((n + 1) * (n + 1));
     for (let j = 0; j <= n; j++) {
@@ -173,7 +181,7 @@ export class Terrain {
         let y = nat(x, z), keep = 0;          // keep: how much a pad levelled to a street holds its own height here
         for (const p of pads) {
           const w = 1 - smooth(p.out(x, z) / Math.max(1e-6, p.blend));
-          if (w > 0) { y += (p.y - y) * w; if (p.yStreet) keep = Math.max(keep, w); }
+          if (w > 0) { y += ((p.at ? p.at(x, z) : p.y) - y) * w; if (p.yStreet) keep = Math.max(keep, w); }
         }
         for (const st of streets) {
           // beside the street a driveway stays level: the street's blend does not tilt it to the street's grade

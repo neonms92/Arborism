@@ -4227,3 +4227,21 @@ like any pad. Measured on seeds `oak`, `maple`, `birch` (18 driveways): within 1
 **My choices (unreviewed):** level with the street rather than with the house's natural ground (so houses with a
 driveway may now sit up to a metre or two higher or lower than before, cut into or built up from the hill); the house
 follows its driveway; dead level rather than a slight fall for drainage.
+
+## D207 — Driveways slope with the ground, which meets them (2026-12-05)
+
+**Owner's ask (correcting D206):** level is boring; what was wanted is consistency. Let a driveway slant, but shape
+the ground to meet the slant so the driveway does not clip into the ground.
+
+**Was clipping:** each slab is laid flat, tilted to the ground under its middle. On curved ground its corners went
+into the ground or hung over it, and slabs of one driveway tilted different ways.
+
+**Now:** a driveway's pad is a ramp (`ramp`, `y1At` on a rectangular pad, D206's shape kept): one even slope, level
+across, from the street's height where the driveway meets it to the house's level ground at its far end. Every slab
+lies on the same plane (seeds `oak`, `maple`, `birch`: 18 driveways within 2.5 cm of a plane; grades 0–33 %), and the
+sides blend into the hills over `TERRAIN_BLEND`. Houses are back on their own ground (D206 moved them to the
+street's height). The view stretches each paver by its tilt so its plan size still covers the ground: on a slope
+the joints no longer open into wide grass gaps (any paving on a slope, not only driveways).
+
+**My choices (unreviewed):** the far end at the house pad's height (both placements of a driveway end inside that
+pad); no cap on the grade (the steepest seen was 33 %, under the 30° paver limit).

@@ -98,12 +98,12 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
-## Driveways on level ground (D206, 2026-12-05)
+## Driveways slope evenly with the ground (D207, 2026-12-05)
 
-Every driveway now sits on its own level pad, at the height of the street where it meets it, flat from the street to
-its far end (within 1 cm on seeds `oak`, `maple`, `birch`; was up to 2.4 m of fall). The house a driveway leads to
-sits at the same level. Smoke as main; solo console clean; a second tab joins. Screenshots:
-project files `driveways/level-before.png`, `level-after.png`. Not played by a person.
+Every driveway lies on one even slope from the street to its house, level across, with the ground shaped to meet it
+(D206's level driveways were reverted by the owner). Slabs sit flush, within 2.5 cm of a plane on seeds `oak`,
+`maple`, `birch`. Pavers on a slope stretch to keep thin joints. Smoke as main; solo console clean; a second tab
+joins. Screenshot: project files `driveways/ramp-after.png`. Not played by a person.
 
 ## Loose wood strains, bends and cracks (D194, 2026-12-04)
 
