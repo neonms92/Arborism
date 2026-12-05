@@ -5,6 +5,8 @@
 
 import { CFG } from '../config.js';
 
+const PART = '~part', REL_PART = 60000;   // a reliable message longer than this many characters goes in parts (D205)
+
 function peerOptions() {
   const q = new URLSearchParams(location.search), o = { debug: 1 };
   const sig = q.get('signal');                       // ?signal=host:port  (own / local PeerServer)
@@ -56,7 +58,7 @@ export class Net {
         c[conn.label === 'rel' ? 'rel' : 'fast'] = conn;
         if (conn.label === 'rel') c.meta = conn.metadata || null;     // {pid}: a player coming back after a handover
         conn.on('open', () => { if (conn.label === 'rel') this.onJoin(key, c); });
-        conn.on('data', (d) => this.onClientData(key, c, d));
+        conn.on('data', (d) => { if ((d = Net.joined(c, d)) !== null) this.onClientData(key, c, d); });
         const gone = () => { if (this.clients.get(key) === c) { this.clients.delete(key); this.onLeave(key, c); } };
         conn.on('close', gone); conn.on('error', gone);
       });
@@ -76,7 +78,7 @@ export class Net {
         this.rel = peer.connect(id, { label: 'rel', reliable: true, serialization: 'raw', metadata: meta || null });
         this.fast = peer.connect(id, { label: 'fast', reliable: false, serialization: 'raw' });
         this.rel.on('open', () => { clearTimeout(timer); resolve(); });
-        this.rel.on('data', (d) => this.onHostData(d));
+        this.rel.on('data', (d) => { if ((d = Net.joined(this, d)) !== null) this.onHostData(d); });
         this.fast.on('data', (d) => this.onHostData(d));
         this.rel.on('close', () => this.onLost());
         this.rel.on('error', fail);
@@ -99,8 +101,29 @@ export class Net {
   }
 
   // host -> clients
-  sendRel(c, obj) { if (c.rel?.open) c.rel.send(JSON.stringify(obj)); }
-  broadcastRel(obj) { const s = JSON.stringify(obj); for (const c of this.clients.values()) if (c.ready && c.rel?.open) c.rel.send(s); }
+  sendRel(c, obj) { if (c.rel?.open) for (const s of Net.parts(JSON.stringify(obj))) c.rel.send(s); }
+  broadcastRel(obj) { const ps = Net.parts(JSON.stringify(obj)); for (const c of this.clients.values()) if (c.ready && c.rel?.open) for (const s of ps) c.rel.send(s); }
+
+  /**
+   * A data channel takes at most 256 kB in one message, and the world a joining player is sent can be bigger
+   * (D205): a long reliable message goes as parts, in order on the ordered channel, and joined on arrival.
+   */
+  static parts(s) {
+    if (s.length <= REL_PART) return [s];
+    const n = Math.ceil(s.length / REL_PART), out = [];
+    for (let i = 0; i < n; i++) out.push(PART + JSON.stringify([i, n, s.slice(i * REL_PART, (i + 1) * REL_PART)]));
+    return out;
+  }
+  /** A message as it arrived, or the whole once its last part is in (st keeps the parts so far), else null. */
+  static joined(st, d) {
+    if (typeof d !== 'string' || !d.startsWith(PART)) return d;
+    let i, n, s; try { [i, n, s] = JSON.parse(d.slice(PART.length)); } catch { return null; }
+    if (i === 0) st.parts = [];
+    if (!st.parts || st.parts.length !== i) { st.parts = null; return null; }   // lost the start: drop it
+    st.parts.push(s);
+    if (i < n - 1) return null;
+    const all = st.parts.join(''); st.parts = null; return all;
+  }
   broadcastFast(data) {
     const d = typeof data === 'string' || data instanceof ArrayBuffer ? data : JSON.stringify(data);
     for (const c of this.clients.values()) {

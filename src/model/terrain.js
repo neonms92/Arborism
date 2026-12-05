@@ -239,9 +239,10 @@ export class Terrain {
 /**
  * The ledges' faces as lines on the ground: where the ledge field crosses each level (model of the natural
  * ground, before pads and streets; the caller checks the finished ground). Marching squares over the grid, at
- * `step` m. Each line is {pts: [[x, z]...], k (the level it steps up to)}; walking along pts, the upper side
- * is toward (-dz, dx) from each step (dx, dz). Ledge faces that have eased into a walkable slope are
- * left out (the line breaks there), so each line is one stretch of sharp ledge face.
+ * `step` m. Each line is {pts: [[x, z]...], k (the level it steps up to), ledge (which whole ledge face it is
+ * on)}; walking along pts, the upper side is toward (-dz, dx) from each step (dx, dz). Ledge faces that have
+ * eased into a walkable slope are left out (the line breaks there), so each line is one stretch of sharp ledge
+ * face; the stretches of one unbroken contour share a `ledge` number.
  */
 export function ledgeLines(t, step = t.cell, maxGap = 0.5) {
   const s = t.spec; if (!(s.ledges > 0 && s.ledgeH)) return [];
@@ -249,7 +250,7 @@ export function ledgeLines(t, step = t.cell, maxGap = 0.5) {
   const T = new Float64Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) T[i + j * N] = F.ledgeT(-h + j * step, -h + i * step);
   let lo = Infinity, hi = -Infinity; for (const v of T) { if (v < lo) lo = v; if (v > hi) hi = v; }
-  const out = [];
+  const out = []; let nLedge = 0;
   for (let k = Math.max(1, Math.ceil(lo)); k <= Math.floor(hi); k++) {
     const iso = k - F.sharp / 2;                          // the middle of the riser up to level k
     // a crossing on each grid edge: key -> [x, z]; edges of cell (i, j): 0 bottom (z = i), 1 right (x = j + 1), 2 top, 3 left
@@ -278,6 +279,7 @@ export function ledgeLines(t, step = t.cell, maxGap = 0.5) {
     for (const [key, l] of link) if (l.length === 1 && !used.has(key)) chains.push(walk(key));
     for (const key of link.keys()) if (!used.has(key)) chains.push(walk(key));
     for (const ch of chains) {
+      const ledge = ++nLedge;                             // one whole ledge face: its stretches between ramps share this
       let pts = ch.map((key) => at.get(key));
       // orient it: the upper side (t above iso) on the right of the walking direction
       if (pts.length > 1) {
@@ -288,9 +290,9 @@ export function ledgeLines(t, step = t.cell, maxGap = 0.5) {
       // break it where the face eases into a ramp
       let cur = [];
       for (const p of pts) {
-        if (F.gap(p[0], p[1]) > maxGap) { if (cur.length > 1) out.push({ pts: cur, k }); cur = []; } else cur.push(p);
+        if (F.gap(p[0], p[1]) > maxGap) { if (cur.length > 1) out.push({ pts: cur, k, ledge }); cur = []; } else cur.push(p);
       }
-      if (cur.length > 1) out.push({ pts: cur, k });
+      if (cur.length > 1) out.push({ pts: cur, k, ledge });
     }
   }
   return out;

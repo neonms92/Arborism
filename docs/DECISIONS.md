@@ -4181,3 +4181,28 @@ concrete, `WALL_DENSITY` 2100 kg/m³.
 level, so on a slope along the wall it steps); the backfill drawn as a strip of soil behind the cap; 40 kN; breaking
 a wall gives the fence sticker; walls along streets, pads and building edges are not added (only on ledges).
 
+## D205 — Retaining walls run whole ledges (2026-12-05)
+
+**Owner's ask:** make the retaining walls more contiguous; roll once for each complete ledge instead of by segment.
+
+**What was patchy:** D204 rolled once per stretch of ledge face between two ramps, and within a stretch every 1.6 m
+section was fitted on its own. Since the hills went in, a face often eases for a metre or two (a step under half a
+ledge, or a climb a little gentler than the strict fit), so walls stopped and started: on seed `oak` 49 walls,
+19 of them a single section.
+
+**Now:** `ledgeLines` numbers each whole ledge face (one unbroken contour, `ledge`) and its stretches between ramps
+share the number; `planWalls` rolls once per number, so a ledge is walled along all its length on both sides of its
+ramps, or bare. Ramps stay open. Inside a stretch, a gap of up to `WALL.BRIDGE` (4) sections between two fitted
+sections is fitted again with a looser fit (`WALL.LOOSE`: climbs faster than 0.45, by at least a quarter ledge,
+over at most 1.8 m) and filled if every section in it fits and is clear of other things. Gaps for houses, fences,
+paving, trees, poles, streets and pads stay. Seed `oak`: 36 walls, 291 sections, 4 single sections; seed `3`:
+13 walls, 118 sections; `maple`: 13 walls, 81 sections (before 170 and 117: a few long ledges rolled bare). Within
+the yards there are about 12–14 ledges, so the walled length now swings more from seed to seed.
+
+**Join fix found on the way:** the world sent to a joining player was close to WebRTC's 256 kB message limit (wood
+about 160 kB, builds up to 100 kB); with the longer walls on `oak` it went over and the guest never loaded.
+`net.js` now sends a reliable message over 60 000 characters as ordered parts and joins them on arrival.
+
+**My choices (unreviewed):** the loose fit's numbers and bridging at most 4 sections (6.4 m); the 60 000-character
+part size.
+
