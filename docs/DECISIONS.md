@@ -4206,3 +4206,24 @@ about 160 kB, builds up to 100 kB); with the longer walls on `oak` it went over 
 **My choices (unreviewed):** the loose fit's numbers and bridging at most 4 sections (6.4 m); the 60 000-character
 part size.
 
+
+## D206 — Driveways sit on level ground, front to back (2026-12-05)
+
+**Owner's ask:** driveways should dictate flat ground beneath them from front to back.
+
+**Was:** a driveway was paving laid on the ground as it was (D138). Since the hillier ground (D204) a driveway could
+fall up to 2.4 m along its length, and on some lots a ledge or bank ran straight through it (seed `maple`).
+
+**Now:** each driveway asks the terrain for a rectangular pad (`{x, z, hx, hz, yaw}`, new beside the round pads),
+0.6 m wider each side and 0.5 m longer than the slabs so their edges sit on level ground too. Its height is the
+street's own height where the driveway meets it (`yStreet`), so it runs dead level from the street to its far end.
+The house the driveway belongs to, and that house's patio, take the same height, so a driveway beside a house runs
+level up to the house instead of meeting a different pad at a step. The street's blend no longer tilts the end of
+a driveway to the street's grade: the only change of height is inside the last half-metre grid cell, at most a few
+cm, where the street's along-the-road grade meets the level slabs. Sides blend into the hills over `TERRAIN_BLEND`
+like any pad. Measured on seeds `oak`, `maple`, `birch` (18 driveways): within 1 cm along every driveway, was up to
+2.4 m. Retaining walls, cars and houses fit as before (walls already left driveways out; wall counts unchanged).
+
+**My choices (unreviewed):** level with the street rather than with the house's natural ground (so houses with a
+driveway may now sit up to a metre or two higher or lower than before, cut into or built up from the hill); the house
+follows its driveway; dead level rather than a slight fall for drainage.
