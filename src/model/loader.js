@@ -6,7 +6,7 @@
 // wheels that do not steer: each side is driven on its own, and it turns by driving one side faster (skidding).
 // Two short arms hinged on towers at the back reach forward past the front wheels; on their ends is an over-and-
 // under claw, kept level: a fork underneath, and a clamp that closes down on the wood from above (sim/loader.js).
-// The arms and the claw are drawn only: they have no colliders.
+// The arms and the claw are drawn only: they have no colliders (except while rocking a loader that is over, D183).
 //
 // The log truck is parked in the street in front of the job's lot. It does not move (a fixed body). Its own
 // frame: +x toward the cab, +y up, z across; the origin is on the ground under the middle. Loose wood that comes
@@ -52,43 +52,25 @@ export const LOADER = {
   JAW: [0.38, -0.33, 0],                   // the middle of the jaws: what it holds is held with its middle here
   JAW_W: 0.6,                              // the jaws reach this far either side of the middle (z)
   JAW_R: 0.65,                             // the thickest wood the claw closes on (radius, m): a trunk round
-  // The roll cage (D160, as the chipper's, D91): a dome of steel bars over the whole loader. Its collider is the solid
-  // hull of the dome. Every way round, its outline is a gentle spiral about the centre of mass (o: its loader-local
-  // [x, y]; z = 0): RF (forward), RB (back) or RZ (across) from it at its feet (a squared oval round, so it also
-  // clears the wheels at the corners), TF off straight up, and farther by e^(K * angle) toward the top. The weight
-  // is then always a few cm outboard of where it touches the ground, toward the wheels: rolled onto its side, roof,
-  // nose or back it rolls on until it is back on its wheels. Its feet stand out past the wheels, so it hands the
-  // loader back to them while the weight is still inside them (on the wheels alone it would go on over past 68° to
-  // the side, 73° onto its nose, 50° onto its back). Keep o matched to the mass shares in sim/loader.js build.
-  CAGE_BAR: 0.035,                         // m, radius of the roll cage's tubes (cageBars)
-  CAGE: { o: [-0.34, 0.02], RF: 1.6, RB: 1.43, RZ: 1.4, TF: 104, K: 0.05, STEP: 4, AROUND: 24 },
+  // The roll cage (D183): one steel arch over the back, from the platform's back left corner up over the driver's
+  // head and down to its back right corner, in the plane x = ARCH.x. Legs at z = ±ARCH.z from ARCH.y0 (the foot, at
+  // the platform) to the top at ARCH.y1, its two upper corners bent round radius ARCH.rc. Its collider is the bar
+  // itself (capsules along archPoints, radius ARCH.r): it no longer rolls the loader back onto its wheels, so a loader
+  // left past 45° is rocked free by running its arms (sim/loader.js rock).
+  ARCH: { x: -1.62, z: 0.52, y0: -0.36, y1: 1.75, rc: 0.3, r: 0.04 },
 };
 
-/** The roll cage's dome, loader-local: the point at angle `ang` (rad) off straight up, `phi` round from +x. */
-export function cageAt(ang, phi) {
-  const C = LOADER.CAGE, tf = C.TF * Math.PI / 180, c = Math.cos(phi), s = Math.sin(phi);
-  const r = (Math.abs(c / (c > 0 ? C.RF : C.RB)) ** 4 + Math.abs(s / C.RZ) ** 4) ** -0.25 * Math.exp(C.K * (tf - ang));
-  return [C.o[0] + r * Math.sin(ang) * c, C.o[1] + r * Math.cos(ang), r * Math.sin(ang) * s];
-}
-/** The points whose hull is the roll cage's collider. */
-export function cagePoints() {
-  const C = LOADER.CAGE, tf = C.TF * Math.PI / 180, n = Math.round(C.TF / C.STEP), out = [cageAt(0, 0)];
-  for (let i = 1; i <= n; i++) for (let j = 0; j < C.AROUND; j++) out.push(cageAt(tf * i / n, j * 2 * Math.PI / C.AROUND));
-  return out;
-}
-
-/** The roll cage's steel as drawn, loader-local (D165): polylines [[x, y, z], ...] with `closed` set on the ring
- *  round its feet. A hoop across and four corner bars (clear of the driver and the arms), all down from the one top
- *  point so they meet there, and the ring joining their feet. Bar radius LOADER.CAGE_BAR. The view draws these; a drone
- *  touches these and not the solid hull (sim/loader.js frameHit), so it can fly through the gaps between them. */
-export function cageBars() {
-  const tf = LOADER.CAGE.TF * Math.PI / 180, N = 16;
-  const bar = (phi) => { const pts = []; for (let i = 0; i <= N; i++) pts.push(cageAt(tf * i / N, phi)); return pts; };
-  const hoop = (phi) => [...bar(phi + Math.PI).reverse(), ...bar(phi).slice(1)];
-  const out = [hoop(Math.PI / 2)];
-  for (const phi of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) out.push(bar(phi));
-  const ring = []; for (let k = 0; k < 48; k++) ring.push(cageAt(tf, k * Math.PI / 24));
-  ring.closed = true; out.push(ring);
+/** The roll cage's arch, loader-local: a polyline [[x, y, z], ...] from its back left foot (-z) over the top to its
+ *  back right foot (+z). The view draws a tube along it; the sim puts a capsule on each leg of it. */
+export function archPoints() {
+  const A = LOADER.ARCH, N = 4, out = [[A.x, A.y0, -A.z]];
+  for (const s of [-1, 1]) {
+    // the bend at this side's top corner: its centre rc in from the leg and down from the top
+    const cz = s * (A.z - A.rc), cy = A.y1 - A.rc, pts = [];
+    for (let i = 0; i <= N; i++) { const t = (i / N) * Math.PI / 2; pts.push([A.x, cy + A.rc * Math.sin(t), cz + s * A.rc * Math.cos(t)]); }
+    out.push(...(s < 0 ? pts : pts.reverse()));
+  }
+  out.push([A.x, A.y0, A.z]);
   return out;
 }
 

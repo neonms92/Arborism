@@ -24,7 +24,7 @@ function barkOut(sim, s, q, d, r) {
   return hit ? far - hit.timeOfImpact : r;
 }
 import { cantilever, yieldMoment, edgeStress, bimodularCircle, plasticMoment, criticalTipLoad } from './analytic.js';
-import { TRUCK, LOADER, worldToFrame, jawAt, cageAt, radioBox } from '../model/loader.js';
+import { TRUCK, LOADER, worldToFrame, jawAt, radioBox } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
 import { HYDRANT } from '../model/water.js';
 import { SHAPE as CHIP_SHAPE, grayPile } from '../model/chipper.js';
@@ -1306,57 +1306,81 @@ export const TESTS = [
     view: () => ({ target: [2, 0.8, 0], dist: 6, yaw: -0.8, pitch: 0.3 }),
   },
   {
-    id: 'FM-57', title: 'Grapple loader: its roll cage rolls it back onto its wheels', time: 30,
-    params: { ROLL: P([70, 180], [0, 180], 120, '°'), PITCH: P([-80, 80], [-90, 90], 0, '°') },
+    // The owner's (2026-12-02, D183): the roll cage is one arch over the back and no longer rights the loader. A
+    // player's {interact} on it while it is over past 45° runs its arms all the way up and down twice, to see if that
+    // rocks it free.
+    id: 'FM-57', title: 'Grapple loader: over past 45°, {interact} runs its arms up and down twice to rock it free', time: 40,
+    params: { ROLL: P([70, 180], [0, 180], 100, '°'), PITCH: P([-80, 80], [-90, 90], 0, '°') },
     async run(env, p) {
-      // the loader put down on flat ground turned ROLL about its length and PITCH about its width, no one on it
+      // the loader dropped on flat ground turned ROLL about its length and PITCH about its width, no one on it; once it
+      // lies still, a player 2.4 m off its middle, across, looks at it and presses {interact}
       const ctx = await env.ctx(), sim = ctx.sim, ld = sim.loader;
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.ROLL * DEG, 0, p.PITCH * DEG, 'ZXY'));
       sim.emit({ t: 'loader', p: [0, 2.2, 0], q: [q.x, q.y, q.z, q.w], truck: { p: [30, 0, 30], q: [0, 0, 0, 1] } });
-      let up = 0, still = 0, vmax = 0;
-      await ctx.run(20, () => {
-        const b = ld.body, r = b.rotation(), v = b.linvel(), w = b.angvel();
-        up = 1 - 2 * (r.x * r.x + r.z * r.z); vmax = Math.max(vmax, Math.hypot(v.x, v.y, v.z));
-        still = Math.hypot(v.x, v.y, v.z) + Math.hypot(w.x, w.y, w.z) < 0.05 ? still + CFG.TICK : 0;
-        return still > 1;
+      const tilt = () => { const r = ld.body.rotation(); return Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (r.x * r.x + r.z * r.z)))) / DEG; };
+      const rest = async (s) => { let still = 0; return ctx.run(s, () => { const v = ld.body.linvel(), w = ld.body.angvel(); still = Math.hypot(v.x, v.y, v.z) + Math.hypot(w.x, w.y, w.z) < 0.05 ? still + CFG.TICK : 0; return still > 1; }); };
+      await rest(12);
+      const m = { tilt0: +tilt().toFixed(1), prompt: '', ups: 0, downs: 0, back: false, tilt1: null };
+      if (m.tilt0 <= 45) return { ...m, skip: true, why: 'came to rest under 45° (back on its wheels or its nose)' };
+      const t = ld.body.worldCom(), at = [t.x, t.z + 2.4];
+      sim.players.add(1, 'Tester', 0x3a9be8, [], false, at);
+      const pl = sim.players.list.get(1);
+      const inp = { mx: 0, my: 0, yaw: 0, pitch: 0, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...pl.input.c } };
+      const aim = () => { const e = sim.eye(pl).o, c = ld.body.worldCom(), dx = c.x - e.x, dy = c.y - e.y, dz = c.z - e.z; inp.yaw = Math.atan2(-dx, -dz); inp.pitch = Math.atan2(dy, Math.hypot(dx, dz)); };
+      ctx.actions.push(() => { aim(); sim.players.setInput(1, { ...inp, c: { ...inp.c } }); });
+      await ctx.run(1);
+      m.prompt = pl.prompt || '';
+      inp.c = { ...inp.c, interact: (inp.c.interact || 0) + 1 };
+      let dir = 0, last = ld.arm;
+      const ran = await ctx.run(4 * (CFG.LOADER_ROCK_T + 0.5) + 2, () => {
+        const a = ld.arm, L = LOADER;
+        if (dir >= 0 && a >= L.ARM_MAX - 1e-3 && last < L.ARM_MAX - 1e-3) { m.ups++; dir = -1; }
+        if (dir < 0 && a <= L.ARM_MIN + 1e-3 && last > L.ARM_MIN + 1e-3) { m.downs++; dir = 1; }
+        last = a;
+        return m.downs >= 2 && !ld.rocking();
       });
-      return { up: +up.toFixed(3), settled: still > 1, t: +ctx.t.toFixed(2), vmax: +vmax.toFixed(2) };
+      m.back = ran && ld.phase === 'down' && ld.armCols.length === 0;
+      await rest(8);
+      m.tilt1 = +tilt().toFixed(1);
+      m.freed = m.tilt1 <= 45;
+      m.driver = ld.driver;
+      return m;
     },
     judge: (m) => [
-      ge('back on its wheels (its up axis vertical within 15°)', m.up, Math.cos(15 * DEG)),
-      is('came to rest', m.settled, m.t),
+      ge('lay past 45° (°)', m.tilt0, 45),
+      is('the prompt offered to rock it', /rock the arms/.test(m.prompt), m.prompt),
+      is('the arms went all the way up twice', m.ups === 2, m.ups),
+      is('and all the way down twice', m.downs === 2, m.downs),
+      is('then stopped, the arms drawn only again', m.back, m.back),
+      is('no one got on it', m.driver === -1, m.driver),
     ],
     view: () => ({ target: [0, 1, 0], dist: 9, yaw: -0.6, pitch: 0.35 }),
   },
   {
-    id: 'FM-58', title: 'Grapple loader: a drone flies through the gaps in its roll cage, not through its bars', time: 10,
-    params: { PHI: P([60, 72], [0, 90], 66, '°'), ANG: P([42, 72], [20, 95], 60, '°') },
+    id: 'FM-58', title: 'Grapple loader: its roll cage is one arch over the back; a drone hits it, and flies over the hood', time: 10,
+    params: { Z: P([-0.3, 0.3], [-0.4, 0.4], 0, 'm') },
     async run(env, p) {
-      // the loader parked upright; a drone's disc flown level into the cage through the gap between the hoop across
-      // (90°) and a corner bar (45°), at angle PHI round from the nose and ANG down from the top, from 1 m outside it to
-      // 0.3 m inside it (the ranges keep the disc's edge clear of both bars and of the chassis); then the same flight
-      // aimed straight at the corner bar, and one straight down onto the top where the bars meet (D165)
+      // the loader parked upright; a drone's disc flown level from 1.5 m behind it, forward through the arch's top bar
+      // at height Y1 - 0.02 and Z across; then flown the same way 0.6 m higher, over the arch, and on over the hood
+      // (where the old dome was, D183); then straight down onto a leg's elbow
       const ctx = await env.ctx(), sim = ctx.sim, ld = sim.loader;
       sim.emit({ t: 'loader', p: [0, 0.8, 0], q: [0, 0, 0, 1], truck: { p: [30, 0, 30], q: [0, 0, 0, 1] } });
       await ctx.run(2);
-      const b = ld.body, t = b.translation(), r = b.rotation(), Q = new THREE.Quaternion(r.x, r.y, r.z, r.w), T = new THREE.Vector3(t.x, t.y, t.z);
-      const at = (ang, phi, k) => { const c = cageAt(ang, phi), o = new THREE.Vector3(LOADER.CAGE.o[0], LOADER.CAGE.o[1], 0), v = new THREE.Vector3(...c).sub(o); return o.addScaledVector(v, k).applyQuaternion(Q).add(T); };
-      const what = (h) => (h === null ? null : ld.isCage(h) ? 'cage' : sim.drones.what(h));
-      const fly = (ang, phi) => {
-        const a = at(ang, phi, 1), u = new THREE.Vector3(Math.cos(phi), 0, Math.sin(phi)).applyQuaternion(Q);
-        const from = a.clone().addScaledVector(u, 1), to = a.clone().addScaledVector(u, -0.3);
-        return what(sim.drones.sweep({}, from.toArray(), to.toArray()));
-      };
-      const gap = fly(p.ANG * DEG, p.PHI * DEG), bar = fly(p.ANG * DEG, Math.PI / 4);
-      const top = at(0, 0, 1), down = what(sim.drones.sweep({}, [top.x, top.y + 1, top.z], [top.x, top.y - 0.2, top.z]));
-      return { gap, bar, down };
+      const A = LOADER.ARCH, w = (l) => ld.toWorld(l).toArray();
+      const what = (h) => (h === null ? null : sim.drones.what(h));
+      const bar = what(sim.drones.sweep({}, w([A.x - 1.5, A.y1 - 0.02, p.Z]), w([A.x + 0.6, A.y1 - 0.02, p.Z])));
+      const over = what(sim.drones.sweep({}, w([A.x - 1.5, A.y1 + 0.6, p.Z]), w([1.0, A.y1 + 0.6, p.Z])));
+      const hood = what(sim.drones.sweep({}, w([-0.3, 1.2, p.Z]), w([0.4, 1.2, p.Z])));
+      const leg = what(sim.drones.sweep({}, w([A.x, A.y1 + 1, A.z]), w([A.x, 0.5, A.z])));
+      return { bar, over, hood, leg };
     },
     judge: (m) => [
-      is('flies through a gap', m.gap === null, m.gap),
-      is('hits a bar', m.bar === 'cage', m.bar),
-      is('hits the top where the bars meet', m.down === 'cage', m.down),
+      is('hits the arch', m.bar === 'the loader', m.bar),
+      is('flies over it', m.over === null, m.over),
+      is('flies over the hood, where the old dome was', m.hood === null, m.hood),
+      is('hits a leg from above', m.leg === 'the loader', m.leg),
     ],
-    view: () => ({ target: [0, 1, 0], dist: 6, yaw: -0.6, pitch: 0.35 }),
+    view: () => ({ target: [-1, 1, 0], dist: 6, yaw: -0.6, pitch: 0.35 }),
   },
   {
     id: 'FM-59', title: 'G.O.E. printer: the button prints one, the plate tips him onto the ground switched off; the stool seats a player', time: 16,

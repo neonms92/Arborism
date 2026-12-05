@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { groundY } from '../model/terrain.js';
-import { LOADER, TRUCK, LOADER_BODY_ID, armTip, cageAt, cageBars } from '../model/loader.js';
+import { LOADER, TRUCK, LOADER_BODY_ID, armTip, archPoints } from '../model/loader.js';
 import { PrinterView } from './printer.js';
 
 const _v = new THREE.Vector3();
@@ -70,20 +70,16 @@ export class LoaderView {
     box({ c: [L.POST.c[0] + 0.04, L.POST.c[1] + L.POST.h[1], 0], h: [0.08, 0.03, 0.32] }, M.grey);       // the control panel
     for (const z of [-0.18, 0.18]) box({ c: [L.POST.c[0] + 0.02, L.POST.c[1] + L.POST.h[1] + 0.1, z], h: [0.012, 0.08, 0.012] }, M.red);   // two levers
     // guard rails round the platform
-    for (const z of [-0.5, 0.5]) box({ c: [L.PLATFORM.c[0] - 0.05, 0.15, z], h: [0.25, 0.02, 0.02] }, M.grey);
-    for (const z of [-0.5, 0.5]) box({ c: [L.PLATFORM.c[0] - 0.28, -0.1, z], h: [0.02, 0.25, 0.02] }, M.grey);
+    for (const z of [-L.ARCH.z, L.ARCH.z]) box({ c: [L.PLATFORM.c[0] - 0.06, 0.15, z], h: [0.26, 0.02, 0.02] }, M.grey);   // (to the arch's legs)
     // the arms' towers at the back, either side of the driver
     for (const s of [-1, 1]) box({ c: [L.PIVOT[0], (L.PIVOT[1] + L.CHASSIS.h[1]) / 2 - 0.05, s * L.ARM_Z], h: [0.14, (L.PIVOT[1] - L.CHASSIS.h[1]) / 2 + 0.15, 0.05] }, M.green);
-    // the roll cage (D160, D165; its collider is the dome's hull): a hoop across and four corner bars that all meet at
-    // the top under a round cap, and a ring round their feet (model/loader.js cageBars)
+    // the roll cage (D183): one arch over the back, from the platform's back left corner to its back right corner,
+    // each foot on a small plate (model/loader.js archPoints; its collider is the bar itself)
     {
-      const r = LOADER.CAGE_BAR;
-      for (const pts of cageBars()) {
-        const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)), !!pts.closed, 'centripetal'), pts.length * 3, r, 6, !!pts.closed), M.grey);
-        m.castShadow = true; parts.push(m);
-      }
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 1.8, 10, 6), M.grey);
-      cap.position.set(...cageAt(0, 0)); parts.push(cap);
+      const A = LOADER.ARCH, pts = archPoints().map((q) => new THREE.Vector3(...q));
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 64, A.r, 8, false), M.grey);
+      m.castShadow = true; parts.push(m);
+      for (const z of [-A.z, A.z]) box({ c: [A.x, A.y0, z], h: [0.07, 0.015, 0.07] }, M.dark);
     }
     // wheels: each in its own group, rolled by how far it went along the loader's heading (the sides differ in a turn)
     this.wheels = [];

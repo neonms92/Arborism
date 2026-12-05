@@ -368,6 +368,7 @@ export const CFG = {
   LOADER_SOFT_T: 2,        // s after the claw puts a thing down (a chipper, a bin, a player, a G.O.E.) in which nothing hurts it
   LOADER_STUMP_H: 2.0,     // m: a stump no taller than this above the ground the claw rips out, roots and all (D160: any cut made from the ground)
   LOADER_TIP: 0.35,        // rad the loader tips forward, trying to lift wood too long, before it gives up
+  LOADER_ROCK_T: 1.2,      // s the arms take each way when rocking a loader that is over past 45° (D183: up and down twice)
   LOADER_TIP_HOLD: 0.8,    // s it stays tipped before the claw lets go and it comes back down
   TRUCK_TAKE_T: 1.5,       // s loose wood lies still in the log truck's bed before it is hauled away
   TRUCK_REST_V: 0.5,

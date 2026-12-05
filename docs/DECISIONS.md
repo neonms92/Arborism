@@ -3490,6 +3490,39 @@ Questions for the owner are in the report.
 for wood, then the barber chair on that shape. `slabOff` is taken out again; the shared solve of joints on one
 moving body, and the split speeds, stay (D184 builds on them).
 
+## D183 — The loader's roll cage is one arch; rocking it free with the arms (2026-12-02)
+
+Owner: "Rework the loader's roll cage to be a single arch from the back left corner to the back right corner. If a
+player interacts with it while it is slanted at more than 45 degrees: run the arm all the way twice to see if that
+dislodges it."
+
+**Arch.** `LOADER.ARCH` and `archPoints()` (model/loader.js) replace D160's dome (`CAGE`, `cageAt`, `cagePoints`)
+and D165's bars (`cageBars`). One steel tube in the plane x = -1.62 m (just behind the platform), legs at z = ±0.52 m
+on the platform's back corners, from the platform up to 1.75 m over the loader's origin (about 2.45 m off the
+ground, clearing the driver's head by about 25 cm), its two upper corners bent round 0.3 m. The platform's
+side rails now run back to its legs, and their back posts are gone (the legs replace them). Its collider is a capsule
+along each leg of the polyline (radius 4 cm), so the solid hull, the drones' special case (`isCage`, `frameHit`)
+and D165's gap rule are gone: a drone, wood or a player meets the bar itself.
+
+**It no longer rights itself.** Dropped at random (FM-57's box) it comes to rest on its side (about 110°, leaning
+onto the arch), on its roof (133° or 151°) or on its back (90°); 3 of 21 landed back on their wheels.
+
+**Rocking.** A player's {interact} on the loader while its up axis is more than 45° from vertical (`Loader.tilted`)
+no longer gets on; it calls `Loader.rock`: the claw drops whatever it held, and the arms run up to ARM_MAX and down to
+ARM_MIN twice, LOADER_ROCK_T (1.2 s) each way, phase `rock` (aux code 7). For those runs the arms and the claw are
+solid (`armCols`: a capsule along each arm and a box round the plate and fork, 2% of the loader's mass each), moved
+with the arm every tick, so where they swing into the ground they shove the loader as any part of it would. Then
+they are drawn only again (D130 still holds when driving). Prompt: "{interact}: rock the arms to free the loader",
+then "The loader is rocking its arms..." while it runs; nobody can get on while it rocks.
+
+**Finding.** In FM-57's 18 drops that ended past 45° it rocked every one off its roof onto its side, and freed
+none: lying on its side, the arms swing in a plane parallel to the ground, so they can only push it back to about
+90°. That is physics, so I left it alone. A new tree is the only way to get a stuck loader back.
+
+**My calls (unreviewed):** the arch's plane, width (the platform's, inside the wheels) and height; the foot plates;
+LOADER_ROCK_T; the solid arms' sizes and mass; rocking does not hurt or move a player it swings into any differently
+from the loader's other parts; the threshold is measured on the loader's up axis (side, nose, back or roof alike).
+
 ## D184 — Live wood feels what stands on it; held wood keeps only the speed it really has (2026-12-03)
 
 **Owner's ask:** limbs that climbers stand on must hold their real load; first find out whether the early breaks

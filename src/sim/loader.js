@@ -37,7 +37,7 @@ import { CFG, MODE, INJ } from '../config.js';
 import { SHAPE as CHIP } from '../model/chipper.js';
 import { BIN } from '../model/bin.js';
 import { segRadius } from '../model/world.js';
-import { LOADER, TRUCK, LOADER_BODY_ID, jawAt, cagePoints, cageBars, frameToWorld, worldToFrame, inBed } from '../model/loader.js';
+import { LOADER, TRUCK, LOADER_BODY_ID, jawAt, armTip, archPoints, frameToWorld, worldToFrame, inBed } from '../model/loader.js';
 import { effMass } from './chipper.js';
 import { sawOff } from './saw.js';
 
@@ -56,8 +56,8 @@ const THRU_G = (0x7fff << 16) | 0x7fff;
 const ALL = 0xffffffff;
 
 // what the arms and claw are doing
-const IDLE = 'down', GRAB = 'grab', LIFT = 'lift', UP = 'up', DROP = 'drop', LOWER = 'lower', TIP = 'tip';
-const PHASE_CODE = { down: 0, grab: 1, lift: 2, up: 3, drop: 4, lower: 5, tip: 6 };
+const IDLE = 'down', GRAB = 'grab', LIFT = 'lift', UP = 'up', DROP = 'drop', LOWER = 'lower', TIP = 'tip', ROCK = 'rock';
+const PHASE_CODE = { down: 0, grab: 1, lift: 2, up: 3, drop: 4, lower: 5, tip: 6, rock: 7 };
 
 export class Loader {
   constructor(sim) {
@@ -74,6 +74,8 @@ export class Loader {
     this.note = '';                   // a word for the driver about the last grab ('' for none)
     this.rest = new Map();            // piece id -> s it has lain still in the truck's bed
     this.vStand = null;               // the platform's velocity last tick (the driver's jolts)
+    this.armCols = [];                // while rocking (D183): colliders on the arms and the claw, moved with them
+    this.rockN = 0; this.rockDir = 1; // full runs of the arms done while rocking, and which way they are going
   }
 
   // ---- parking: with every new tree, in the street in front of the job's lot ----
@@ -156,9 +158,14 @@ export class Loader {
     box(L.PLATFORM, M * 0.03);
     box(L.POST, M * 0.01);
     for (const wh of L.WHEELS) add(R.ColliderDesc.ball(L.WHEEL_R), wh, M * 0.04, 0);   // the tyres are tyres()
-    // the roll cage (D160): the solid hull of its dome, which rolls it back onto its wheels
-    const pts = cagePoints(), hull = new Float32Array(pts.length * 3); pts.forEach((q, i) => hull.set(q, i * 3));
-    add(R.ColliderDesc.convexHull(hull), [0, 0, 0], M * 0.01); this.cageCol = [...this.cols].pop();
+    // the roll cage (D183): one arch over the back, a capsule along each leg of it (model/loader.js archPoints)
+    const ap = archPoints(), up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i + 1 < ap.length; i++) {
+      const a = new THREE.Vector3(...ap[i]), b = new THREE.Vector3(...ap[i + 1]), d = b.clone().sub(a), len = d.length();
+      if (len < 1e-4) continue;
+      const q = new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), c = a.add(b).multiplyScalar(0.5);
+      add(R.ColliderDesc.capsule(len / 2, L.ARCH.r).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }), [c.x, c.y, c.z], M * 0.01 / (ap.length - 1));
+    }
     this.body = body;
     // the truck: a fixed body of boxes
     const T = TRUCK, tq = ev.truck.q;
@@ -170,7 +177,7 @@ export class Loader {
     sim.goe.onTruck(tb);              // the G.O.E.s still racked on it (sim/goe.js, D134)
     this.vStand = null; this.rest.clear(); this.lastDriver = -1;
     this.arm = Math.max(L.ARM_MIN, Math.min(L.ARM_MAX, this.arm));
-    this.jaw = 0; this.phase = this.arm > L.ARM_MIN + 1e-3 ? LOWER : IDLE; this.phaseT = 0;
+    this.jaw = 0; this.phase = this.arm > L.ARM_MIN + 1e-3 ? LOWER : IDLE; this.phaseT = 0; this.armCols = [];
   }
 
   /** Gone (a new tree, or before it is parked again): the driver gets off, the claw lets go, the bodies go. */
@@ -187,7 +194,8 @@ export class Loader {
     if (this.body) sim.rapier.removeRigidBody(this.body);
     if (this.truck) { sim.rapier.removeRigidBody(this.truck.body); sim.goe.offTruck(); }
     this.body = this.truck = null;
-    this.cols.clear(); this.truckCols.clear(); this.cageCol = null;
+    this.armCols = [];
+    this.cols.clear(); this.truckCols.clear();
   }
 
   dropJoint() {
@@ -234,6 +242,7 @@ export class Loader {
     const sim = this.sim;
     if (!this.body) return;
     if (p.inj >= INJ.HURT) { sim.players.say(p, 'Too hurt to drive'); return; }
+    if (this.phase === ROCK) return;
     if (this.driver >= 0 && this.driver !== p.id && sim.players.list.get(this.driver)?.mode === MODE.DRIVE) {
       sim.players.say(p, `${sim.players.name(this.driver)} is driving the loader`); return;
     }
@@ -638,6 +647,49 @@ export class Loader {
     b.wakeUp();
   }
 
+  // ---- rocking it free (D183) ----
+  /** Is the loader over past 45° from upright (on its side, nose, back or roof)? */
+  tilted() { return !!this.body && this.dirToWorld([0, 1, 0], _b).y < Math.cos(Math.PI / 4); }
+  /** Is it running its arms to rock itself free? */
+  rocking() { return this.phase === ROCK; }
+  /**
+   * Player p's {interact} on the loader while it is over past 45°: the arms run all the way up and all the way down,
+   * twice (LOADER_ROCK_T each way), to see if that rocks it free. For this the arms and the claw are solid (armCols):
+   * where they swing into the ground they shove the loader as any part of it would. Whatever the claw held drops.
+   */
+  rock(p) {
+    const sim = this.sim, R = sim.R, L = LOADER, M = CFG.LOADER_MASS;
+    if (!this.body || this.phase === ROCK) return;
+    if (this.hold) this.release(false);
+    this.jaw = 0; this.rockN = 0; this.rockDir = 1; this.setPhase(ROCK);
+    const add = (desc) => {
+      desc.setMass(M * 0.02).setFriction(0.8).setCollisionGroups(LOADER_G);
+      const c = sim.rapier.createCollider(desc, this.body); this.cols.add(c.handle); this.armCols.push(c); return c;
+    };
+    // the claw (plate and fork, kept level: one box round both) and an arm each side
+    add(R.ColliderDesc.cuboid(0.42, 0.3, L.PLATE.h[2]));
+    for (let i = 0; i < 2; i++) add(R.ColliderDesc.capsule(L.ARM_L / 2, 0.07));
+    this.placeArmCols();
+    if (p) sim.toast(`${sim.players.name(p.id)} is rocking the loader's arms to free it`);
+  }
+  /** The arms' and the claw's colliders where the arms are now (loader-local). */
+  placeArmCols() {
+    const L = LOADER, a = this.arm, [claw, ...arms] = this.armCols; if (!claw) return;
+    const t = armTip(a);
+    claw.setTranslationWrtParent({ x: t[0] + 0.3, y: t[1] - 0.27, z: 0 });
+    const h = a - Math.PI / 2, q = { x: 0, y: 0, z: Math.sin(h / 2), w: Math.cos(h / 2) };
+    arms.forEach((c, i) => {
+      c.setTranslationWrtParent({ x: L.PIVOT[0] + L.ARM_L / 2 * Math.cos(a), y: L.PIVOT[1] + L.ARM_L / 2 * Math.sin(a), z: (i ? 1 : -1) * L.ARM_Z });
+      c.setRotationWrtParent(q);
+    });
+  }
+  /** Done rocking: the arms are drawn only again. */
+  endRock() {
+    const sim = this.sim;
+    for (const c of this.armCols) { this.cols.delete(c.handle); if (c.isValid()) sim.rapier.removeCollider(c, true); }
+    this.armCols = [];
+  }
+
   // ---- each tick, before physics ----
   pre(dt) {
     if (!this.body) return;
@@ -646,6 +698,7 @@ export class Loader {
     if (!d || d.mode !== MODE.DRIVE) { this.driver = -1; this.ctrl = { thr: 0, turn: 0 }; }
     this.tyres(dt, this.ctrl.thr, this.ctrl.turn);
     this.animate(dt);
+    if (this.armCols.length) this.placeArmCols();
     this.carry(dt);
     this.clearThrough(dt);
     // the driver rides on the platform (kinematic: where it will be at the end of this step)
@@ -691,6 +744,17 @@ export class Loader {
         this.jaw = Math.max(0, this.jaw - close);
         if (this.jaw <= 0) this.setPhase(LOWER);
         break;
+      case ROCK: {
+        // all the way up, all the way down, twice (D183)
+        const v = (L.ARM_MAX - L.ARM_MIN) / Math.max(0.2, CFG.LOADER_ROCK_T) * dt;
+        this.arm = Math.max(L.ARM_MIN, Math.min(L.ARM_MAX, this.arm + this.rockDir * v));
+        if (this.rockDir > 0 && this.arm >= L.ARM_MAX) this.rockDir = -1;
+        else if (this.rockDir < 0 && this.arm <= L.ARM_MIN) {
+          this.rockN++; this.rockDir = 1;
+          if (this.rockN >= 2) { this.endRock(); this.setPhase(IDLE); }
+        }
+        break;
+      }
       case LOWER:
         this.arm = Math.max(L.ARM_MIN, this.arm - armV);
         if (this.arm <= L.ARM_MIN) this.setPhase(IDLE);
@@ -850,33 +914,6 @@ export class Loader {
   // ---- outputs ----
   /** Is collider h the loader (heavy: it breaks fences and cracks pavers as the chipper does)? */
   solid(h) { return this.cols.has(h); }
-  /** Is collider h the roll cage's solid hull? (A drone goes by the bars instead: frameHit.) */
-  isCage(h) { return h !== null && h !== undefined && h === this.cageCol; }
-  /** The cage collider's handle if a drone's shape at (pos, rot) touches one of the cage's bars as drawn
-   *  (model/loader.js cageBars), else null (D165): the hull is solid, but a drone fits through the gaps. */
-  frameHit(shape, pos, rot) {
-    if (!this.body || this.cageCol === null || this.cageCol === undefined) return null;
-    const t = this.body.translation();
-    if (Math.hypot(pos.x - t.x, pos.y - t.y, pos.z - t.z) > 4) return null;
-    const R = this.sim.R, q = this.body.rotation(), Q = new THREE.Quaternion(q.x, q.y, q.z, q.w), T = new THREE.Vector3(t.x, t.y, t.z);
-    if (!this.bars) {
-      const up = new THREE.Vector3(0, 1, 0), r = LOADER.CAGE_BAR;
-      this.bars = [];
-      for (const pts of cageBars()) {
-        const n = pts.closed ? pts.length : pts.length - 1;
-        for (let i = 0; i < n; i++) {
-          const a = new THREE.Vector3(...pts[i]), b = new THREE.Vector3(...pts[(i + 1) % pts.length]), d = b.clone().sub(a), L = d.length();
-          if (L < 1e-4) continue;
-          this.bars.push({ shape: new R.Capsule(L / 2, r), c: a.add(b).multiplyScalar(0.5), q: new THREE.Quaternion().setFromUnitVectors(up, d.normalize()) });
-        }
-      }
-    }
-    for (const f of this.bars) {
-      const c = f.c.clone().applyQuaternion(Q).add(T), fq = Q.clone().multiply(f.q);
-      if (shape.intersectsShape(pos, rot, f.shape, { x: c.x, y: c.y, z: c.z }, { x: fq.x, y: fq.y, z: fq.z, w: fq.w })) return this.cageCol;
-    }
-    return null;
-  }
   eachRigid(fn) { if (this.body) fn(this.body); }
   eachBody(fn) { if (this.body) fn(LOADER_BODY_ID, this.body.translation(), this.body.rotation(), true); }
   bodyOf(id) { return id === LOADER_BODY_ID ? this.body : null; }
