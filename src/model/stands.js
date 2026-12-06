@@ -9,10 +9,12 @@
 //
 // world.stands = {g: shared shape {dens, blen, sl, cap, pitch}, list: [{x, y, z, seed, h, d, piece, k}]}
 // (y: the trunk's base; cut: where it was pruned at planting, model/prune.js; piece: 0 while dormant, else the rooted piece it became; k: 1 for a utility pole, a
-// straight trunk with a braced crossarm whose segments are marked pl (drawn as pole wood), model/lines.js)
+// straight trunk with a braced crossarm whose segments are marked pl (drawn as pole wood), model/lines.js; 2 for a
+// mailbox post (D212): square sawn lumber with an arm and a brace, a: the way its arm points (yaw), n: the house number,
+// b: the id of the build (the box) that sits on its arm)
 
 import { generateTree } from './treegen.js';
-import { gridFor } from './fibres.js';
+import { gridFor, bundleBasis } from './fibres.js';
 import { applyCuts } from './prune.js';
 
 /** The shape generateTree grows stand i from. */
@@ -21,6 +23,7 @@ export function standShape(stands, st) { return { ...stands.g, h: st.h, d: st.d 
 /** Stand st's segments (ids from newId), at its place in the world: the same on every machine. */
 export function standSegs(stands, st, newId) {
   if (st.k === 1) return poleSegs(st, newId, stands.g.pitch);
+  if (st.k === 2) return mailSegs(st, newId, stands.g.pitch);
   return applyCuts(generateTree(st.seed, newId, [st.x, st.y, st.z], standShape(stands, st)), st.cut);
 }
 
@@ -76,6 +79,55 @@ export function poleSegs(st, newId, pitch) {
   for (const sg of [1, -1]) kid(at.arm, [st.x, st.y + arm, st.z], [st.x, st.y + arm, st.z + sg * POLE.ARM_HALF], POLE.ARM_R);
   for (const sg of [1, -1]) kid(at.foot, [st.x, st.y + foot, st.z], [st.x, st.y + arm - POLE.ARM_R, st.z + sg * (POLE.BRACE - POLE.ARM_R)], POLE.BRACE_R);
   // (the arm and braces go after the whole trunk, so trunkOf still sees a plain trunk)
+  return out;
+}
+
+/**
+ * A mailbox post (D212), in m (fixed, not tunables: every machine must grow the same post, and the box is put up
+ * to sit on its arm). A square post (a 4x4: POST across) set SINK into the ground and standing H above it, an arm
+ * ARM_S square out from it toward the street at ARM_Y (its axis, above the ground) reaching ARM from the post's
+ * axis, and a brace under the arm at 45 degrees, BRACE down the post and out along the arm. The house number runs
+ * down both side faces of the post (the faces square to the arm), digits DIGIT tall, the first one's top TOP above
+ * the ground.
+ */
+export const MAIL = { POST: 0.09, SINK: 0.3, H: 1.2, ARM_Y: 1.0, ARM: 0.46, ARM_S: 0.07, BRACE: 0.26, BRACE_S: 0.045, TOP: 0.9, DIGIT: 0.075, GAP: 0.02 };
+
+/** Square lumber of side a: the radius of the round wood with the same cross-section (the fibres, the collider). */
+export const squareR = (a) => a / Math.sqrt(Math.PI);
+
+/**
+ * The angle round segment axis ax, from its bundle's u toward its v (model/fibres.js bundleBasis), of direction d
+ * (any vector; its part along the axis is left out): where a square stem's first face looks (seg.sq).
+ */
+export function faceAngle(ax, d) {
+  const { u, v } = bundleBasis(ax);
+  return +Math.atan2(d[0] * v[0] + d[1] * v[1] + d[2] * v[2], d[0] * u[0] + d[1] * u[1] + d[2] * u[2]).toFixed(5);
+}
+
+/**
+ * A mailbox post's segments: the post (in three pieces, joints where the brace and the arm leave it), the arm and the
+ * brace, all square (sq: the angle its faces are turned to, faceAngle). The post's segments carry the house number
+ * (lb: [text, m from the segment's base to the first digit's top, the side faces' normal x, y, z]).
+ */
+export function mailSegs(st, newId, pitch) {
+  const M = MAIL, a = st.a || 0, dir = [Math.sin(a), 0, Math.cos(a)], side = [Math.cos(a), 0, -Math.sin(a)], up = [0, 1, 0];
+  const base = st.y, g = base + M.SINK, out = [];
+  const ys = [base, g + M.ARM_Y - M.BRACE, g + M.ARM_Y, base + st.h], r = squareR(st.d), sqp = faceAngle(up, dir);
+  const at = {};
+  for (let i = 0; i + 1 < ys.length; i++) {
+    const s = { id: newId(), parent: i ? out[out.length - 1].id : -1, a: [st.x, ys[i], st.z], b: [st.x, ys[i + 1], st.z], r0: r, r1: r, leaf: 0, N: gridFor(r, pitch), sq: sqp };
+    if (st.n) s.lb = [String(st.n), +(g + M.TOP - ys[i]).toFixed(4), side[0], side[1], side[2]];
+    out.push(s); at[i] = s;
+  }
+  const kid = (par, p0, p1, w, face) => {
+    const ax = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], l = Math.hypot(...ax), rr = squareR(w);
+    out.push({ id: newId(), parent: par.id, a: p0, b: p1, r0: rr, r1: rr, leaf: 0, N: gridFor(rr, pitch), sq: faceAngle(ax.map((x) => x / l), face) });
+  };
+  const y = g + M.ARM_Y, P = (h, o) => [+(st.x + dir[0] * o).toFixed(4), +h.toFixed(4), +(st.z + dir[2] * o).toFixed(4)];
+  kid(at[1], P(y, 0), P(y, M.ARM), M.ARM_S, up);
+  // the brace: from the post's face up to the arm's underside, square to both
+  const ha = M.ARM_S / 2;
+  kid(at[0], P(y - M.BRACE, 0), P(y - ha - 0.004, M.BRACE - ha), M.BRACE_S, side);
   return out;
 }
 
