@@ -7,7 +7,7 @@
 // any seed that spells something rude; it checks a normalised spelling, so
 // "ph" counts as an "f", "ck" and "c" as a "k", and so on.
 //
-// The default seed is Wiktionary's Word of the Day for today's local date, from a
+// The default seed is the word for today's local date, a Wiktionary Word of the Day from a
 // list in the repo (model/wotd.js, D213), so a visit makes no network call.
 
 import { WOTD } from './wotd.js';
@@ -66,7 +66,7 @@ export function dayKey(date = new Date()) {
   return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-/** Today's seed: Wiktionary's Word of the Day for the local date, lower case; a random word if the list lacks it. */
+/** Today's seed: the list's word for the local date (a Wiktionary Word of the Day), lower case; a random word if the list lacks it. */
 export function todaySeed(date = new Date(), rnd = Math.random) {
   const w = WOTD[dayKey(date)];
   return w ? w.toLowerCase() : randomSeed(rnd);
