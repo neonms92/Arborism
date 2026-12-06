@@ -4565,3 +4565,11 @@ by the detector's reading when planted, and flags can only be planted while hold
 
 **My choices (unreviewed):** 30°, 1.5 m, one bend per leg, the water service still enters the front wall, the meter
 0.6 m back, the sticker to everyone present rather than to who planted.
+
+## D220 — Called Before You Dug is per player (2026-12-06)
+
+**Owner's ask:** "Called before you dug should be per player and not everyone present." Each flag now records who
+planted it (`by` on the 'flag' event and in world.pipes.flags); a player gets the sticker once the flags they
+planted themselves hold `DUG_FLAGS` blue and `DUG_FLAGS` yellow, each `DUG_APART` from their others of its colour.
+Flags someone else planted never count toward yours. Unreviewed: a flag you pick up that someone else planted is gone
+from their count.

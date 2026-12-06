@@ -334,7 +334,7 @@ export function stickerInfo(k, t = 0) {
     case 'prince': return { name: 'Good night, sweet prince', desc: 'You put a switched-off G.O.E. on the log truck, and he was taken away.' };
     case 'waterline': return { name: 'Sorry, Water!', desc: 'Wood you sent, or a stump you ripped out, broke a water line under the ground. Up it came.' };
     case 'gasline': return { name: 'Sorry, Gas!', desc: 'Wood you sent, or a stump you ripped out, broke a gas line under the ground, and it caught fire.' };
-    case 'dug': return { name: 'Called Before You Dug', desc: `With the metal detector, ${CFG.DUG_FLAGS} blue water flags and ${CFG.DUG_FLAGS} yellow gas flags were planted this job, each at least ${CFG.DUG_APART} m from the others of its colour.` };
+    case 'dug': return { name: 'Called Before You Dug', desc: `With the metal detector, you planted ${CFG.DUG_FLAGS} blue water flags and ${CFG.DUG_FLAGS} yellow gas flags this job, each at least ${CFG.DUG_APART} m from the others of its colour.` };
     case 'fulfilled': return { name: 'Purpose Fulfilled', desc: 'You fed a G.O.E. into the chipper. His hard hat came out.' };
     case 'print': return { name: 'Fresh print', desc: 'You printed a G.O.E. on the log truck\'s printer this job.' };
     case 'wreck': return { name: 'Sorry, Chipper!', desc: 'Wood you sent wrecked a chipper this job.' };

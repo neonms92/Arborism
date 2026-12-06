@@ -109,7 +109,7 @@ every house (meter lids in the lawns, gas meters on the house fronts). A divot o
 breaks it: water comes up as a fountain, gas as a flame that burns players like a shock, until the utility company
 shuts it off. The metal detector is in a case under the passenger side of the log truck; it reads lines ahead of
 you and plants blue, yellow or white yard flags. Stickers: Sorry, Water!, Sorry, Gas!, Called Before You
-Dug (3 blue + 3 yellow flags, 0.5 m apart by colour; D219). Gas meters are on side walls; services leave their
+Dug (per player, D220: 3 blue + 3 yellow flags of their own, 0.5 m apart by colour; D219). Gas meters are on side walls; services leave their
 mains at an angle and bend once (D219). Tunables: Physics (divots) and "Buried utilities" in the Tab menu. Tests FM-75 (rewritten), FM-76. Screenshots
 in the project's `pipes/`.
 
