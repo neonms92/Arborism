@@ -78,7 +78,7 @@ export class StickerBook {
     try {
       const o = JSON.parse(localStorage.getItem(KEY) || '{}');
       const ok = (s) => s && Object.hasOwn(KINDS, s.k) && Number.isInteger(s.t) && s.t >= 0 && s.t < KINDS[s.k];
-      this.stuck = (Array.isArray(o.stuck) ? o.stuck : []).filter((s) => ok(s) && [s.a, s.e, s.r].every(Number.isFinite));
+      this.stuck = (Array.isArray(o.stuck) ? o.stuck : []).filter((s) => ok(s) && [s.a, s.e, s.r].every(Number.isFinite)).slice(-CFG.STICKER_MAX);   // oldest off first (D212)
       this.pending = (Array.isArray(o.pending) ? o.pending : []).filter(ok);
       this.ever = new Set((Array.isArray(o.ever) ? o.ever : []).filter((k) => ONCE.has(k)));
     } catch { /* storage blocked or spoilt: start empty */ }

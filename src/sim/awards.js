@@ -32,6 +32,8 @@
 //   perch    sawed free the wood you are lanyarded to; perchother: wood someone else is lanyarded to
 //   timber   sawed through the standing job tree's stem (its trunk, the way it carries on from the base), so the
 //            wood above parted from it: once the last fibres holding it let go (D176); the player's saw was there
+//   notsorry the "Sorry, Not Sorry!" (D212): got the 100% with no Sorry sticker (model/stickers.js SORRY) yet this job
+//   honest   "Honest Mistake" (D212): has every Sorry sticker that this job's map makes possible (sorryHere)
 //   stump, grabman, grablog   driving the loader: ripped out a stump; picked up a person (not a G.O.E.) in the
 //            claw; took loose wood in the claw to carry (not wood too light to stay in it, nor wood too long, pinned)
 // All but the tree and chipper tiers come once per player per job; cutother and perchother carry once: 1, and a
@@ -39,7 +41,7 @@
 
 import { CFG, MODE } from '../config.js';
 import { segMass, jobShares } from '../model/world.js';
-import { tierOf } from '../model/stickers.js';
+import { tierOf, SORRY } from '../model/stickers.js';
 
 export class Awards {
   constructor(sim) {
@@ -235,9 +237,41 @@ export class Awards {
     const c = tierOf(S.chipped);
     if (c >= 0) this.give('chip', c, this.workers('chip'));
     // the 100%: gold if the job still has money left when it is reached (it stays gold whatever happens after)
-    if (S.chucked >= CFG.STICKER_BIN) this.give('bin', w.cash() > 0 ? 1 : 0, this.workers('bin'));
+    if (S.chucked >= CFG.STICKER_BIN) {
+      const ids = this.workers('bin');
+      this.give('bin', w.cash() > 0 ? 1 : 0, ids);
+      // Sorry, Not Sorry!: the 100% with no Sorry sticker this job (kept if one comes after, D212)
+      this.give('notsorry', 0, ids.filter((id) => !this.sorries(id).length));
+    }
+    // Honest Mistake: every Sorry this map allows, all earned this job by one player (D212)
+    const need = this.sorryHere();
+    if (need.length) {
+      const honest = [...sim.players.list.keys()].filter((id) => { const got = new Set(this.sorries(id)); return need.every((k) => got.has(k)); });
+      if (honest.length) this.give('honest', 0, honest);
+    }
     // bankrupt: everyone here when the cash first goes below zero, once a job
     if (!A.got.broke && w.cash() !== null && w.cash() < 0) this.give('broke', 0, [...sim.players.list.keys()]);
+  }
+
+  /** The Sorry kinds player id has been given this job. */
+  sorries(id) { const G = this.sim.world.awards.got; return [...SORRY].filter((k) => G[k] && G[k][id] !== undefined); }
+  /** The Sorry kinds this job's map makes possible: there is one of the thing to break here. A Sorry kind not
+   *  named below counts as possible (a new one added to SORRY is then needed for Honest Mistake). */
+  sorryHere() {
+    const sim = this.sim, w = sim.world;
+    const mod = (f) => w.builds.some((b) => b.kind !== 'car' && b.kind !== 'wall' && b.mods.some(f));
+    const can = {
+      house: () => mod((m) => m.shape === 'room' || m.shape === 'found'),
+      shed: () => mod((m) => m.shape === 'shed'),
+      fence: () => w.builds.some((b) => b.kind === 'wall') || mod((m) => !['room', 'found', 'shed'].includes(m.shape)),
+      car: () => w.builds.some((b) => b.kind === 'car'),
+      wreck: () => !!(w.chipper && w.chipper.units.length),
+      wrongtree: () => !!(w.stands && w.stands.list.length),
+      power: () => !!(w.lines && w.lines.list.length),
+      hydrant: () => w.water.hydrants.length > 0,
+      cutother: () => sim.players.list.size > 1,        // someone else's lanyard: not when playing alone
+    };
+    return [...SORRY].filter((k) => !can[k] || can[k]());
   }
 
   /** kg of the job tree still here in pieces the chipper can take whole (CHIP_CAPACITY) or the loader can lift

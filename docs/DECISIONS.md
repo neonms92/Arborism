@@ -4331,3 +4331,24 @@ Host only; clients see it through the zap event, the toast and the player's inju
 voltage; the stream radius 3 cm; the player is thrown away from the point on the wire, as with a touch; the jet is not
 stopped by the wire. FM-74 HOW 4 (a phase across the jet: one shock) and HOW 5 (the neutral: none).
 
+
+## D212 — Helmets hold 30 stickers; Sorry, Not Sorry! and Honest Mistake (2026-12-06)
+
+**Owner's ask:** after 30 stickers, sticking another peels off the oldest. Two new stickers: "Sorry, Not Sorry!"
+(an A+) for a 100% with no Sorry stickers this job, and "Honest Mistake" (a plain ghost with an evil smile) for
+earning every Sorry this job.
+
+**Now:** `STICKER_MAX` is 30 (was 40, already oldest-first in `StickerBook.stick`); a saved helmet over 30 is
+trimmed oldest-first on load, and `cleanStickers` keeps the newest 30 (it used to keep the first, the oldest).
+`SORRY` in model/stickers.js lists the Sorry kinds (every "Sorry, X!" ghost and Sorry! for someone else's lanyard);
+view/stickers.js logs a console error if a sticker whose name starts "Sorry" is missing from it, so a new Sorry
+cannot be forgotten. sim/awards.js: Sorry, Not Sorry! goes with the 100% to those of its earners who have no Sorry
+this job (it stays if one comes later, like the gold 100%). Honest Mistake goes to a player who has, this job,
+every Sorry kind the map allows (`sorryHere`).
+
+**My choices (unreviewed):** "every Sorry" means every one this job's map makes possible: house, shed, fence
+(fences and retaining walls), car, hydrant, power line, neighbour's tree only if there is one; chipper whenever a
+chipper is out; Sorry! (someone else's lanyard) only while another player is in the game; drone and ground always
+count; a Sorry kind not named in `sorryHere` counts as possible. Both stickers are per player, judged on that
+player's own Sorries. The art: a test paper with a circled red A+ and a gold star on blue; a sheet ghost with arms
+up, slanted brows and a fanged grin on the ghosts' navy.

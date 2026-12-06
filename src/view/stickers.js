@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
+import { KINDS, SORRY } from '../model/stickers.js';
 
 const share = () => `${Math.round(CFG.STICKER_SHARE * 100)}%`;
 
@@ -253,10 +254,35 @@ function timber() {
     '<text x="50" y="84" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="13" fill="#222" transform="rotate(-5 50 79)">TIMBER!</text>');
 }
 
+// Sorry, Not Sorry! (D212): a test paper handed back, a big red A+ circled on it, a gold star in the corner
+function notsorry() {
+  return wrap(cut('<circle cx="50" cy="50" r="44" fill="#2f7fe0"/>', 8) +
+    '<g transform="rotate(-8 50 52)"><rect x="24" y="16" width="52" height="68" rx="3" fill="#fdfbf3" stroke="#c9c2a8" stroke-width="1.2"/>' +
+    '<path d="M24 26 H76" stroke="#e86a6a" stroke-width="1" opacity=".7"/><path d="M31 16 V84" stroke="#e86a6a" stroke-width="0.8" opacity=".5"/>' +
+    '<path d="M34 64 H70 M34 70 H70 M34 76 H62" stroke="#a9c4ea" stroke-width="1.4"/>' +
+    '<ellipse cx="50" cy="44" rx="20" ry="15" fill="none" stroke="#d62a2a" stroke-width="2.6" transform="rotate(-6 50 44)"/>' +
+    '<text x="49" y="54" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif" font-style="italic" font-weight="900" font-size="27" fill="#d62a2a">A+</text></g>' +
+    '<path d="M76 12 l3.5 7.5 l8 1 l-6 5.5 l1.6 8 l-7.1 -4 l-7.1 4 l1.6 -8 l-6 -5.5 l8 -1 Z" fill="#ffd21a" stroke="#b8860b" stroke-width="1.2" stroke-linejoin="round"/>');
+}
+// Honest Mistake (D212): a plain sheet ghost, arms up, wavy hem, slanted eyes and a wide wicked grin
+function honest() {
+  const body = '<path d="M28 82 L28 44 Q28 18 50 18 Q72 18 72 44 L72 82 Q67 76 62 82 Q57 88 52 82 Q47 76 42 82 Q37 88 33 82 Q30 79 28 82 Z"/>' +
+    '<path d="M29 50 Q18 44 17 34 Q22 38 30 40 Z"/><path d="M71 50 Q82 44 83 34 Q78 38 70 40 Z"/>';
+  return wrap(cut('<circle cx="50" cy="50" r="44" fill="#3a3f72"/>', 8) +
+    '<circle cx="22" cy="24" r="1.6" fill="#fff" opacity=".7"/><circle cx="80" cy="20" r="1.2" fill="#fff" opacity=".6"/><circle cx="82" cy="72" r="1.4" fill="#fff" opacity=".5"/>' +
+    `<g opacity=".95" fill="#eef4ff"><g stroke="#c8d6ff" stroke-width="3" stroke-linejoin="round">${body}</g>${body}</g>` +
+    // eyes narrowed under brows that slant down to the middle, and a grin wider than the face should allow
+    '<path d="M36 36 L46 41 M64 36 L54 41" stroke="#2a2d55" stroke-width="2.6" stroke-linecap="round"/>' +
+    '<path d="M37 41 Q41 47 46 43 Z" fill="#2a2d55"/><path d="M63 41 Q59 47 54 43 Z" fill="#2a2d55"/>' +
+    '<path d="M34 52 Q50 60 66 52 Q62 68 50 68 Q38 68 34 52 Z" fill="#2a2d55"/>' +
+    '<path d="M38 55.5 L41 60 L44 57.3 L47 61.5 L50 58 L53 61.5 L56 57.3 L59 60 L62 55.5" fill="#fff" stroke="none"/>' +
+    '<path d="M31 50 Q33 51 34 52 M69 50 Q67 51 66 52" stroke="#2a2d55" stroke-width="2" stroke-linecap="round" fill="none"/>');
+}
+
 const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), hydrant: () => ghost('hydrant'), drone: () => ghost('drone'), ground: () => ghost('ground'), print, prince, fulfilled,
   cutself: () => lanyard('OOPS!', '#f2c230'), cutother: () => lanyard('SORRY!', '#8e5bd0'), rigcut, lower,
   perch: () => perch('#e0663a', 'GOING DOWN!'), perchother: () => perch('#8e5bd0', 'LOOK OUT!'),
-  stump, grabman, grablog, timber };
+  stump, grabman, grablog, timber, notsorry, honest };
 
 /** The SVG text of sticker kind k at tier t. */
 export function stickerSVG(k, t = 0) { return (ART[k] || bin)(t); }
@@ -303,11 +329,15 @@ export function stickerInfo(k, t = 0) {
     case 'grabman': return { name: 'Gotcha!', desc: 'Driving the loader, you picked up another player in the claw this job.' };
     case 'grablog': return { name: 'Logged!', desc: 'Driving the loader, you took hold of a log in the claw to carry it this job.' };
     case 'timber': return { name: 'Timber!', desc: 'Your chainsaw went through the job tree\'s trunk this job, and the wood above came away.' };
+    case 'notsorry': return { name: 'Sorry, Not Sorry!', desc: 'You earned the 100% this job without earning a single Sorry sticker.' };
+    case 'honest': return { name: 'Honest Mistake', desc: 'You earned every Sorry sticker this yard had to offer, all in one job.' };
     case 'skull': return { name: 'Skull', desc: 'You went down this job.' };
     case 'salad': return { name: 'Salad', desc: `You ate ${CFG.STICKER_SALADS} tube salads this job.` };
   }
   return { name: k, desc: '' };
 }
+// every sticker named "Sorry..." must be in model/stickers.js SORRY, or Honest Mistake and Sorry, Not Sorry! miss it (D212)
+for (const k of Object.keys(KINDS)) if (/^Sorry\b/.test(stickerInfo(k).name) && k !== 'notsorry' && !SORRY.has(k)) console.error(`sticker ${k} is a Sorry but not in SORRY (model/stickers.js)`);
 export const tierWord = (k, t) => (k === 'tree' ? ['brown', 'yellow', 'green'][t] : k === 'chip' ? ['bronze', 'silver', 'gold'][t] : '');
 
 // ---- textures: drawn once per sticker, shared by every helmet ----
