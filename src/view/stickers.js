@@ -78,8 +78,8 @@ const GHOST = {
   power: '<path d="M60 14 L22 54 L45 54 L42.7 60 L55.9 60 L80 37 L57 37 L67 14 Z"/>',   // the bolt's lower tip becomes the tail
   // a fire hydrant: cap nut, bonnet, its rim, barrel and two side outlets
   hydrant: '<rect x="45" y="22" width="10" height="7" rx="1.5"/><path d="M36 42 Q36 29 50 29 Q64 29 64 42 Z"/><rect x="33" y="40" width="34" height="5" rx="2"/><rect x="38" y="44" width="24" height="26"/><rect x="26" y="50" width="13" height="9" rx="2"/><rect x="61" y="50" width="13" height="9" rx="2"/>',
-  // a mailbox: the box with its rounded top and its door to the left, the flag up at its back, on a square post with a brace
-  mailbox: '<path d="M22 50 L22 36 Q22 26 32 26 L62 26 Q72 26 72 36 L72 50 Z"/><rect x="18" y="31" width="5" height="18" rx="1"/><path d="M73 46 L76 46 L76 16 L88 16 L88 26 L79 26 L79 46 Z" fill="#ff7b7b"/><rect x="58" y="50" width="12" height="20"/><path d="M58 50 L44 50 L58 64 Z"/>',
+  // a mailbox: the box with its rounded top and its door to the left, the flag up just left of the face, on a square post with a brace
+  mailbox: '<path d="M22 50 L22 36 Q22 26 32 26 L62 26 Q72 26 72 36 L72 50 Z"/><rect x="18" y="31" width="5" height="18" rx="1"/><path d="M32 44 L35 44 L35 12 L21 12 L21 22 L32 22 Z" fill="#ff7b7b"/><rect x="58" y="50" width="12" height="20"/><path d="M58 50 L44 50 L58 64 Z"/>',
   car: '<path d="M18 70 L18 58 Q18 54 24 53 L33 51 L40 40 Q42 37 46 37 L60 37 Q64 37 66 40 L73 51 L78 52 Q82 53 82 58 L82 70 Z"/>',
   drone: '<rect x="36" y="44" width="28" height="22" rx="8"/><rect x="18" y="46" width="64" height="6" rx="3"/><rect x="20" y="37" width="6" height="12" rx="2"/><rect x="74" y="37" width="6" height="12" rx="2"/><ellipse cx="23" cy="36" rx="14" ry="3.5"/><ellipse cx="77" cy="36" rx="14" ry="3.5"/>',
   // a slab of pavers seen from above and in front, one cracked
