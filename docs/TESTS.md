@@ -1001,16 +1001,27 @@ union stronger than the limb just out from it.
   fork first gives way anywhere.
 - **Measured (2026-12-04, D200):** 25 / 25.
 
-### FM-75 Wood landing hard digs a divot as deep as its energy over the soil's resistance and the area that strikes
+### FM-75 Wood landing hard leaves a divot when its force over the area that strikes passes DIVOT_P, all or nothing
 
-*Why (owner, 2026-12-05, D209):* divots get their own pass before buried lines hang on them.
+*Why (owner, 2026-12-05, D209; all or nothing 2026-12-06, D218):* divots get their own pass before buried lines hang on them.
 
 - **Scenario:** a 2 m log D across dropped on flat ground from high enough to land at V m/s: HOW 0 standing on its
   end, HOW 1 lying level.
 - **Parameters:** HOW 0 or 1, V 6 – 14 m/s (explore 2 – 18), D 0.2 – 0.4 m (explore 0.1 – 0.6).
-- **Pass if:** the blow's energy is ½ m V² within 15 %; the hole is that energy / (`SOIL_Q` × area) within 20 %
-  (end first π r², flat 2 r L); a hole over 1.3 `DIVOT_MIN` leaves a divot that deep (1 %), one under 0.7 leaves none.
-- **Measured (2026-12-05, D209):** 25 / 25 must.
+- **Pass if:** the logged force per area is m V / `DIVOT_T` / area within 30 % (end first π r², flat 2 r L); over
+  1.4 `DIVOT_P` one divot, under 0.7 none; `DIVOT_CLODS` dirt clods per divot.
+- **Measured (2026-12-06, D218):** 25 / 25 must. End first 588 – 1372 kPa (divot every time), flat 46 – 216 kPa (none).
+
+### FM-76 A divot breaks the buried lines under it: water comes up as a fountain, gas burns whoever stands in it; the metal detector finds them
+
+*Why (owner, 2026-12-06, D218):* "break any utilities beneath it"; burns harm like a shock.
+
+- **Scenario:** a 0.45 m deep service line along x at z = OFF (HOW 0 gas, 1 water) and one of the other kind at
+  z = 3; a player standing 0.3 m along it from the origin; a divot dug at the origin pointing +x.
+- **Parameters:** HOW 0 or 1, OFF 0 – 0.2 m (explore 0 – 0.4).
+- **Pass if:** the line under it breaks and leaks, the other does not; gas: a flame, the player hurt and moved more
+  than 0.2 m; water: a fountain; the detector reads ≥ 0.6 over the line and ≤ 0.1 1.5 m off.
+- **Measured (2026-12-06, D218):** 25 / 25 must after the throw limit was set at 0.2 m (moved 0.32 – 1.15 m).
 
 ### FM-74 A fire hydrant breaks off when hit hard, flies up and leaves a fountain; a fire hose's jet pushes what it hits
 

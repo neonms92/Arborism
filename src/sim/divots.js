@@ -1,21 +1,16 @@
-// Host only: divots, the holes wood digs when it lands hard on the ground (D209).
+// Host only: divots, the holes wood digs when it lands hard on the ground (D209, made all-or-nothing in D218).
 //
-// The ground stays a hard surface (the heightfield and sim/ground.js): wood does not visibly bury itself. What a
-// blow would have dug is worked out at the moment of impact, from one rule for every piece of wood:
-//
-//   the energy of the blow, E = 1/2 m_eff v_n^2 (as sim/pavers.js takes it: v_n the speed the wood was closing on
-//   the ground at the contact before this step, m_eff the mass it presents there), is spent pushing the area
-//   that strikes into soil that resists with SOIL_Q per m2. Each segment touching the ground strikes with its end
-//   face (pi r^2 sin(phi), phi its angle to the ground) and, as it goes in, a strip 2r wide along its length that
-//   grows with depth x as x / tan(phi), up to the segment's whole length: a log landing flat strikes with all of
-//   it at once, one landing end first with its end alone. The hole is as deep as d where
-//   E = SOIL_Q x integral from 0 to d of A(x) dx.
-//
-// Paving (pavers, driveway slabs, street asphalt) resists SOIL_Q_PAVED or SOIL_Q_ASPHALT times more, and is not dug
-// (it cracks by its own rule, sim/pavers.js): only bare ground gets a divot. A divot at least DIVOT_MIN deep is a
-// 'divot' event (model: world.divots), one per segment that struck, as long as the strip it struck with and as wide,
-// plus DIVOT_SPREAD of its depth all round (the soil thrown up round the hole). A divot dug where one already is
-// replaces it if deeper. Only wood digs for now; players, the chipper and the loader do not.
+// The ground stays a hard surface (the heightfield and sim/ground.js): it never changes shape. A blow either digs a
+// divot or does nothing, by one rule for every piece of wood: the force it lands with over the area that strikes.
+// The force is m_eff v_n / DIVOT_T (v_n the speed the wood was closing on the ground at the contact before this step,
+// m_eff the mass it presents there, as sim/pavers.js takes them; DIVOT_T how long the soil takes to stop it). The area
+// is what touches within SOIL_GIVE of the ground: each segment's end face (pi r^2 sin(phi), phi its angle to the
+// ground) and a strip 2r wide along it as far as SOIL_GIVE reaches at that angle, up to its whole length. At DIVOT_P
+// or more, on bare ground (paving cracks instead, sim/pavers.js), it is a 'divot' event: a blunt teardrop of turned
+// earth, its round end where the wood struck and its point the way the wood was going (along the wood, if it came
+// straight down), as wide as the wood plus DIVOT_PAD and as long as the strip it struck with; DIVOT_CLODS clods of
+// dirt fly up out of it (loose pieces that freeze where they land, like debris). Every buried line under it breaks
+// (sim/pipes.js). A divot where one already is does nothing more. Only wood digs.
 
 import { CFG } from '../config.js';
 import { segLen } from '../model/world.js';
@@ -23,32 +18,7 @@ import { paverAt } from '../model/pavers.js';
 import * as THREE from '../../vendor/three/three.module.js';
 
 const TOUCH = 0.01;           // m: contact points this much further than the nearest still count (as sim/pavers.js)
-const DX = 0.002;             // m: depth step when working out how deep a blow goes
-const DMAX = 3;               // m: no hole deeper than this
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
-
-/**
- * Depth (m) that energy E (J) digs into soil of resistance Q (Pa) with the segments `parts` [{r, sin, L, off}]: each
- * strikes with its end face (pi r^2 sin) and a strip 2r wide along it, as long as the length of it within the depth
- * reached (plus SOIL_GIVE, the soil's give) at its angle, up to all of it; a part `off` m further from the ground than
- * the nearest joins in once the hole is that deep.
- */
-export function holeDepth(E, Q, parts) {
-  if (!(E > 0) || !(Q > 0) || !parts.length) return 0;
-  const give = Math.max(0, CFG.SOIL_GIVE);
-  let x = 0, left = E / Q;           // m3 of soil to push aside
-  while (x < DMAX) {
-    let A = 0;
-    for (const p of parts) {
-      const xi = x + DX / 2 - (p.off || 0); if (xi < 0) continue;
-      const cos = Math.sqrt(1 - p.sin * p.sin);
-      A += Math.PI * p.r * p.r * p.sin + 2 * p.r * Math.min(p.L * cos, (xi + give) * cos / Math.max(1e-6, p.sin));
-    }
-    if (A > 0 && A * DX >= left) return x + left / A;
-    left -= A * DX; x += DX;
-  }
-  return DMAX;
-}
 
 /** Distance from point c [x, y, z, ...] to the segment from a to b. */
 function axisDist(c, a, b) {
@@ -95,7 +65,7 @@ export class Divots {
       const on = cand.filter((c) => axisDist(c, _a, _b) <= rmax);
       if (!on.length) continue;
       let e = byBody.get(body.handle);
-      if (!e) byBody.set(body.handle, e = { body, segs: new Map(), pts: [] });
+      if (!e) byBody.set(body.handle, e = { body, segs: new Map(), pts: [], h });
       let sg = e.segs.get(seg);
       if (!sg) e.segs.set(seg, sg = []);
       for (const c of on) { sg.push(c); e.pts.push(c); }
@@ -125,56 +95,54 @@ export class Divots {
     const ux = ry * nz - rz * ny, uy = rz * nx - rx * nz, uz = rx * ny - ry * nx;
     const q = ux * (el[0] * ux + el[1] * uy + el[2] * uz) + uy * (el[1] * ux + el[3] * uy + el[4] * uz) + uz * (el[2] * ux + el[4] * uy + el[5] * uz);
     const meff = 1 / (1 / Math.max(1e-6, m) + Math.max(0, q));
-    const E = 0.5 * meff * vn * vn;
-    // a quick way out for wood resting, rolling or barely dropped: even all of it on its end face would not reach DIVOT_MIN
-    if (E < 1) return;
-
-    // each segment that struck: its radius where it touched, its angle to the ground, its length
-    const parts = [];
+    // the area that strikes: each segment touching within SOIL_GIVE of the ground
+    const give = Math.max(1e-3, CFG.SOIL_GIVE);
+    let A = 0, R = 0, len = 0, axis = null;
     for (const [id, pts] of e.segs) {
       const s = w.segs.get(id); if (!s) continue;
       let dm = Infinity; for (const p of pts) dm = Math.min(dm, p[3]);
+      if (dm - dmin > give) continue;
       const mine = pts.filter((p) => p[3] <= dm + TOUCH);
       let px = 0, py = 0, pz = 0; for (const p of mine) { px += p[0]; py += p[1]; pz += p[2]; }
       px /= mine.length; py /= mine.length; pz /= mine.length;
       sim.segToWorld(s, s.a, _a); sim.segToWorld(s, s.b, _b);
       const ax = _b.x - _a.x, ay = _b.y - _a.y, az = _b.z - _a.z, L = Math.hypot(ax, ay, az) || segLen(s) || 1e-3;
       const t = Math.min(1, Math.max(0, ((px - _a.x) * ax + (py - _a.y) * ay + (pz - _a.z) * az) / (L * L)));
-      const r = s.r0 + (s.r1 - s.r0) * t;
-      const sin = Math.min(1, Math.abs((ax * nx + ay * ny + az * nz) / L));
-      // which way the segment runs along the ground (for the divot's long side)
-      const hx = ax - nx * (ax * nx + ay * ny + az * nz), hz = az - nz * (ax * nx + ay * ny + az * nz);
-      parts.push({ seg: id, r, sin, L, off: Math.max(0, dm - dmin), p: [px, py, pz], yaw: Math.atan2(hx, hz), t });
+      const r = s.r0 + (s.r1 - s.r0) * t, an = (ax * nx + ay * ny + az * nz) / L, sin = Math.min(1, Math.abs(an)), cos = Math.sqrt(1 - sin * sin);
+      const strip = Math.min(L * cos, (give - (dm - dmin)) * cos / Math.max(1e-6, sin));
+      A += Math.PI * r * r * sin + 2 * r * strip;
+      R = Math.max(R, r); len = Math.max(len, strip);
+      // along the wood, away from the end that struck (for a blow straight down)
+      if (!axis) { const k = t < 0.5 ? 1 : -1, hx = (ax - nx * an * L) * k, hz = (az - nz * an * L) * k, hl = Math.hypot(hx, hz); if (hl > 1e-3) axis = [hx / hl, hz / hl]; }
     }
-    if (!parts.length) return;
-
-    // what it landed on: bare ground, or paving (pavers, slabs, asphalt)
+    if (!(A > 0)) return;
+    const F = meff * vn / Math.max(1e-3, CFG.DIVOT_T), Pa = F / A;
     const pv = w.paving, pi = pv ? paverAt(pv.L, cx, cz) : -1, mat = pi >= 0 ? pv.L.list[pi].m || 'paver' : null;
-    const Q = CFG.SOIL_Q * (mat === 'asphalt' ? CFG.SOIL_Q_ASPHALT : mat ? CFG.SOIL_Q_PAVED : 1);
-    const d = holeDepth(E, Q, parts);
-    if (this.log) this.log.push({ tick: sim.tick, E: Math.round(E), vn: +vn.toFixed(2), meff: Math.round(meff), d: +d.toFixed(3), on: mat || 'soil', parts: parts.map((p) => ({ seg: p.seg, r: +p.r.toFixed(3), sin: +p.sin.toFixed(3), off: +p.off.toFixed(3) })) });
-    this.last = { E, d, vn, meff, mat, parts };
-    if (mat || d < CFG.DIVOT_MIN) return;
-
-    for (const p of parts) {
-      const cos = Math.sqrt(1 - p.sin * p.sin);
-      // the strip it went in with: its end face as seen from above, and as much of its length as reached that deep
-      const dd = d - p.off; if (dd <= 0) continue;
-      const len = Math.min(p.L * cos, (dd + Math.max(0, CFG.SOIL_GIVE)) * cos / Math.max(1e-6, p.sin)) + 2 * p.r * p.sin;
-      const sp = CFG.DIVOT_SPREAD * d;
-      // centred on the strip: from the point it touched toward the rest of the segment
-      const dir = p.t < 0.5 ? 1 : -1, mid = Math.max(0, len / 2 - p.r * p.sin);
-      const x = p.p[0] + Math.sin(p.yaw) * dir * mid, z = p.p[2] + Math.cos(p.yaw) * dir * mid;
-      this.dig([x, z], p.yaw, p.r + sp, Math.max(p.r, len / 2) + sp, dd);
-    }
+    if (this.log) this.log.push({ tick: sim.tick, P: Math.round(Pa), F: Math.round(F), A: +A.toFixed(4), vn: +vn.toFixed(2), meff: Math.round(meff), on: mat || 'soil' });
+    this.last = { Pa, F, A, vn, meff, mat };
+    if (mat || Pa < CFG.DIVOT_P) return;
+    // which way it struck: how its contact was moving across the ground, else along the wood
+    const sx = vx + wy * rz - wz * ry, sz = vz + wx * ry - wy * rx, ul = Math.hypot(sx, sz);
+    const dir = ul > 0.5 ? [sx / ul, sz / ul] : axis || [0, 1];
+    const a = R + CFG.DIVOT_PAD, b = Math.max(1.8 * a, len + a);
+    this.dig([cx, cz], dir, a, b, e.h);
   }
 
-  /** A divot at [x, z], its long side along yaw: half width a, half length b, d deep. Replaces one already there if deeper. */
-  dig(at, yaw, a, b, d) {
-    const sim = this.sim, list = sim.world.divots;
-    const old = list.find((v) => Math.hypot(v.p[0] - at[0], v.p[2] - at[1]) < Math.min(v.a, a));
-    if (old && old.d >= d) return;
-    const r4 = (v) => +v.toFixed(4), x = r4(at[0]), z = r4(at[1]);
-    sim.emit({ t: 'divot', id: old ? old.id : sim.world.newId(), p: [x, r4(sim.groundY(x, z)), z], yaw: r4(yaw), a: r4(a), b: r4(b), d: r4(d) });
+  /** A divot at [x, z] (where the wood struck) pointing along unit dir ([x, z]) b long, a round its blunt end, dug by
+   *  collider h. Nothing if one is there already. */
+  dig(at, dir, a, b, h = -1) {
+    const sim = this.sim, w = sim.world;
+    if (w.divots.some((v) => Math.hypot(v.p[0] - at[0], v.p[2] - at[1]) < v.a)) return;
+    const r4 = (v) => +v.toFixed(4), x = r4(at[0]), z = r4(at[1]), y = r4(sim.groundY(x, z)), yaw = Math.atan2(dir[0], dir[1]);
+    // clods: thrown up and on the way it struck
+    const bits = [];
+    for (let i = 0; i < Math.max(0, Math.round(CFG.DIVOT_CLODS)); i++) {
+      const s = (Math.random() - 0.5) * 1.6, f = 0.5 + Math.random() * 1.5, up = 2 + Math.random() * 1.8;
+      const vx = dir[0] * f + dir[1] * s, vz = dir[1] * f - dir[0] * s;
+      bits.push([w.newId(), r4(x + dir[0] * a * 0.6 + (Math.random() - 0.5) * a), r4(y + 0.08), r4(z + dir[1] * a * 0.6 + (Math.random() - 0.5) * a), r4(vx), r4(up), r4(vz)]);
+    }
+    sim.emit({ t: 'divot', id: w.newId(), p: [x, y, z], yaw: r4(yaw), a: r4(a), b: r4(b), bits });
+    // every line under it breaks (sim/pipes.js), blamed on whoever sent the wood
+    sim.pipes.dig(x, z, x + dir[0] * (b - a), z + dir[1] * (b - a), a, h >= 0 ? sim.awards.culprit(h) : -1);
   }
 }

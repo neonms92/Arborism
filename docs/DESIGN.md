@@ -1376,13 +1376,26 @@ use: the harness keeps it, `Sim` option `terrain: true` turns it on).
   above it, and a new ground lifts anyone it would bury.
 - **Reset.** A new tree makes the ground again from the current settings
   (and `TERRAIN_SEED`, which the world seed word sets; see 6.9), before the pavers, chipper and builds.
-- **Divots** (D209, `sim/divots.js`): wood landing hard on bare ground digs a
-  hole as deep as d where its impact energy ½ m_eff v_n² = `SOIL_Q` ∫₀ᵈ A(x) dx,
-  A the area that strikes at depth x (its end face, plus a 2r strip along it
-  as far as that depth reaches at its angle, plus `SOIL_GIVE`). The ground does
-  not change shape; a hole at least `DIVOT_MIN` deep is a `divot` event, drawn
-  as torn soil (`view/divots.js`). Paving resists more (`SOIL_Q_PAVED`,
-  `SOIL_Q_ASPHALT`) and cracks instead.
+- **Divots** (D209, D218, `sim/divots.js`): all or nothing. A blow's force,
+  effective mass x closing speed over `DIVOT_T`, over the area that strikes (its
+  end face plus a 2r strip along it within `SOIL_GIVE` of the ground) at
+  `DIVOT_P` or more on bare ground is a `divot` event: a dulled teardrop pointing
+  the way the strike went, one flat dirt colour, and `DIVOT_CLODS` dirt clods
+  (droneBits k 'dirt') that freeze like debris. The ground does not change shape.
+  Paving cracks instead (sim/pavers.js). A divot breaks every buried line under
+  it (6.7a).
+
+### 6.7a Buried lines (D218)
+
+`model/pipes.js` holds world.pipes: water and gas mains under each street,
+hydrant laterals, a water and a gas service to each house (meter lids, gas
+meters), the metal detector's holder and the yard flags. `sim/pipes.js` lays
+them out once (a 'pipes' event), breaks them where something digs (a divot, a
+stump ripped out: 'pipe' events), runs the gas flames (aux `pp.j`) and burns
+players in them (`players.burn`, like a shock), and handles the detector case on
+the truck and the flags. Broken water lines are fountains in `sim/water.js`.
+`view/pipes.js` draws lids, meters, flags, flames and the held detector; the
+pipes themselves are never drawn.
 
 ### 6.8 Yards
 

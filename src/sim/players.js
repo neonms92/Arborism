@@ -271,20 +271,28 @@ export class Players {
    * or puts them DOWN if they were already hurt. Like any injury it shakes them first, and a climber comes off.
    */
   shock(p, at, how = 'touched a power line') {
+    this.thrown(p, at, `${how} and is DOWN`, `${how} and was shocked`, CFG.SHOCK_KNOCK, CFG.SHOCK_LIFT, true);
+  }
+  /** A gas line's flame at world point `at` (sim/pipes.js, D218): burned like a shock, thrown back out of it. */
+  burn(p, at, what) {
+    this.thrown(p, at, `was burned by ${what} and is DOWN`, `was burned by ${what}`, CFG.BURN_KNOCK, CFG.BURN_LIFT, false);
+  }
+  /** p hurt (or DOWN if already hurt) and thrown away from `at` across the ground at knock m/s, and up at lift. */
+  thrown(p, at, down, hurt, knock, lift, zap) {
     const sim = this.sim, was = p.inj, lvl = was >= INJ.HURT ? INJ.DOWN : INJ.HURT;
     p.inj = lvl; p.shakenT = Math.max(p.shakenT, CFG.SHAKEN_TIME);
     if (lvl === INJ.DOWN) sim.awards.down(p.id);
-    sim.emit({ t: 'zap', p: at.map((v) => +v.toFixed(3)), id: p.id });
-    sim.toast(lvl === INJ.DOWN ? `${this.name(p.id)} ${how} and is DOWN` : `${this.name(p.id)} ${how} and was shocked`);
+    if (zap) sim.emit({ t: 'zap', p: at.map((v) => +v.toFixed(3)), id: p.id });
+    sim.toast(`${this.name(p.id)} ${lvl === INJ.DOWN ? down : hurt}`);
     sawOff(sim, p);
     if (p.mode === MODE.CLIMB) this.toGround(p);
     if (p.mode === MODE.ROPE) this.leaveRope(p);
     p.grab = null;
-    // thrown back: away from the line across the ground, and up
+    // thrown back: away from what hurt them across the ground, and up
     const c = p.body.translation();
     let dx = c.x - at[0], dz = c.z - at[2], l = Math.hypot(dx, dz);
     if (l < 1e-3) { const a = p.input.yaw; dx = Math.sin(a); dz = Math.cos(a); l = 1; }
-    const v = { x: dx / l * CFG.SHOCK_KNOCK, y: CFG.SHOCK_LIFT, z: dz / l * CFG.SHOCK_KNOCK };
+    const v = { x: dx / l * knock, y: lift, z: dz / l * knock };
     if (p.inj >= INJ.DOWN) this.goLimp(p);       // down: thrown limp (D152)
     p.body.setLinvel(v, true);
     p.vPre.set(v.x, v.y, v.z);          // the throw itself is not an impact (landing from it can be)

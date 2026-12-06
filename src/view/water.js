@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { groundY } from '../model/terrain.js';
+import { isWater, fountH, fountQ } from '../model/pipes.js';
 import { hangLayout, bagsOn, bagRadius, bagShape, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt } from '../model/water.js';
 
 const HOSE = 0xe9e4d4, BRASS = 0xc9a23a, RED = 0xc62d22, SILVER = 0xc9cbc6, IRON = 0x4a4744, NOZZLE = 0x1e1e1e, WATER = 0x8ccfff;
@@ -390,6 +391,14 @@ export class WaterView {
       const c = fountainAt(h), fe = fl.get(h.id), g = fe ? fe[1] : 1, v = g * Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, CFG.FOUNTAIN_H)), tEnd = fe ? fe[0] : 2 * v / CFG.GRAVITY;
       this.jetArc(stream, _w.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, g * CFG.FOUNTAIN_FLOW, Math.min(tEnd, v / CFG.GRAVITY), dt, true);
       this.wetPatch(h, dt, true);
+    }
+    // broken water lines under the ground (sim/pipes.js, D218): the same fountain, out of the ground where it broke
+    for (const L of this.world.pipes.list) {
+      if (!L.f || !isWater(L.k) || !L.x) continue;
+      wet.add(L.id);
+      const c = L.x, H = fountH(L), fe = fl.get(L.id), g = fe ? fe[1] : 1, v = g * Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, H)), tEnd = fe ? fe[0] : 2 * v / CFG.GRAVITY;
+      this.jetArc(stream, _w.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, g * fountQ(L), Math.min(tEnd, v / CFG.GRAVITY), dt, true);
+      this.wetPatch({ id: L.id, p: c }, dt, true);
     }
     for (const [id] of this.wets) if (!wet.has(id)) this.wetPatch(W.hydrants.find((h) => h.id === id) || { id }, dt, false);
     for (let i = k; i < this.streams.length; i++) this.streams[i].visible = false;

@@ -33,6 +33,8 @@
 //   timber   sawed through the standing job tree's stem (its trunk, the way it carries on from the base), so the
 //            wood above parted from it: once the last fibres holding it let go (D176); the player's saw was there
 //   notsorry the "Sorry, Not Sorry!" (D213): got the 100% with no Sorry sticker (model/stickers.js SORRY) yet this job
+//   waterline, gasline  "Sorry" (D218): wood you sent dug a divot, or a stump you ripped out tore up, over a buried line
+//   dug      "Called Before You Dug" (D218): everyone here at the 100%, when every line near the tree is flagged, none broken
 //   honest   "Honest Mistake" (D213): has every Sorry sticker that this job's map makes possible (sorryHere)
 //   stump, grabman, grablog   driving the loader: ripped out a stump; picked up a person (not a G.O.E.) in the
 //            claw; took loose wood in the claw to carry (not wood too light to stay in it, nor wood too long, pinned)
@@ -244,6 +246,8 @@ export class Awards {
       this.give('bin', w.cash() > 0 ? 1 : 0, ids);
       // Sorry, Not Sorry!: the 100% with no Sorry sticker this job (kept if one comes after, D213)
       this.give('notsorry', 0, ids.filter((id) => !this.sorries(id).length));
+      // Called Before You Dug: every buried line near the tree flagged and none broken (D218)
+      if (sim.tick % 60 === 0 && sim.pipes && sim.pipes.flagged()) this.give('dug', 0, [...sim.players.list.keys()].filter((id) => !sim.players.list.get(id).bot));
     }
     // Honest Mistake: every Sorry this map allows, all earned this job by one player (D213)
     const need = this.sorryHere();
@@ -272,6 +276,8 @@ export class Awards {
       wrongtree: () => !!(w.stands && w.stands.list.some((s) => !s.k)),   // a tree, not a pole (k 1) or mailbox post (k 2)
       power: () => !!(w.lines && w.lines.list.length),
       hydrant: () => w.water.hydrants.length > 0,
+      waterline: () => w.pipes.list.some((p) => p.k[0] === 'w'),
+      gasline: () => w.pipes.list.some((p) => p.k[0] === 'g'),
       cutother: () => sim.players.list.size > 1,        // someone else's lanyard: not when playing alone
     };
     return [...SORRY].filter((k) => !can[k] || can[k]());

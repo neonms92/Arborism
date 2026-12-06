@@ -4500,3 +4500,51 @@ the water's flow; the free band as a share of the height (8 %, 0.8 m on a full f
 riding just under it fully held while anything much lighter rides up into it and drifts off; no vertical part to the
 pull.
 
+
+## D218 — Divots are all or nothing; buried water and gas lines, the metal detector and yard flags (2026-12-06)
+
+**Owner's ask:** "No need to break the bank over this. We'll call divots an all-or-nothing past a certain force per
+area. Make the divot a dulled teardrop shape pointing in the direction of the strike. Spawn 5 dirt particles that
+freeze like debris, and break any utilities beneath it. Take the dirt color from the uprooted stump model, and don't
+shade it dynamically with impact. You're clear to implement the whole utility feature now." Earlier (2026-12-05):
+burns harm like a shock (knockback and one damage point); the design proposal for the lines, detector and flags.
+
+**Divots (`sim/divots.js`).** The depth rule of D209 is gone (`SOIL_Q*`, `DIVOT_MIN`, `DIVOT_SPREAD`). A blow's force
+is the momentum it brings, effective mass x closing speed, over `DIVOT_T` (0.02 s); the area that strikes is as in
+D209 (end face plus a strip within `SOIL_GIVE`). Force over area at `DIVOT_P` (500 kPa) or more on bare ground: a
+divot; under it, or on paving, nothing. With the defaults a log dropped end first from about 1.3 m or more digs one
+(588 kPa at 6 m/s); a log landing flat does not even at 14 m/s (100–220 kPa). The divot is a dulled teardrop: a head
+of radius r + `DIVOT_PAD` where it struck, narrowing to a blunt tip (0.35 of the head) the way the contact was
+moving across the ground, else along the wood away from the end that struck; its length is the strip that struck
+plus the head. One flat colour, the uprooted stump's dirt (0x5a3d26), lit like the ground. `DIVOT_CLODS` (5) dirt
+clods fly up and on the way of the strike and freeze like drone debris (world.droneBits k 'dirt'); they go when
+their divot is the oldest past `DIVOT_KEEP`.
+
+**Lines (`model/pipes.js`, `sim/pipes.js`).** Laid out once the hydrants are up, one 'pipes' event: a water main 2 m
+in from each street's hydrant side and a gas main 2 m in from its pole side, in 15 m lengths; a lateral from the
+water main to each hydrant; per house a water service from the main to a meter lid 1 m inside the lot, then to the
+front wall, and a gas service from the gas main to a gas meter on the front wall 0.6 m from a corner. Depths
+`PIPE_DEPTH_*` ± `PIPE_DEPTH_VAR`. Anything that digs breaks every unbroken line within its reach, whatever its
+depth (owner: "break any utilities beneath it"): a divot (its head-to-tip stroke, head radius either side) and a
+stump ripped out by the loader (its dirt patch). A broken line is charged `PIPE_COST_*` and gives the culprit a
+Sorry sticker (Sorry, Water Line! / Sorry, Gas Line!).
+- Water: a fountain out of the ground where it broke, the hydrant fountain's code with its own height and flow
+  (`LEAK_H/Q_SERVICE` 4 m, 3 L/s; `LEAK_H/Q_MAIN` 15 m, 120 L/s), the water company's shut-off, pull and push; billed
+  at `FOUNTAIN_PRICE_S` scaled by flow.
+- Gas: a flame, `GAS_H_SERVICE` 3 m / `GAS_H_MAIN` 10 m high, 0.35 / 0.9 m across, until the gas company closes the
+  valve after `GAS_T` over `GAS_SHUT`; `GAS_PRICE_S_*` per second. A player whose body overlaps the flame is burnt:
+  `players.burn`, the shock's path (thrown back `BURN_KNOCK`, up `BURN_LIFT`, one injury step) without the zap,
+  again no sooner than `BURN_AGAIN`. No fire spread, nothing else burns.
+
+**Detector and flags.** The detector lives in a case under the passenger (+z) side of the log truck's bed, opposite
+the hose drawer (a collider). {interact} on the case takes it (hands must be empty) or puts it back. Holding it, its
+coil sweeps 1 m ahead of you; the prompt shows a 10-dot bar, `exp(-(d/DETECT_R)²) x (1 - depth/DETECT_DEPTH)` of the
+strongest line, and WATER or GAS once it reads half or more; {interact} plants a flag there: blue water, yellow gas,
+white when the signal is weak. `FLAG_COUNT` (30) flags; {interact} on a flag picks it up. The coil glows with the
+signal for everyone. "Called Before You Dug": everyone at the 100% gets it when no line broke this job and every
+line within one tree height of the tree has a flag within `FLAG_EVERY`/2 of every point `FLAG_EVERY` (3 m) along it.
+
+**My choices (unreviewed):** every number above; divot force from momentum over a fixed stop time; any depth breaks
+(a 1.5 m main under a 30 cm divot); the teardrop's proportions; telling water from gas by the reading (a real
+detector can't); the flag rule for the sticker; the gas meter and lid art; the flame hurting only players, not wood,
+G.O.E.s or drones; no sound (the game has none yet).

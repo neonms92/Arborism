@@ -32,6 +32,7 @@
 // rests in its bed for TRUCK_TAKE_T is hauled away: a 'haul' event, like debris swept up, but it counts toward
 // the job (world.prog.hauled). The bed never fills.
 
+import { DET_CASE } from '../model/pipes.js';
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, MODE, INJ } from '../config.js';
 import { SHAPE as CHIP } from '../model/chipper.js';
@@ -166,7 +167,7 @@ export class Loader {
     // the truck: a fixed body of boxes
     const T = TRUCK, tq = ev.truck.q;
     const tb = sim.rapier.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(ev.truck.p[0], ev.truck.p[1], ev.truck.p[2]).setRotation({ x: tq[0], y: tq[1], z: tq[2], w: tq[3] }));
-    for (const x of [T.FRAME, T.CAB, T.HOOD, T.FLOOR, T.HEADBOARD, T.TAILGATE, T.DRAWER, T.SIDE, { c: [T.SIDE.c[0], T.SIDE.c[1], -T.SIDE.c[2]], h: T.SIDE.h }]) {
+    for (const x of [T.FRAME, T.CAB, T.HOOD, T.FLOOR, T.HEADBOARD, T.TAILGATE, T.DRAWER, DET_CASE, T.SIDE, { c: [T.SIDE.c[0], T.SIDE.c[1], -T.SIDE.c[2]], h: T.SIDE.h }]) {
       this.truckCols.add(sim.rapier.createCollider(R.ColliderDesc.cuboid(x.h[0], x.h[1], x.h[2]).setTranslation(x.c[0], x.c[1], x.c[2]).setFriction(0.7), tb).handle);
     }
     this.truck = { body: tb, p: ev.truck.p, q: tq };
@@ -587,6 +588,7 @@ export class Loader {
     }
     add([0, -1, 0], R * 1.5 + 0.2, R * 0.5, R * 0.2);           // the tap root
     sim.emit({ t: 'roots', piece: id, segs, dirt: [+a[0].toFixed(3), +st.g.toFixed(3), +a[2].toFixed(3), +(R * 2.4 + 0.5).toFixed(3)] });
+    sim.pipes.dig(a[0], a[2], a[0], a[2], R * 2.4 + 0.5, this.lastDriver);   // the roots tear up any line under them (D218)
     const np = w.newId();
     sim.emit({ t: 'split', seg: b.id, at: 0, newPiece: np });
     return np;

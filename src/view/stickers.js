@@ -84,14 +84,18 @@ const GHOST = {
   drone: '<rect x="36" y="44" width="28" height="22" rx="8"/><rect x="18" y="46" width="64" height="6" rx="3"/><rect x="20" y="37" width="6" height="12" rx="2"/><rect x="74" y="37" width="6" height="12" rx="2"/><ellipse cx="23" cy="36" rx="14" ry="3.5"/><ellipse cx="77" cy="36" rx="14" ry="3.5"/>',
   // a slab of pavers seen from above and in front, one cracked
   ground: '<path d="M22 52 L36 38 L86 38 L72 52 Z"/><path d="M72 52 L86 38 L86 56 L72 70 Z"/><rect x="22" y="52" width="50" height="18"/><path d="M34.5 52 L48.5 38 M59.5 52 L73.5 38 M29 45 L79 45" fill="none"/><path d="M50 38 L54 41 L50 45 L55 48 L51 52" fill="none" stroke="#6f7fbf" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
+  // a broken water line: a pipe cracked through, a drop of water rising out of it (D218)
+  waterline: '<rect x="18" y="46" width="64" height="24" rx="4"/><rect x="28" y="42" width="7" height="32" rx="1.5"/><rect x="65" y="42" width="7" height="32" rx="1.5"/><path d="M50 8 Q61 25 61 32 Q61 42 50 42 Q39 42 39 32 Q39 25 50 8 Z" fill="#a8d4ff"/><path d="M50 46 L46 52 L53 57 L47 63 L51 70" fill="none" stroke="#6f7fbf" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
+  // a broken gas line: the same pipe, a flame out of the crack
+  gasline: '<rect x="18" y="46" width="64" height="24" rx="4"/><rect x="28" y="42" width="7" height="32" rx="1.5"/><rect x="65" y="42" width="7" height="32" rx="1.5"/><path d="M50 8 Q63 22 61 32 Q59 42 50 42 Q41 42 39 32 Q38 24 45 18 Q45 27 50 29 Q47 19 50 8 Z" fill="#ffc27a"/><path d="M50 46 L46 52 L53 57 L47 63 L51 70" fill="none" stroke="#6f7fbf" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
   wreck: '<path d="M20 46 L34 51 L34 63 L20 66 Z"/><rect x="33" y="45" width="34" height="25" rx="3"/><path d="M50 45 L52 31 Q54 24 63 24 L73 26 L71 32 L63 31 Q60 31 59 35 L58 45 Z"/>',
 };
-const FACE = { power: -13, wrongtree: -16, drone: -3, hydrant: 1, mailbox: -20 };
+const FACE = { waterline: 2, gasline: 2, power: -13, wrongtree: -16, drone: -3, hydrant: 1, mailbox: -20 };
 // bodies drawn as one shape: outlined, then filled again without outline so no line shows inside (the tree's leaves, the bolt's tip)
 const UNION = new Set(['wrongtree', 'power', 'drone']);   // the face higher up, where the thing is widest
 // where the tail hangs from: the body's bottom edge [left x, right x, y, how far the tail's top tucks up into the
 // body (default 3; the fence's covers the gaps between its pickets)], so the tail joins the body it belongs to
-const TAIL = { mailbox: [58, 70, 70, 4], house: [30, 70, 70], shed: [30, 70, 70], fence: [26, 66, 70, 6], wrongtree: [42, 58, 70], power: [42.7, 55.9, 60], wreck: [33, 67, 70], car: [26, 74, 70], hydrant: [38, 62, 70], drone: [38, 62, 66], ground: [22, 72, 70] };
+const TAIL = { waterline: [30, 70, 70], gasline: [30, 70, 70], mailbox: [58, 70, 70, 4], house: [30, 70, 70], shed: [30, 70, 70], fence: [26, 66, 70, 6], wrongtree: [42, 58, 70], power: [42.7, 55.9, 60], wreck: [33, 67, 70], car: [26, 74, 70], hydrant: [38, 62, 70], drone: [38, 62, 66], ground: [22, 72, 70] };
 function ghostTail([x0, x1, y, tuck = 3]) {
   // the wavy tail drawn for a 40-wide body ending at y 67, stretched to this body's width and down to y 92 (inside
   // the sticker's rim); its top tucks up into the body so the join is hidden under the fill pass
@@ -184,6 +188,15 @@ function prince() {
 }
 // Purpose Fulfilled (D169): a G.O.E. through the chipper. A heap of gray flakes with his two yellow square eyes
 // peering out of it, and his scuffed white hard hat leaning on its side against the heap
+// every line marked: lawn, a dashed pipe under it, yard flags standing along it (D218)
+function dug() {
+  const flag = (x, c, h = 0) => `<path d="M${x} ${70 + h} V${36 + h}" stroke="#333" stroke-width="1.6"/><path d="M${x} ${36 + h} h13 v9 h-13 Z" fill="${c}" stroke="#333" stroke-width="0.8"/>`;
+  return wrap(cut('<circle cx="50" cy="50" r="44" fill="#3a8f4a"/>', 8) +
+    '<defs><clipPath id="dugc"><circle cx="50" cy="50" r="44"/></clipPath></defs><path clip-path="url(#dugc)" d="M4 68 Q50 62 96 68 L96 100 L4 100 Z" fill="#6b4a2c"/>' +
+    '<path d="M10 82 H90" stroke="#f0d020" stroke-width="5" stroke-dasharray="7 4"/>' +
+    flag(22, '#f0d020', 2) + flag(44, '#f0d020') + flag(66, '#2a6fe0', -1) +
+    '<path d="M30 20 L36 26 L48 12" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>');
+}
 function fulfilled() {
   const fl = [];
   for (let i = 0; i < 52; i++) {
@@ -281,7 +294,7 @@ function honest() {
     '<path d="M31 50 Q33 51 34 52 M69 50 Q67 51 66 52" stroke="#2a2d55" stroke-width="2" stroke-linecap="round" fill="none"/>');
 }
 
-const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), hydrant: () => ghost('hydrant'), mailbox: () => ghost('mailbox'), drone: () => ghost('drone'), ground: () => ghost('ground'), print, prince, fulfilled,
+const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), hydrant: () => ghost('hydrant'), mailbox: () => ghost('mailbox'), drone: () => ghost('drone'), ground: () => ghost('ground'), waterline: () => ghost('waterline'), gasline: () => ghost('gasline'), dug, print, prince, fulfilled,
   cutself: () => lanyard('OOPS!', '#f2c230'), cutother: () => lanyard('SORRY!', '#8e5bd0'), rigcut, lower,
   perch: () => perch('#e0663a', 'GOING DOWN!'), perchother: () => perch('#8e5bd0', 'LOOK OUT!'),
   stump, grabman, grablog, timber, notsorry, honest };
@@ -319,6 +332,9 @@ export function stickerInfo(k, t = 0) {
     case 'drone': return { name: 'Sorry, Drone!', desc: 'Your camera drone flew into something and broke this job.' };
     case 'ground': return { name: 'Sorry, Ground!', desc: `You cracked $${CFG.STICKER_GROUND} or more of pavers, driveway or street this job, landing hard on it or with wood, a chipper or a loader you sent.` };
     case 'prince': return { name: 'Good night, sweet prince', desc: 'You put a switched-off G.O.E. on the log truck, and he was taken away.' };
+    case 'waterline': return { name: 'Sorry, Water Line!', desc: 'Wood you sent, or a stump you ripped out, broke a water line under the ground. Up it came.' };
+    case 'gasline': return { name: 'Sorry, Gas Line!', desc: 'Wood you sent, or a stump you ripped out, broke a gas line under the ground, and it caught fire.' };
+    case 'dug': return { name: 'Called Before You Dug', desc: `The job reached 100% with every buried line near the tree marked with a yard flag at least every ${CFG.FLAG_EVERY} m, and none broken.` };
     case 'fulfilled': return { name: 'Purpose Fulfilled', desc: 'You fed a G.O.E. into the chipper. His hard hat came out.' };
     case 'print': return { name: 'Fresh print', desc: 'You printed a G.O.E. on the log truck\'s printer this job.' };
     case 'wreck': return { name: 'Sorry, Chipper!', desc: 'Wood you sent wrecked a chipper this job.' };

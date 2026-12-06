@@ -306,6 +306,18 @@ export class Water {
       this.owed += g * CFG.FOUNTAIN_PRICE_S * dt;          // (owner, D203: $1 every quarter second)
       this.pull(c, g, dt);
     }
+    // broken water lines under the ground (sim/pipes.js, D218): the same fountain, as high and as strong as the line
+    for (const L of sim.pipes.leaks()) {
+      const t = (this.fountT.get(L.id) || 0) + dt; this.fountT.set(L.id, t);
+      const T = CFG.FOUNTAIN_T, S = Math.max(0, CFG.FOUNTAIN_SHUT);
+      if (T > 0 && t - dt < T && t >= T) sim.toast(`The water company is here, closing off the broken ${L.name}`);
+      const g = T > 0 && t > T ? (S > 0 ? 1 - (t - T) / S : 0) : 1;
+      if (g <= 0.02) { sim.emit({ t: 'pipe', id: L.id, dry: 1 }); this.fountT.delete(L.id); sim.toast(`The water company shut off the broken ${L.name}`); continue; }
+      const c = L.c, v = g * Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, L.H));
+      this.founts.set(L.id, [+this.jet(_a.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, g * L.Q, null, CFG.FOUNTAIN_PUSH).toFixed(2), +g.toFixed(3)]);
+      this.owed += g * CFG.FOUNTAIN_PRICE_S * (L.Q / Math.max(1, CFG.FOUNTAIN_FLOW)) * dt;
+      this.pull(c, g, dt, L.H);
+    }
   }
   /**
    * A fountain at c ([x, y, z] of the standpipe's mouth), valve g open, draws in what touches its column of water and
@@ -315,9 +327,9 @@ export class Water {
    * the height) the pull fades out, so what gets up there can fall off. How high a thing is: where the jet meets it
    * if it is what the jet meets, else a person's feet or a body's centre of mass.
    */
-  pull(c, g, dt) {
+  pull(c, g, dt, H0 = CFG.FOUNTAIN_H) {
     const sim = this.sim, K = Math.max(0, CFG.FOUNTAIN_PULL), D = Math.max(0, CFG.FOUNTAIN_PULL_DAMP), R0 = CFG.FOUNTAIN_PULL_R;
-    const H = g * g * Math.max(0.1, CFG.FOUNTAIN_H), top = c[1] + H, band = Math.max(0, CFG.FOUNTAIN_FREE) * H;
+    const H = g * g * Math.max(0.1, H0), top = c[1] + H, band = Math.max(0, CFG.FOUNTAIN_FREE) * H;
     if ((K <= 0 && D <= 0) || R0 <= 0) return;
     const hitBody = this.hitAt ? sim.rapier.getCollider(this.hitAt.c)?.parent() : null, seen = new Map();
     // (gathered first: Rapier will not have its bodies pushed while it is still answering the query)
@@ -578,7 +590,9 @@ export class Water {
     const use = () => { pressed.interact = false; p.chLock.add('lanyard'); };
     const vol = (b) => ` {vol:${this.level(b).toFixed(1)}}`;
     const t = p.body.translation(), yaw = p.input.yaw, front = [t.x - Math.sin(yaw) * 0.6, t.y, t.z - Math.cos(yaw) * 0.6];
-    const full = !!(p.grab || p.chips > 0 || held || hose);
+    const full = !!(p.grab || p.chips > 0 || held || hose || sim.world.pipes.det === p.id);
+    // the metal detector and the yard flags (sim/pipes.js, D218): in hand or looked at, they have {interact}
+    const det = sim.pipes.act(p, pressed, aim, full); if (det) return det;
     if (hose) {
       const wet = this.live(hose);
       // {spray}: the trigger, while the saw is not out
@@ -661,7 +675,7 @@ export class Water {
 }
 /** How far along the ray from o (unit d) it meets the upright ellipsoid r across and h up and down round c
  *  ([x, y, z]), or null (0 when o is inside). */
-function rayEllipsoid(o, d, c, r, h = r) {
+export function rayEllipsoid(o, d, c, r, h = r) {
   const k = r / h, ox = o.x - c[0], oy = (o.y - c[1]) * k, oz = o.z - c[2], dy = d.y * k;
   const a = d.x * d.x + dy * dy + d.z * d.z, b = ox * d.x + oy * dy + oz * d.z, cc = ox * ox + oy * oy + oz * oz - r * r;
   if (cc <= 0) return 0;
