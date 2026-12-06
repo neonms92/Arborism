@@ -313,7 +313,7 @@ export const CFG = {
   STAGE_TILT_MAX: 80,      // deg above the horizon: the start-screen camera's highest look down on you (owner's)
   STAGE_HELMET_FROM: 0.4,  // share of the tilt range where the start-screen camera starts closing in on the helmet
   STAGE_ZOOM_RATE: 4,      // 1/s, how fast the start-screen camera eases to and from the name tag
-  STICKER_MAX: 40,         // most stickers a helmet carries (the oldest go first)
+  STICKER_MAX: 30,         // most stickers a helmet carries: sticking one more peels off the oldest (owner, D213)
   WALK: 3.5, JUMP: 3.4,
   WALK_SLOPE: 0.785,       // rad (45°): ground up to this steep is stood on (the legs work on it)
   BOOT_BARK_MU: 1.5,       // friction of boots on bark (D186): on wood the legs stand on faces up to atan(this) steep (56° at 1.5) if over WALK_SLOPE, and past that the bark drags on sliding soles with this times the push between them
