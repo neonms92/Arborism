@@ -4442,6 +4442,28 @@ every load, and pick by the current date.
   of a made-up word (made-up words remain the fallback when the list lacks a day); the seed box takes 48 characters
   (some entries are phrases); random made-up seeds keep D82's filter as it was.
 
-## D215 — Retaining walls on 25 % of ledges (2026-12-06)
+
+## D215 — The loader has no roll cage; it never tips past 90° and its ballast rights it (2026-12-06)
+
+Owner: "Remove the roll cage entirely and hard code that the loader cannot tip more than 90 degrees in any direction,
+and ensure its center of gravity is low enough that it always returns to its wheels." (Replaces D160's dome and
+D165's drone bars. The single-arch rework, PR #156, was closed unmerged.)
+
+- *No cage*: no collider, no drawing, no drone special case (`isCage`, `frameHit` gone from sim/loader.js).
+- *Ballast* (`LOADER.BALLAST`): 75% of `LOADER_MASS` is added as mass with no collider at (-0.33, -0.62, 0) in the
+  loader's frame (`setAdditionalMassProperties`), the colliders keep their old shares of the other 25%. Its centre of
+  mass is then about 0.47 m below its origin: below the wheels' centres (-0.3) and the platform's underside (-0.37).
+  The wheels are balls, so whatever it rests on, wheel or platform corner, is above the weight at any tilt up to
+  90°, and it rolls back.
+- *Hard limit* (`Loader.limitTilt`, each tick after physics): if its up axis points below the horizon it is turned
+  back to 90° about its centre of mass, and its spin onward about that axis is removed.
+- FM-57 (random drops) and FM-58 (flung spinning; replaces the drone-through-the-cage test) judge: never past 90°,
+  back on its wheels within 15°, at rest.
+
+**My calls (unreviewed):** the 75% share and the ballast's place; the limit is a turn back (no bounce); tested on
+flat ground only (on a steep slope or against a wall it can still rest tipped under 90°); driving with the lower
+centre of mass is untried by a human.
+
+## D216 — Retaining walls on 25 % of ledges (2026-12-06)
 
 Owner's ask: reduce the retaining wall frequency from 75 % to 25 %. `TERRAIN_WALLS` default 0.75 → 0.25 (still one roll per whole ledge, D205). Tab menu → Ground still sets it.

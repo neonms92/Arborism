@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { groundY } from '../model/terrain.js';
-import { LOADER, TRUCK, LOADER_BODY_ID, armTip, cageAt, cageBars } from '../model/loader.js';
+import { LOADER, TRUCK, LOADER_BODY_ID, armTip } from '../model/loader.js';
 import { PrinterView } from './printer.js';
 
 const _v = new THREE.Vector3();
@@ -74,17 +74,6 @@ export class LoaderView {
     for (const z of [-0.5, 0.5]) box({ c: [L.PLATFORM.c[0] - 0.28, -0.1, z], h: [0.02, 0.25, 0.02] }, M.grey);
     // the arms' towers at the back, either side of the driver
     for (const s of [-1, 1]) box({ c: [L.PIVOT[0], (L.PIVOT[1] + L.CHASSIS.h[1]) / 2 - 0.05, s * L.ARM_Z], h: [0.14, (L.PIVOT[1] - L.CHASSIS.h[1]) / 2 + 0.15, 0.05] }, M.green);
-    // the roll cage (D160, D165; its collider is the dome's hull): a hoop across and four corner bars that all meet at
-    // the top under a round cap, and a ring round their feet (model/loader.js cageBars)
-    {
-      const r = LOADER.CAGE_BAR;
-      for (const pts of cageBars()) {
-        const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)), !!pts.closed, 'centripetal'), pts.length * 3, r, 6, !!pts.closed), M.grey);
-        m.castShadow = true; parts.push(m);
-      }
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 1.8, 10, 6), M.grey);
-      cap.position.set(...cageAt(0, 0)); parts.push(cap);
-    }
     // wheels: each in its own group, rolled by how far it went along the loader's heading (the sides differ in a turn)
     this.wheels = [];
     for (const w of L.WHEELS) {
