@@ -11,7 +11,7 @@
 // gains share / PAVER_CRACK_E damage. A body resting or rolling on the
 // pavers closes at ~0 m/s and does nothing.
 //
-// Driveway slabs and street asphalt (model/pavers.js MATS) are panels of the same paving and crack by the same
+// Driveway and sidewalk slabs and street asphalt (model/pavers.js MATS) are panels of the same paving and crack by the same
 // rule, each against its own material's energy (DRIVE_CRACK_E, STREET_CRACK_E).
 
 import { CFG, MODE } from '../config.js';
@@ -131,7 +131,7 @@ export class Pavers {
     }
     if (!(vn > 0)) return;
     const thrOf = (m) => Math.max(1e-6, CFG[MAT_CFG[m || 'paver'][0]]);
-    const E = 0.5 * meff * vn * vn, thr = Math.min(thrOf('paver'), thrOf('slab'), thrOf('asphalt'));
+    const E = 0.5 * meff * vn * vn, thr = Math.min(...Object.keys(MAT_CFG).map(thrOf));
     if (this.log) this.log.push({ tick: sim.tick, E: Math.round(E), vn: +vn.toFixed(2), meff: Math.round(meff), n: pts.length, x: +cx.toFixed(2), z: +cz.toFixed(2), who: pl ? 'player' : chip ? 'chipper' : 'wood' });
     if (E < thr) return;
 

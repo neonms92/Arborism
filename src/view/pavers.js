@@ -6,7 +6,7 @@
 // draws the same cracks, and a crack only ever grows: more damage lengthens
 // the cracks already there and adds new ones from the same sequence.
 //
-// Driveway slabs are drawn the same way, bigger, thicker and with wider joints. Street patches have no slab
+// Driveway and sidewalk slabs are drawn the same way, bigger, thicker and with wider joints. Street patches have no slab
 // (the asphalt is the ground's own colour, view/terrain.js): only their cracks and, past STREET_GRAVEL, a
 // pothole of dark chips.
 
@@ -21,6 +21,7 @@ const RAYS = 14;          // most cracks from one hit
 const LOOK = {
   paver: { top: 0.012, thick: 0.07, gap: 0.006, col: [0.66, 0.65, 0.62], crack: [0.08, 0.08, 0.08], w: 1, chip: [0.5, 0.49, 0.475], slab: true },
   slab: { top: 0.012, thick: 0.1, gap: 0.014, col: [0.74, 0.73, 0.7], crack: [0.1, 0.1, 0.1], w: 1.6, chip: [0.56, 0.55, 0.53], slab: true },
+  walk: { top: 0.02, thick: 0.1, gap: 0.012, col: [0.79, 0.78, 0.75], crack: [0.1, 0.1, 0.1], w: 1.4, chip: [0.58, 0.57, 0.55], slab: true },
   asphalt: { top: 0.004, thick: 0, gap: 0, col: null, crack: [0.035, 0.035, 0.04], w: 2, chip: [0.14, 0.14, 0.15], slab: false },
 };
 const SAND = 0xa89b80;

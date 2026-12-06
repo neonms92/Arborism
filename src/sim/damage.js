@@ -23,7 +23,7 @@ const STAND = [
   ['Sawed into a mailbox post', 'Wood came off a mailbox post', 'A mailbox post was felled'],
 ];
 // paving material -> [one, several] for the toast
-const CRACKED = { paver: ['A paver', 'pavers'], slab: ['A driveway slab', 'driveway slabs'], asphalt: ['The street', 'patches of street'] };
+const CRACKED = { paver: ['A paver', 'pavers'], slab: ['A driveway slab', 'driveway slabs'], asphalt: ['The street', 'patches of street'], walk: ['A sidewalk slab', 'sidewalk slabs'] };
 
 export class Damage {
   constructor(sim) {

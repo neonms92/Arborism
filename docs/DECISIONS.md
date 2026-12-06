@@ -4331,6 +4331,38 @@ Host only; clients see it through the zap event, the toast and the player's inju
 voltage; the stream radius 3 cm; the player is thrown away from the point on the wire, as with a touch; the jet is not
 stopped by the wire. FM-74 HOW 4 (a phase across the jet: one shock) and HOW 5 (the neutral: none).
 
+## D211 — Sidewalks on half the street sides; hydrants never stand on paving (2026-12-05)
+
+**Owner's ask:** a fire hydrant stood in a driveway. Add concrete sidewalks along the streets, each side of a street
+with a 50 % chance, making sure driveways still reach the road; sidewalks count toward "Sorry, Ground!".
+
+**Hydrants:** they were placed against colliders only, and driveways are paving on the ground, so nothing stopped
+one. Now a hydrant spot is also turned down if any paving but the street's asphalt is within `HYD_PAVE` (0.45 m) of
+its foot (driveway, path, porch, sidewalk); it moves along the street as before (now up to 6 m either way). Seed
+`a10` reproduced it on main (hydrant at x 7 in a driveway); with this it stands at x 5.5, beside it.
+
+**Sidewalks:** each side of a street is the row of lots facing it, and gets a coin toss (`YARD_WALK` 0.5) from its own
+random stream (the job tree's row first), so nothing else in the plan moved. A side with a sidewalk has, from the
+asphalt out: a grass verge `WALK_VERGE` (1 m), then a sidewalk `WALK_WIDTH` (1.5 m) of concrete slabs (`mat 'walk'`,
+about `WALK_CELL` 1.5 m long), the whole length of the street. The terrain levels the verge and sidewalk across at the
+street's height (`streets[].l0/l1`), and the street's blend into the hills starts past them, so a sidewalk follows the
+street's grade along it and is never cross-sloped. A lot on that side keeps everything behind the sidewalk (house,
+trees, sheds, fences, the job tree's trunk and paving); the front fence runs along the back of the sidewalk.
+
+**Driveways still reach the road:** a driveway's slabs stop at the back of the sidewalk, the sidewalk runs on through
+(as on a real street), and a second piece of driveway slab crosses the verge to the asphalt. Its ramp starts at the
+street's height at the back of the sidewalk. Paths from the door end at the sidewalk.
+
+**Street furniture:** utility poles (and their streetlights) stand in the verge when their side has a sidewalk
+(otherwise just inside the asphalt, as before), moved along up to 3 m off any driveway. Hydrants were already on the
+verge side (0.5 m out), and stay there.
+
+**Sorry, Ground!:** a sidewalk slab cracks like any paving (`WALK_CRACK_E` 2000 J), is rubble at `WALK_GRAVEL` 40, and
+costs `WALK_COST` $250 the first time; that cost counts toward the sticker like pavers, driveways and street.
+
+**My choices (unreviewed):** the verge and its width, the widths, slab size, crack energy and cost; flush with the
+street (no raised kerb: the ground is a 0.5 m heightfield); a street side with no row of lots never gets one.
+
 ## D212 — Mailboxes: a square wooden post, a box that smashes and scatters its mail (2026-12-06)
 
 **Owner's ask:** mailboxes, about as easy to smash as fences. They don't open, but scatter mail debris when smashed.

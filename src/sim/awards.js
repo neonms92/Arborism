@@ -23,7 +23,7 @@
 //   rigcut   on spurs, sawed free wood that has the rigging rope tied to it (D108)
 //   lower    holding the rope tail, let down a piece of STICKER_LOWER_KG or more onto the ground, and nothing was
 //            damaged (no 'damage' cost) for STICKER_LOWER_T seconds after
-//   ground   the player who has cracked STICKER_GROUND dollars' worth of pavers, driveway slabs and street this job
+//   ground   the player who has cracked STICKER_GROUND dollars' worth of pavers, driveway and sidewalk slabs and street this job
 //            (each the first time it cracks, at its *_COST): by landing hard on it, or with their wood, chipper or loader
 //   print    pressed the button on the log truck's printer and a G.O.E. came out (sim/goe.js eject, D167)
 //   prince   put a switched-off G.O.E. on the log truck, where he was taken away (the last to grab him or lift him in the

@@ -30,6 +30,8 @@
 //                length the natural ground averaged over streetSmooth m either way, so hills and ledges
 //                become long gentle grades. They blend into the ground over the next streetBlend m and
 //                are applied after the pads, so a street stays smooth where a pad's blend reaches it.
+//                l0, l1 (optional) m beside its -z and +z sides levelled with it too (a verge and a sidewalk); the
+//                blend starts past them.
 //
 // The natural ground is shifted so it is at 0 at the origin, where the tree
 // is rooted (rooted pieces sit at the origin: structure.js relies on it).
@@ -108,7 +110,7 @@ function naturalFn(s) {
 
 /** Weight of a street at z: 1 on it, easing to 0 over blend m beside it. */
 function streetW(st, z, blend) {
-  const d = z < st.z0 ? st.z0 - z : z > st.z1 ? z - st.z1 : 0;
+  const a = st.z0 - (st.l0 || 0), b = st.z1 + (st.l1 || 0), d = z < a ? a - z : z > b ? z - b : 0;
   return d <= 0 ? 1 : blend <= 0 ? 0 : 1 - smooth(d / blend);
 }
 
@@ -144,7 +146,7 @@ export class Terrain {
     const n = this.n = Math.max(2, Math.round(s.size / cell));     // cells along each side
     this.half = n * cell / 2;
     const nat = naturalFn(s);
-    const streets = this.streets = (s.streets || []).map((st) => ({ z0: Math.min(st.z0, st.z1), z1: Math.max(st.z0, st.z1), prof: null }));
+    const streets = this.streets = (s.streets || []).map((st) => ({ z0: Math.min(st.z0, st.z1), z1: Math.max(st.z0, st.z1), l0: Math.max(0, st.l0 || 0), l1: Math.max(0, st.l1 || 0), prof: null }));
     const sb = this.streetBlend = Math.max(0, s.streetBlend ?? 0);
     for (const st of streets) st.prof = streetProfile(nat, st, n, cell, this.half, s.streetSmooth ?? 0);
     // the street's own height at (x, z): the nearest street's profile at x (the natural ground if there is none)

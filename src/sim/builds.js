@@ -59,6 +59,7 @@ export class Builds {
     const P = planYards({
       seed: CFG.YARD_SEED, density: CFG.YARD_DENSITY, lotMax: CFG.YARD_LOT_MAX, lotMin: CFG.YARD_LOT_MIN, extent: CFG.YARD_EXTENT,
       street: CFG.YARD_STREET, fence: CFG.YARD_FENCE, blend: CFG.TERRAIN_BLEND, paver: CFG.PAVER_SIZE, mail: CFG.YARD_MAIL,
+      walk: { chance: CFG.YARD_WALK, w: CFG.WALK_WIDTH, verge: CFG.WALK_VERGE, cell: CFG.WALK_CELL, size: CFG.TERRAIN_SIZE },
       drive: { chance: CFG.YARD_DRIVE, cars: CFG.YARD_CARS, w: CFG.DRIVE_WIDTH, cell: CFG.DRIVE_CELL, car: { L: CAR.L + 0.1, W: CAR.W } },
       poles: { spacing: Math.max(5, CFG.POLE_SPACING), size: CFG.TERRAIN_SIZE, dropMax: CFG.DROP_MAX },
       trees: { n: CFG.YARD_TREES, hmin: CFG.YARD_TREES_HMIN, hmax: CFG.YARD_TREES_HMAX, thick: CFG.YARD_TREES_THICK },

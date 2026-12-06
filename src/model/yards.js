@@ -18,6 +18,10 @@
 //   a driveway of concrete slabs from the street, beside the house or in front of it, sometimes with a car parked on it;
 //   a patio of pavers behind the house; a shed in a back corner;
 //   a fence round its sides and back, and sometimes along the front with a gap where the path is;
+//   (each side of a street, a coin toss: a concrete sidewalk the whole length of the street, a strip of grass,
+//   the verge, between it and the asphalt. A lot on that side keeps everything behind the sidewalk but its
+//   driveway, whose slabs stop at the sidewalk and go on across the verge to the street: the sidewalk runs on
+//   through it, as it does on a real street);
 //   trees (model/stands.js), wherever there is room left, clear of everything above.
 // DENSITY (0..1) raises the chance of each of these, and lots get smaller as it rises (LOT_MAX at 0,
 // LOT_MIN at 1). The plan is laid out in x, z only: heights come later from the ground, which is made
@@ -27,7 +31,8 @@
 //
 // plan = {lots: [{x0, x1, z0, z1, face, tree}], builds: [{kind, p:[x, 0, z], q, ...}],
 //         areas: [paver areas, model/pavers.js], pads: [{x, z, r, blend, yAt?} or a driveway's ramp {x, z, hx, hz, yaw, yStreet, ramp, y1At}],
-//         streets: [{z0, z1}] (strips along x, the whole width of the ground, flattened by the terrain),
+//         streets: [{z0, z1, l0, l1}] (strips along x, the whole width of the ground, flattened by the terrain; l0 and
+//                  l1: m beside its -z and +z sides levelled with it, its verge and sidewalk, or 0 where it has none),
 //         chipper: {x, z, yaw} | null (where it is parked), treePave: radius of the tree's paving (or undefined),
 //         trees: [[x, z, seed, height, diameter]] (the other trees), front: [x, z] (the tree's lot faces its street this way),
 //         poles: [[x, z]], spans: [[pole, pole]], drops: [[pole, house's index in builds]] (power lines, only with o.poles)}
@@ -55,7 +60,9 @@ const r4 = (v) => +v.toFixed(4);
  *             [0, 0]), r (its radius at the base), edge (m from the trunk to the lot's lines), clear (m beyond the
  *             trunk kept free of houses, sheds and the chipper), paveMax (largest paving round it), pit,
  *             chip: {x0, x1, hz, gap} (the chipper's length along its own x from its origin, half width, and its
- *             gap from the paving)}}
+ *             gap from the paving)},
+ *      walk: {chance (each side of a street), w (width), verge (grass between it and the street), cell (slab length),
+ *             size (m: how long a sidewalk is, the ground's width)} (optional)}
  */
 export function planYards(o) {
   const R = rng(o.seed * 7919 + 17), d = Math.min(1, Math.max(0, o.density));
@@ -66,9 +73,13 @@ export function planYards(o) {
   // The tree's lot is a lot like the others (the same width and depth for the density), placed so that the tree
   // stands anywhere in it: its trunk (as it leans, up to the height of a pole) `edge` inside its lines.
   const tW = jit(lotW), tD = jit(lotD), T = o.tree, foot = T.foot || [[0, 0]], m = T.r + T.edge;
+  // sidewalks: a coin toss for each side of each street (the side a row of lots faces), from their own random
+  // numbers, so that adding them moved nothing else. The tree's row is tossed first: the trunk stays behind its walk.
+  const WK = o.walk && o.walk.chance > 0 && o.walk.w > 0 ? o.walk : null, Rw = rng(o.seed * 50021 + 11);
+  const band = (on) => (on ? WK.verge + WK.w : 0), treeWalk = !!WK && Rw() < WK.chance;
   const fx = foot.map((p) => p[0]), fz = foot.map((p) => p[1]);
   const span = (lo, hi) => (hi > lo ? lo + (hi - lo) * R() : (lo + hi) / 2);
-  const tu = span(-tW / 2 + m - Math.min(...fx), tW / 2 - m - Math.max(...fx)), tw = span(m - Math.min(...fz), tD - m - Math.max(...fz));
+  const tu = span(-tW / 2 + m - Math.min(...fx), tW / 2 - m - Math.max(...fx)), tw = span(m - Math.min(...fz), tD - band(treeWalk) - m - Math.max(...fz));
   const tx0 = -tu - tW / 2, tz0 = -tw, tz1 = tD - tw;
 
   // lot lines along x for a block: the tree's block grows from the tree's lot, others from a random offset
@@ -91,6 +102,8 @@ export function planYards(o) {
   for (let z = tz1 + ST; z < E; ) { const D = jit(lotD) * 2; block(z, z + D, false); z += D + ST; }
   for (let z = treeBack - ST; z > -E; ) { const D = jit(lotD) * 2; block(z - D, z, false); z -= D + ST; }
 
+  for (const row of rows) row.walk = row.tree ? treeWalk : !!WK && Rw() < WK.chance;
+
   const posts = new Set(), edges = new Set();
   const key = (x, z) => `${Math.round(x * 20)},${Math.round(z * 20)}`;
   for (const row of rows) {
@@ -98,7 +111,7 @@ export function planYards(o) {
     for (let k = 0; k + 1 < row.xs.length; k++) {
       const x0 = row.xs[k], x1 = row.xs[k + 1], tree = row.tree && x0 <= 0 && x1 > 0;
       if (!tree && (Math.abs((x0 + x1) / 2) > E || Math.abs((row.z0 + row.z1) / 2) > E)) continue;
-      const lot = { x0, x1, z0: row.z0, z1: row.z1, face: row.face, tree, num: houseNumber(row, x0, x1, ST) };
+      const lot = { x0, x1, z0: row.z0, z1: row.z1, face: row.face, tree, band: band(row.walk), num: houseNumber(row, x0, x1, ST) };
       plan.lots.push(lot);
       if (tree) plan.front = [0, row.face];
       fillLot(plan, lot, R, d, o, posts, edges, key);
@@ -106,10 +119,22 @@ export function planYards(o) {
     // the street this row faces (two rows across a street share it), if the row has any lots
     if (plan.lots.length > nLots) {
       const z0 = r4(row.face > 0 ? row.z1 : row.z0 - ST), z1 = r4(z0 + ST);
-      if (!plan.streets.some((s) => Math.abs(s.z0 - z0) < 0.01)) plan.streets.push({ z0, z1 });
+      if (!plan.streets.some((s) => Math.abs(s.z0 - z0) < 0.01)) plan.streets.push({ z0, z1, l0: 0, l1: 0 });
     }
   }
   plan.streets.sort((a, b) => a.z0 - b.z0);
+  // each side of a street has the sidewalk of the row of lots on that side (lots or none): a row facing +z is on its
+  // street's -z side. Its sidewalk and the verge are levelled with the street.
+  for (const row of rows) {
+    const st = plan.streets.find((s) => Math.abs(s.z0 - r4(row.face > 0 ? row.z1 : row.z0 - ST)) < 0.01);
+    if (st) st[row.face > 0 ? 'l0' : 'l1'] = r4(band(row.walk));
+  }
+  // the sidewalks: concrete slabs the whole length of the street, a verge out from its edge
+  for (const st of plan.streets) for (const [l, s] of [[st.l0, -1], [st.l1, 1]]) {
+    if (!(l > 0)) continue;
+    const zc = s > 0 ? st.z1 + WK.verge + WK.w / 2 : st.z0 - WK.verge - WK.w / 2;
+    plan.areas.push({ shape: 'rect', x: 0, z: r4(zc), yaw: 0, w: WK.size, d: WK.w, mat: 'walk', c: WK.cell });
+  }
   if (o.poles) planPoles(plan, o);
   return plan;
 }
@@ -125,10 +150,14 @@ function planPoles(plan, o) {
   const P = o.poles, R = rng(o.seed * 104729 + 3), half = P.size / 2 - 3, ch = plan.chipper;
   plan.poles = []; plan.spans = []; plan.drops = [];
   for (const st of plan.streets) {
-    const z = st.z0 + 0.7;
+    // in the verge where the -z side has a sidewalk, else on the kerb just inside the asphalt
+    const z = st.l0 > 0 ? st.z0 - Math.min(0.5, st.l0 / 2) : st.z0 + 0.7;
     let prev = -1;
-    for (let x = -half + R() * P.spacing * 0.5; x <= half; x += P.spacing * (0.9 + 0.2 * R())) {
-      if (ch && Math.hypot(ch.x - x, ch.z - z) < 5) continue;
+    for (let x0 = -half + R() * P.spacing * 0.5; x0 <= half; x0 += P.spacing * (0.9 + 0.2 * R())) {
+      if (ch && Math.hypot(ch.x - x0, ch.z - z) < 5) continue;
+      // moved along the street off any paving but the street's and the sidewalks' (a driveway crossing the verge)
+      const x = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5, 3, -3].map((d) => x0 + d).find((x) => !paved(plan.areas, x, z, 0.5));
+      if (x === undefined) continue;
       const i = plan.poles.length; plan.poles.push([r4(x), r4(z)]);
       if (prev >= 0) plan.spans.push([prev, i]);
       prev = i;
@@ -149,6 +178,16 @@ function planPoles(plan, o) {
     let best = -1, bd = P.dropMax;
     plan.poles.forEach(([x, z], i) => { const d = Math.hypot(x - fx, z - fz); if (d < bd && !blocked(x, z, fx, fz)) { bd = d; best = i; } });
     if (best >= 0) plan.drops.push([best, bi]);
+  });
+}
+
+/** Is (x, z) within m of a paved area of the plan (but a sidewalk)? Rectangles turned by yaw, and circles. */
+export function paved(areas, x, z, m = 0) {
+  return areas.some((A) => {
+    if (A.mat === 'walk') return false;
+    if (A.shape === 'circle') return Math.hypot(x - A.x, z - A.z) < A.r + m;
+    const c = Math.cos(A.yaw || 0), s = Math.sin(A.yaw || 0), dx = x - A.x, dz = z - A.z;
+    return Math.abs(dx * c - dz * s) < A.w / 2 + m && Math.abs(dx * s + dz * c) < A.d / 2 + m;
   });
 }
 
@@ -179,7 +218,8 @@ function lotFrame(lot) {
  * taken, then gets paving round it and the chipper; after that every lot is filled by the same rules.
  */
 function fillLot(plan, lot, R, d, o, posts, edges, key) {
-  const F = lotFrame(lot), { W, D, toW, yaw } = F, B = o.blend;
+  // D: where the lot's yard ends at the front, behind its sidewalk and verge if it has them (lot.band); Dst: the street's edge
+  const F = lotFrame(lot), { W, toW, yaw } = F, Dst = F.D, D = Dst - (lot.band || 0), B = o.blend;
   const pick = (p) => R() < p;
   const add = (kind, u, w, a, extra = {}) => { const [x, z] = toW(u, w); plan.builds.push({ kind, p: [r4(x), 0, r4(z)], q: yawQ(yaw + a), ...extra }); };
   const rect = (u, w, aw, ad) => { const [x, z] = toW(u, w); plan.areas.push({ shape: 'rect', x: r4(x), z: r4(z), yaw, w: aw, d: ad }); };
@@ -229,7 +269,7 @@ function fillLot(plan, lot, R, d, o, posts, edges, key) {
     }
     if (!best) {
       // no room in the lot: parked in the street in front of it, along the kerb
-      const l = (C.x1 + C.x0) / 2, [x, z] = toW(tu - l, D + o.street / 2), [xd, zd] = toW(tu - l + 1, D + o.street / 2);
+      const l = (C.x1 + C.x0) / 2, [x, z] = toW(tu - l, Dst + o.street / 2), [xd, zd] = toW(tu - l + 1, Dst + o.street / 2);
       plan.chipper = { x: r4(x), z: r4(z), yaw: r4(Math.atan2(-(zd - z), xd - x)) };
       return;
     }
@@ -300,6 +340,9 @@ function fillLot(plan, lot, R, d, o, posts, edges, key) {
         if (L < CL + 0.8 || !room(cu - dw / 2, cu + dw / 2, w0)) continue;
         const [x, z] = toW(cu, w0 + L / 2);
         plan.areas.push({ shape: 'rect', x: r4(x), z: r4(z), yaw, w: dw, d: r4(L), mat: 'slab', c: DV.cell });
+        // across the verge to the street (the sidewalk between runs on through it)
+        const vg = lot.band ? o.walk.verge : 0;
+        if (vg > 0.05) { const [ax, az] = toW(cu, Dst - vg / 2); plan.areas.push({ shape: 'rect', x: r4(ax), z: r4(az), yaw, w: dw, d: r4(vg), mat: 'slab', c: DV.cell }); }
         take(cu - dw / 2, cu + dw / 2, w0, D);
         house.drive = [cu - dw / 2, cu + dw / 2];
         // the ground under it one even slope from the street (at the street's height where it meets it) to its far
