@@ -26,7 +26,7 @@ function barkOut(sim, s, q, d, r) {
 import { cantilever, yieldMoment, edgeStress, bimodularCircle, plasticMoment, criticalTipLoad } from './analytic.js';
 import { TRUCK, LOADER, worldToFrame, jawAt, radioBox } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
-import { HYDRANT } from '../model/water.js';
+import { HYDRANT, fountainAt } from '../model/water.js';
 import { SHAPE as CHIP_SHAPE, grayPile } from '../model/chipper.js';
 
 // ---------- criteria ----------
@@ -1598,7 +1598,7 @@ export const TESTS = [
   {
     id: 'FM-74', title: 'A fire hydrant breaks off when hit hard, flies up and leaves a fountain; a fire hose\'s jet pushes what it hits', time: 10,
     params: {
-      HOW: P(list(0, 1, 2, 3, 4, 5), list(0, 1, 2, 3, 4, 5), 0, '(0 hit, 1 spray, 2 lift, 3 saw a bag, 4 spray a live line, 5 spray the neutral)'),
+      HOW: P(list(0, 1, 2, 3, 4, 5, 6, 7), list(0, 1, 2, 3, 4, 5, 6, 7), 0, '(0 hit, 1 spray, 2 lift, 3 saw a bag, 4 spray a live line, 5 spray the neutral, 6 ride, 7 pull fades at the top)'),
       V: P(list(1, 8), [0.5, 12], 8, 'm/s'), M: P([100, 600], [50, 1000], 400, 'kg'),
     },
     async run(env, p) {
@@ -1610,6 +1610,9 @@ export const TESTS = [
       // looks down at a 400 L bag on the ground 1.2 m ahead, holds {raise} to plant the saw on it, then runs the chain.
       // HOW 4/5 (D210): as HOW 1 with no crate, a power line (4 a phase, 5 the neutral) put up 3 m ahead slanting across
       // the jet's path, crossing it; player 1 sprays for 1 s.
+      // HOW 6 (ride, D217): the hydrant broken, a person-sized ball (85 kg, 0.3 m round) let go at rest 0.5 m off the
+      // fountain's axis, its bottom 2 m up, for 6 s. HOW 7 (D217): two floating balls (no gravity) 0.4 m off the axis
+      // for 0.3 s, one half way up the fountain, one 0.1 m under where the water reaches.
       const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, R = sim.R, W = sim.water, gy = sim.groundY(0, 0);
       const hyd = w.newId();
       sim.emit({ t: 'hydrants', list: [{ id: hyd, p: [0, gy, 0], ry: 0 }] });
@@ -1620,14 +1623,15 @@ export const TESTS = [
         const r = 0.4, body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(-3, gy + r + 0.01, 0).setLinvel(p.V, 0, 0).setCcdEnabled(true));
         sim.rapier.createCollider(R.ColliderDesc.ball(r).setDensity(p.M / (4 / 3 * Math.PI * r ** 3)).setFriction(0.3), body);
         const d0 = w.damage, y0 = gy + HYDRANT.STUB;
-        let rise = 0, t0 = ctx.t;
+        let rise = 0, t0 = ctx.t, far = -Infinity;
         await ctx.run(5, () => {
+          far = Math.max(far, body.translation().x);                 // (furthest: the fountain may catch it after, D217)
           const bit = [...w.droneBits].find(([, b]) => b.k === 'hyd');
           if (bit) { const bb = sim.drones.body(bit[0]); if (bb) rise = Math.max(rise, bb.translation().y - y0); }
           return false;
         });
         m.broke = !!h().b; m.rise = +rise.toFixed(2); m.fount = !!h().f; m.cost = w.damage - d0;
-        m.goes = +body.translation().x.toFixed(2); m.stub = W.hyd.get(hyd)?.k === 'stub';
+        m.goes = +far.toFixed(2); m.stub = W.hyd.get(hyd)?.k === 'stub';
         void t0;
         if (m.broke) {                                                // the water company: jump to its arrival, then half
           W.fountT.set(hyd, CFG.FOUNTAIN_T);                          // way through closing the valve, then past the end
@@ -1664,6 +1668,29 @@ export const TESTS = [
         inp.rt = 1;
         await ctx.run(0.3);
         m.popped = !w.water.bags.some((x) => x.id === bid);
+      } else if (p.HOW >= 6) {
+        const v0 = CFG.HYDRANT_LAUNCH_V; CFG.HYDRANT_LAUNCH_V = 60;
+        try { W.breakHydrant(hyd); } finally { CFG.HYDRANT_LAUNCH_V = v0; }
+        await ctx.run(1);                                             // (its top well up out of the way)
+        const c = fountainAt(h()), r = 0.3;
+        const ball = (x, y, grav) => {
+          const b = sim.rapier.createRigidBody(sim.dynamic().setTranslation(c[0] + x, y, c[2]).setGravityScale(grav, true));
+          sim.rapier.createCollider(R.ColliderDesc.ball(r).setDensity(85 / (4 / 3 * Math.PI * r ** 3)).setFriction(0.3), b);
+          return b;
+        };
+        if (p.HOW === 6) {
+          const b = ball(0.5, c[1] + 2 + r, 1);
+          let off = 0, low = Infinity, n = 0;
+          await ctx.run(6, () => {
+            if (ctx.t > 4) { const t = b.translation(); off += Math.hypot(t.x - c[0], t.z - c[2]); n++; low = Math.min(low, t.y - r - c[1]); }
+            return false;
+          });
+          m.off = +(off / Math.max(1, n)).toFixed(3); m.low = +low.toFixed(2);
+        } else {
+          const H = CFG.FOUNTAIN_H, mid = ball(0.4, c[1] + H / 2, 0), hi = ball(0.4, c[1] + H - 0.1 + r, 0);
+          await ctx.run(0.3);
+          m.midV = +(-mid.linvel().x).toFixed(3); m.hiV = +Math.abs(hi.linvel().x).toFixed(3);
+        }
       } else if (p.HOW >= 4) {
         const pl = sim.players; pl.add(1, 'Tester', 0x3a9be8, [], false, [-4, 4]);
         const hid = w.newId(); sim.emit({ t: 'hose', id: hid, y: hyd, at: { h: 1 } });
@@ -1718,6 +1745,14 @@ export const TESTS = [
       return m;
     },
     judge: (m, p) => {
+      if (p.HOW === 6) return [
+        le('a person-sized ball let go beside the fountain is drawn in and rides it: off the axis over its last 2 s (m)', m.off, 0.2),
+        ge('...held up the whole time, its bottom above (m)', m.low, 2),
+      ];
+      if (p.HOW === 7) return [
+        ge('half way up, the fountain draws a ball beside it in (m/s)', m.midV, 0.3),
+        le('...at the top it lets go (m/s)', m.hiV, 0.05),
+      ];
       if (p.HOW === 2) return [le('the fountain lifts a chipper about 10 ft in 4 s (m off)', Math.abs(m.lift - 3.048), 0.6)];
       if (p.HOW === 4) return [is('spraying a live line shocks the player holding the hose, once (SHOCK_AGAIN)', m.inj > m.inj0 && m.zaps === 1, `inj ${m.inj0}->${m.inj}, ${m.zaps} shocks`)];
       if (p.HOW === 5) return [is('spraying the neutral does not shock', m.zaps === 0 && m.inj === m.inj0, `inj ${m.inj0}->${m.inj}, ${m.zaps} shocks`)];

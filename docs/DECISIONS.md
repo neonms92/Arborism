@@ -4467,3 +4467,36 @@ centre of mass is untried by a human.
 ## D216 — Retaining walls on 25 % of ledges (2026-12-06)
 
 Owner's ask: reduce the retaining wall frequency from 75 % to 25 %. `TERRAIN_WALLS` default 0.75 → 0.25 (still one roll per whole ledge, D205). Tab menu → Ground still sets it.
+
+## D217 — A hydrant fountain draws in what touches it and holds it in the middle (2026-12-06)
+
+**Owner's ask:** it was too hard to ride the fountain. Give fountains a sucking force that brings in objects touching
+the jet, unless they are near the top.
+
+**Found:** the jet pushed what it met as if it stood still, so a person-sized body (85 kg) met low down, where the
+water is fastest, got about 44 m/s² of lift and was thrown 29 m up, far past the top, and came down beside the
+fountain. A rider could never settle, centred or not.
+
+**Now:** two general rules, both in `sim/water.js`.
+1. The push of any jet (hose or fountain) goes with the water's speed past what it meets (its speed less the body's
+   along the water), not the water's own speed. Something riding up with the water takes less of it, so a rider
+   settles where the push holds its weight: an 85 kg body about 0.45 m under the top of a 10 m fountain, a chipper
+   lower. That slowed the chipper's rise, so `FOUNTAIN_PUSH` went from 4.47 to 4.8 to keep the owner's "chipper
+   rises 10 ft in 4 s" (2.98 m measured; still very sensitive: 4.95 gives 3.47 m, 5.2 gives 4.2 m).
+2. A fountain draws in anything dynamic touching a column `FOUNTAIN_PULL_R` (0.6 m) round its axis, from the
+   standpipe up to where the water reaches now: a sideways acceleration `FOUNTAIN_PULL` (6 /s² per m off the axis)
+   toward the axis, less `FOUNTAIN_PULL_DAMP` (4 /s) times its sideways speed (the water slowing sideways sliding, so
+   it settles instead of swinging), the same for any mass, like a ball held in a jet of air. It is scaled by how far
+   open the valve is, so it weakens as the water company closes it. Over the top `FOUNTAIN_FREE` (8 %) of the
+   current height it fades out linearly, so what gets up there is let go. How high a thing is: where the jet meets
+   it if the jet meets it, else a person's feet, else its centre of mass. Wood gets it through `sim.applyForce`,
+   people and other bodies as an impulse. Applied after the query (Rapier refuses pushes inside its own callback).
+
+FM-74 HOW 6: a person-sized ball let go 0.5 m off the axis at 2 m is drawn in and rides at about 9.5 m, within
+1 cm of the axis. HOW 7: half way up the pull draws a ball in (0.38 m/s after 0.3 s); at the top it does nothing.
+
+**My choices (unreviewed):** all four numbers; pull as an acceleration (mass-independent) rather than a force from
+the water's flow; the free band as a share of the height (8 %, 0.8 m on a full fountain), which leaves a person
+riding just under it fully held while anything much lighter rides up into it and drifts off; no vertical part to the
+pull.
+
