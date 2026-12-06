@@ -10,6 +10,7 @@ const COLORS = {
   found: 0x8d8a84, block: 0x9c968a, cap: 0xb3ada2, fill: 0x6e5a43,   // retaining walls: concrete blocks, their cap, the soil behind
   glass: 0xd4dee2,   // frosted: pale and opaque, no seeing in
   // parked cars ('paint' is picked per car)
+  mbox: 0x18191b, mlatch: 0xb9bec4, flag: 0xc0201a, mail: 0xf4f1ea, mail2: 0xe9dfc4, mag: 0x4a7fb5, parcel: 0xa97c4f,   // mailboxes (D212)
   tyre: 0x1c1c1e, cglass: 0x26313b, under: 0x2c2c2e, engine: 0x4b4d50, grille: 0x1f2022, bumper: 0x34363a, lamp: 0xf1eedc, tail: 0xa8221e, seat: 0x3b3632,
 };
 const PAINT = [0xb3261e, 0x1f4e8c, 0xe8e6e1, 0x2b2d30, 0x8a9096, 0x2f6b3c, 0xc9a227, 0x6b2a5a, 0x9fb7c9];
@@ -55,7 +56,7 @@ export class BuildsView {
 
   onEvent(ev) {
     if (ev.t === 'builds' || ev.t === 'load') this.rebuild();
-    else if (ev.t === 'smash' || ev.t === 'freeze') { const b = this.world.builds.find((x) => x.id === ev.b); if (b) this.draw(b); }
+    else if (ev.t === 'smash' || ev.t === 'freeze' || ev.t === 'loosen') { const b = this.world.builds.find((x) => x.id === ev.b); if (b) this.draw(b); }
   }
 
   box(pt) {

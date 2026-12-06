@@ -406,6 +406,10 @@ export const CFG = {
   // --- breakable structures (sim/builds.js): the shed; rigid until hit hard enough, then loose boards ---
   SHED_BREAK_F: 25000,     // N of contact force from wood in one tick that breaks a module (the shed) apart
   FENCE_BREAK_F: 10000,    // N of contact force from wood in one tick that breaks one fence section apart
+  MAIL_BREAK_F: 10000,     // N of contact force that smashes a mailbox's box (as easy as a fence section, D212)
+  MAIL_DENSITY: 900,       // kg/m3 of a mailbox's box (thin steel drawn thicker: about 3 kg in all)
+  MAIL_DRAG: 3,            // 1/s: how fast the air slows a smashed mailbox's letters and magazine (paper flutters down)
+  MAIL_SCATTER: 1.5,       // the share of the speed it was hit at that a smashed mailbox's mail is thrown with, every which way
   WALL_BREAK_F: 40000,     // N of contact force from wood in one tick that breaks one section of a retaining wall apart
   WALL_DENSITY: 2100,      // kg/m3 of a retaining wall's concrete blocks
   HOUSE_BREAK_F: 40000,    // N of contact force from wood in one tick that breaks one room of a house apart
@@ -428,6 +432,7 @@ export const CFG = {
   WALK_VERGE: 1,           // m of grass between the street and its sidewalk (hydrants and utility poles stand in it)
   WALK_CELL: 1.5,          // m, about how long a sidewalk slab is between joints
   YARD_FENCE: 0.5,         // chance a lot is fenced round its sides and back
+  YARD_MAIL: 1,            // chance a house has a mailbox by its driveway at the street (D212)
   YARD_DRIVE: 0.8,         // chance a lot with a house gets a driveway from the street, where one fits
   YARD_CARS: 0.6,          // chance a driveway has a car parked on it
   YARD_TREE_CLEAR: 0.6,    // m beyond the trunk (as it leans, up to POLE_HEIGHT) kept clear of houses, sheds and the chipper (D113)
@@ -454,6 +459,7 @@ export const CFG = {
   WALK_COST: 250,          // one sidewalk slab, the first time it cracks
   CAR_COST: 4000,          // one part of a parked car broken apart (a car is four: body, cabin, bonnet, boot)
   FENCE_COST: 300,         // one fence section broken apart
+  MAIL_COST: 1000,         // a mailbox smashed (its box) or its post felled: once a mailbox (D212)
   SHED_COST: 2500,         // the shed broken apart
   HOUSE_COST: 20000,       // one room of a house broken apart
   CHIPPER_COST: 45000,     // the chipper truck wrecked

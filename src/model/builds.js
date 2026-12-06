@@ -18,7 +18,7 @@
 //
 // world.builds = [{id, kind, p:[3], q:[4], mods: [mod...], glue: [[i, j]...],
 //                  bodies: {id: {p, q}} (loose bodies, as they started)}]
-// mod = {p, q, ground, shape ('shed', a fence style, 'room', 'found', a wall section's 'retain' or a car's 'carbody', 'carcabin', 'carhood', 'carboot'), end (a fence's last section),
+// mod = {p, q, ground, shape ('shed', a fence style, 'room', 'found', a wall section's 'retain', a car's 'carbody', 'carcabin', 'carhood', 'carboot' or a mailbox's 'mbox'), end (a fence's last section),
 //        s (a room's or foundation's shape parameters),
 //        parts: [part...] (from its shape, module-local),
 //        body: id of the body it is in while intact,
@@ -328,12 +328,47 @@ export function wallParts(s) {
   return out;
 }
 
+// ---- mailboxes: the box on a mailbox post's arm (the post is wood, a stand: model/stands.js MAIL, D212) ----
+// One module, shape 'mbox'. Its frame: origin on the arm's top at the post's axis, +z out along the arm toward the
+// street, +y up. A black steel box with a rounded top (sides, floor, the top in four slats round the curve, the back,
+// the door at the street end with its latch), a red flag up on its +x side, and the mail inside (letters, a
+// magazine, a small parcel) that it scatters when it is smashed. Boxes do not open.
+export const MBOX = { L: 0.48, W: 0.17, WALL: 0.13, T: 0.008, Z0: 0.07, FLAG: 0.2 };
+
+function mboxParts() {
+  const { L, W, WALL, T, Z0, FLAG } = MBOX, out = [], g = 0.003, hw = W / 2, z0 = Z0, z1 = Z0 + L;
+  const box = (x0, x1, y0, y1, za, zb, mat, q = I) => out.push({ c: [(x0 + x1) / 2, (y0 + y1) / 2, (za + zb) / 2], h: [(x1 - x0) / 2, (y1 - y0) / 2, (zb - za) / 2], q, mat });
+  box(-hw, hw, 0, T, z0 + T + g, z1 - T - g, 'mbox');                                 // floor
+  for (const sx of [-1, 1]) box(sx < 0 ? -hw : hw - T, sx < 0 ? -hw + T : hw, T + g, WALL, z0 + T + g, z1 - T - g, 'mbox');   // sides
+  // the rounded top: four slats on a half circle over the sides
+  for (let i = 0; i < 4; i++) {
+    const a0 = Math.PI * i / 4, a1 = Math.PI * (i + 1) / 4, am = (a0 + a1) / 2, w = 2 * hw * Math.sin(Math.PI / 8);
+    const c = [Math.cos(am) * hw * Math.cos(Math.PI / 8), WALL + Math.sin(am) * hw * Math.cos(Math.PI / 8)];
+    const rz = am - Math.PI / 2;                                                       // turned about z so it lies along the curve
+    out.push({ c: [c[0], c[1], (z0 + z1) / 2], h: [w / 2 - g, T / 2, L / 2 - T - g], q: [0, 0, Math.sin(rz / 2), Math.cos(rz / 2)], mat: 'mbox' });
+  }
+  const top = WALL + hw;
+  box(-hw, hw, 0, top - 0.01, z0, z0 + T, 'mbox');                                    // back
+  box(-hw + g, hw - g, g, top - 0.01, z1 - T, z1, 'mbox');                            // the door
+  box(-0.02, 0.02, top - 0.05, top - 0.03, z1, z1 + 0.012, 'mlatch');                  // its latch
+  // the flag, up: its arm on a pivot by the back, the flag at its top
+  box(hw + g, hw + g + 0.008, 0.05, 0.05 + FLAG, z0 + 0.07, z0 + 0.088, 'flag');
+  box(hw + g, hw + g + 0.008, 0.05 + FLAG - 0.07, 0.05 + FLAG, z0 + 0.088, z0 + 0.17, 'flag');
+  // the mail: letters lying in the floor, a magazine, a parcel at the back
+  // (paper drawn 6 mm thick: thinner, a heavy log could press it through the ground)
+  for (let i = 0; i < 4; i++) box(-0.055 + i * 0.008, 0.055 + i * 0.008, T + g + i * 0.008, T + g + i * 0.008 + 0.006, z0 + 0.2 + i * 0.05, z0 + 0.36 + i * 0.05, i % 2 ? 'mail' : 'mail2');
+  box(-0.07, 0.07, T + g + 0.036, T + g + 0.044, z0 + 0.12, z0 + 0.4, 'mag');
+  box(-0.06, 0.06, T + g, T + g + 0.08, z0 + T + 0.02, z0 + 0.11, 'parcel');
+  return out;
+}
+
 /** The parts of one module, from its shape. */
 export function modParts(m) {
   if (m.shape === 'shed') return shedParts();
   if (m.shape === 'room') return roomParts(m.s);
   if (m.shape === 'found') return foundParts(m.s);
   if (m.shape === 'retain') return wallParts(m.s);
+  if (m.shape === 'mbox') return mboxParts();
   if (m.shape.startsWith('car')) return carParts(m.shape);
   return fenceParts(m.shape, m.end, m.s?.span, m.s?.start ?? true);
 }
@@ -352,6 +387,7 @@ function layout(b) {
     const mods = b.secs.map((s) => ({ p: s.p, q: [0, Math.sin(s.yaw / 2), 0, Math.cos(s.yaw / 2)], ground: true, shape: 'retain', s: { len: s.len, h: s.h, t: s.t } }));
     return { mods, glue: mods.slice(1).map((_, i) => [i, i + 1]) };
   }
+  if (kind === 'mailbox') return { mods: [{ p: [0, b.y || 0, 0], q: I, ground: true, shape: 'mbox' }], glue: [] };   // b.y: the arm's top above the build's origin
   if (kind === 'car') {
     const mod = (shape, ground) => ({ p: [0, 0, 0], q: I, ground, shape });
     return { mods: [mod('carbody', true), mod('carcabin', false), mod('carhood', false), mod('carboot', false)], glue: [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3]] };
@@ -425,14 +461,17 @@ export function breakForce(m, CFG) {
   if (m.shape === 'room') return CFG.HOUSE_BREAK_F;
   if (m.shape.startsWith('car')) return CFG.CAR_BREAK_F;
   if (m.shape === 'retain') return CFG.WALL_BREAK_F;
+  if (m.shape === 'mbox') return CFG.MAIL_BREAK_F;
   return m.shape === 'shed' ? CFG.SHED_BREAK_F : CFG.FENCE_BREAK_F;
 }
 
 /** Density (kg/m3) of a build's loose parts. */
-export function buildDensity(b, CFG) { return b.kind === 'car' ? CFG.CAR_DENSITY : b.kind === 'wall' ? CFG.WALL_DENSITY : CFG.SHED_DENSITY; }
+export function buildDensity(b, CFG) { return b.kind === 'car' ? CFG.CAR_DENSITY : b.kind === 'wall' ? CFG.WALL_DENSITY : b.kind === 'mailbox' ? CFG.MAIL_DENSITY : CFG.SHED_DENSITY; }
 
-/** Mass of a part (kg) at density rho. */
-export function partMass(pt, rho) { return 8 * pt.h[0] * pt.h[1] * pt.h[2] * rho; }
+/** Paper (a mailbox's mail, D212): its own density, and it flutters (sim/builds.js). */
+export const PAPER = new Set(['mail', 'mail2', 'mag']);
+/** Mass of a part (kg) at density rho (paper and a parcel are their own). */
+export function partMass(pt, rho) { return 8 * pt.h[0] * pt.h[1] * pt.h[2] * (PAPER.has(pt.mat) ? 800 : pt.mat === 'parcel' ? 150 : rho); }
 
 /** A smash event applied to the model (see sim/builds.js). */
 export function smashBuild(builds, ev) {
@@ -443,6 +482,16 @@ export function smashBuild(builds, ev) {
     b.bodies[l.body] = { p: l.p, q: l.q };
     for (const i of l.mods) b.mods[i].body = l.body;
   }
+}
+
+/**
+ * A 'loosen' event (sim/builds.js, D212): what held up intact modules ev.mods of build ev.b from below has gone (a
+ * mailbox's post sawn or broken under its box), so they move together as one loose body, ev.body, from pose ev.p, ev.q.
+ */
+export function loosenBuild(builds, ev) {
+  const b = builds.find((x) => x.id === ev.b); if (!b) return;
+  b.bodies[ev.body] = { p: ev.p, q: ev.q };
+  for (const i of ev.mods) if (b.mods[i] && !b.mods[i].ids) b.mods[i].body = ev.body;
 }
 
 /**
