@@ -4548,3 +4548,20 @@ line within one tree height of the tree has a flag within `FLAG_EVERY`/2 of ever
 (a 1.5 m main under a 30 cm divot); the teardrop's proportions; telling water from gas by the reading (a real
 detector can't); the flag rule for the sticker; the gas meter and lid art; the flame hurting only players, not wood,
 G.O.E.s or drones; no sound (the game has none yet).
+
+## D219 — Utilities round 2: shorter Sorry names, meters on side walls, angled services, flag sticker (2026-12-06)
+
+**Owner's asks:** "Sorry, Water!" and "Sorry, Gas!"; gas meters can't face the street; underground lines leave at a
+random bounded angle and aren't always straight; Called Before You Dug once 3 water and 3 gas flags are planted, each
+at least 0.5 m from others like them.
+
+**Now:** gas meters sit on a house side wall 0.6 m back from the front corner, facing sideways; the gas service runs
+from the main to a point off that corner in front of the house, then round to the meter. Every service leaves its
+main up to `SERVICE_ANGLE` (30°) off square, either way, and each leg bends once, at 30–70 % of the way, up to
+`SERVICE_JOG` (1.5 m) off the straight line (never more than the angle allows). The sticker goes to everyone here as
+soon as `DUG_FLAGS` (3) blue and 3 yellow flags each stand `DUG_APART` (0.5 m) from every other counted flag of their
+colour (white flags never count); no 100 % or no-break condition any more (`FLAG_EVERY` removed). Flag colour is set
+by the detector's reading when planted, and flags can only be planted while holding the detector (unchanged).
+
+**My choices (unreviewed):** 30°, 1.5 m, one bend per leg, the water service still enters the front wall, the meter
+0.6 m back, the sticker to everyone present rather than to who planted.
