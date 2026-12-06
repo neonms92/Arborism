@@ -4464,3 +4464,6 @@ D165's drone bars. The single-arch rework, PR #156, was closed unmerged.)
 flat ground only (on a steep slope or against a wall it can still rest tipped under 90°); driving with the lower
 centre of mass is untried by a human.
 
+## D216 — Retaining walls on 25 % of ledges (2026-12-06)
+
+Owner's ask: reduce the retaining wall frequency from 75 % to 25 %. `TERRAIN_WALLS` default 0.75 → 0.25 (still one roll per whole ledge, D205). Tab menu → Ground still sets it.

@@ -147,7 +147,7 @@ export const CFG = {
   TERRAIN_HILL3_W: 9,      // m
   TERRAIN_GRADE: 0.05,     // m per m the whole ground falls toward TERRAIN_GRADE_DIR (negative: rises that way)
   TERRAIN_GRADE_DIR: 135,  // degrees, compass bearing it falls toward (0 north, 90 east, 135 southeast)
-  TERRAIN_WALLS: 0.75,     // share of the ledges that get a retaining wall along their face
+  TERRAIN_WALLS: 0.25,     // share of the ledges that get a retaining wall along their face
   TERRAIN_LEDGES: 4,       // ledge levels across the ledge field (0 = no ledges)
   TERRAIN_LEDGE_H: 0.8,    // m, height of one ledge (stepping off one at 0.8 m lands under DV_SHAKEN)
   TERRAIN_LEDGE_W: 40,     // m, scale over which ledges wind (bigger = fewer, longer ledges)
