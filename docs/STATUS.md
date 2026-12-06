@@ -98,6 +98,15 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Mailboxes (D212, 2026-12-06)
+
+Every house gets a mailbox by its driveway at the street: a square wooden post with an arm and a brace, a black box
+with a red flag, the house number in silver down both sides of the post. The post is wood (saw it, climb it); its
+cut faces are square. A box smashes like a fence section, throws its mail about and costs $1000 (once a mailbox,
+also when its post is sawn down), with a "Sorry, Mailbox!" sticker. Sawing the post through drops it with its box.
+Checked headless with a scripted log and a scripted cut (screenshots in the project's `mailboxes/`), not with a
+player's saw. Fits main; the sidewalks branch (D211) was not merged yet.
+
 ## Divots: wood landing hard digs a hole (D209, 2026-12-05)
 
 First step toward buried water and gas lines (owner: divots first). Wood landing hard on bare ground leaves a patch
