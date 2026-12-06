@@ -80,3 +80,9 @@ See `CLAUDE.md`. No build step: `python3 -m http.server` in the repo root.
 
 Copyright (c) 2026 Nathan Spears. All rights reserved. See `LICENSE`.
 Libraries in `vendor/` keep their own licenses.
+
+The default world seed is Wiktionary's Word of the Day: the list in `src/model/wotd.js` comes from
+[Wiktionary, the free dictionary](https://en.wiktionary.org/wiki/Wiktionary:Word_of_the_day) (Wiktionary
+contributors) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and that file is shared under the
+same licence. Bake it with `node tools/bake-wotd.mjs` (2025's words, shuffled) or fetch words on their real days with
+`node tools/fetch-wotd.mjs`.

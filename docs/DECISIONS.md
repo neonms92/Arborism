@@ -4420,3 +4420,24 @@ chipper is out; Sorry! (someone else's lanyard) only while another player is in 
 count; a Sorry kind not named in `sorryHere` counts as possible. Both stickers are per player, judged on that
 player's own Sorries. The art: a test paper with a circled red A+ and a gold star on blue; a sheet ghost with arms
 up, slanted brows and a fanged grin on the ghosts' navy.
+## D214 — The default world seed is Wiktionary's Word of the Day (2026-12-06)
+
+Owner: use Wiktionary's Word of the Day for seeds, preloaded into the repo (366 of them) rather than fetched on
+every load, and pick by the current date.
+- *The list.* `src/model/wotd.js`, one word per month-day ('MM-DD'), Feb 29 included. Wiktionary is blocked from
+  the cloud machine, so the owner pasted 2025's 365 Words of the Day (`tools/wotd-2025.txt`, from
+  Category:Word_of_the_day_archive/2025) and asked for them shuffled: `node tools/bake-wotd.mjs` lays them over the
+  days in a fixed shuffle, so a word is not on its real day. Feb 29 is "leapling" (owner: "use your imagination for
+  the 366th"). `tools/fetch-wotd.mjs [year]` is kept for words on their real days; it reads the day pages through the
+  MediaWiki API and needs en.wiktionary.org (checked against a mocked API only). The game makes no network call.
+- *Filter.* D82's rude-word filter matches its stems anywhere, which is fine for made-up words but rejects about
+  half of real ones ("title", "world", "therapist", "anchor": 20 of 39 sample words). Dictionary words go through
+  `isCleanWord` instead: a word fails only if one of its words, normalised the same way, *is* a listed stem
+  ("cock", "tit"). All 365 of 2025's words pass; the bake script leaves out any that fail, the fetch script takes that day's word from an
+  earlier year.
+- *Credit.* Wiktionary's text is CC BY-SA 4.0: the credit is in `wotd.js`, the README and the lobby seed box's
+  tooltip.
+- **My choices (unreviewed):** the date is the player's *local* date (the owner's later shuffle makes the real day moot) (the host's, since the host's seed is the
+  world's); words are shown lower case like every seed; New picks another day's Word of the Day at random instead
+  of a made-up word (made-up words remain the fallback when the list lacks a day); the seed box takes 48 characters
+  (some entries are phrases); random made-up seeds keep D82's filter as it was.

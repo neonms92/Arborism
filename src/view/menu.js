@@ -6,10 +6,11 @@
 // Rows marked host only do something on the machine running the simulation
 // (the host, or solo); on a joined client they are shown but have no effect.
 // Above the rows sits the world seed (CFG.WORLD_SEED, model/seed.js): a word
-// for the next tree, ground and yards. It is not remembered between visits.
+// for the next tree, ground and yards, by default Wiktionary's Word of the Day
+// (D214). It is not remembered between visits.
 
 import { CFG, CFG_DEFAULTS } from '../config.js';
-import { randomSeed } from '../model/seed.js';
+import { otherSeed } from '../model/seed.js';
 import { budgetMath, wageMath } from './hud.js';
 
 const KEY = 'arb-settings-v1';
@@ -532,12 +533,12 @@ export class Menu {
     const box = document.createElement('div'); box.className = 'seed';
     const row = document.createElement('label'); row.className = 'seedrow';
     const name = document.createElement('span'); name.textContent = 'World seed (tree, ground and yards; applies when you press Grow)';
-    const tb = document.createElement('input'); tb.type = 'text'; tb.maxLength = 32; tb.autocomplete = 'off'; tb.spellcheck = false;
-    const dice = document.createElement('button'); dice.textContent = 'New'; dice.title = 'A new random seed';
+    const tb = document.createElement('input'); tb.type = 'text'; tb.maxLength = 48; tb.autocomplete = 'off'; tb.spellcheck = false;
+    const dice = document.createElement('button'); dice.textContent = 'New'; dice.title = 'Another Word of the Day from Wiktionary';
     const now = document.createElement('p'), job = document.createElement('p');
     row.append(name, tb, dice); box.append(row, now, job); el.appendChild(box);
     tb.onchange = () => this.setSeed(tb.value);
-    dice.onclick = (e) => { e.preventDefault(); this.setSeed(randomSeed()); };
+    dice.onclick = (e) => { e.preventDefault(); this.setSeed(otherSeed(CFG.WORLD_SEED)); };
     this.showSeed = () => {
       if (document.activeElement !== tb) tb.value = CFG.WORLD_SEED;
       const w = this.world && this.world.seed;
@@ -549,7 +550,7 @@ export class Menu {
     this.inputs.push(this.showSeed); this.showSeed();
   }
 
-  /** Change the world seed (no localStorage: every visit starts with a fresh random word). */
+  /** Change the world seed (no localStorage: every visit starts with today's word). */
   setSeed(word) {
     CFG.WORLD_SEED = String(word || '').trim().toLowerCase();
     for (const f of this.inputs) f();
