@@ -37,7 +37,7 @@ import { CFG, MODE, INJ } from '../config.js';
 import { SHAPE as CHIP } from '../model/chipper.js';
 import { BIN } from '../model/bin.js';
 import { segRadius } from '../model/world.js';
-import { LOADER, TRUCK, LOADER_BODY_ID, jawAt, cagePoints, cageBars, frameToWorld, worldToFrame, inBed } from '../model/loader.js';
+import { LOADER, TRUCK, LOADER_BODY_ID, jawAt, frameToWorld, worldToFrame, inBed } from '../model/loader.js';
 import { effMass } from './chipper.js';
 import { sawOff } from './saw.js';
 
@@ -151,14 +151,17 @@ export class Loader {
       this.cols.add(sim.rapier.createCollider(desc, body).handle);
     };
     const box = (x, mass) => add(R.ColliderDesc.cuboid(x.h[0], x.h[1], x.h[2]), x.c, mass);
-    box(L.CHASSIS, M * 0.4);
-    box(L.WEIGHT, M * 0.4);
-    box(L.PLATFORM, M * 0.03);
-    box(L.POST, M * 0.01);
-    for (const wh of L.WHEELS) add(R.ColliderDesc.ball(L.WHEEL_R), wh, M * 0.04, 0);   // the tyres are tyres()
-    // the roll cage (D160): the solid hull of its dome, which rolls it back onto its wheels
-    const pts = cagePoints(), hull = new Float32Array(pts.length * 3); pts.forEach((q, i) => hull.set(q, i * 3));
-    add(R.ColliderDesc.convexHull(hull), [0, 0, 0], M * 0.01); this.cageCol = [...this.cols].pop();
+    // (D215) the colliders carry 1 - BALLAST.share of the mass in their old proportions; the rest is the ballast, low in
+    // the chassis below the wheels' centres, which keeps it coming back onto its wheels
+    const B = L.BALLAST, k = 1 - B.share;
+    box(L.CHASSIS, M * 0.4 * k);
+    box(L.WEIGHT, M * 0.4 * k);
+    box(L.PLATFORM, M * 0.03 * k);
+    box(L.POST, M * 0.01 * k);
+    for (const wh of L.WHEELS) add(R.ColliderDesc.ball(L.WHEEL_R), wh, M * 0.04 * k, 0);   // the tyres are tyres()
+    const mb = M * B.share, [hx, hy, hz] = B.h;
+    body.setAdditionalMassProperties(mb, { x: B.c[0], y: B.c[1], z: B.c[2] },
+      { x: mb / 3 * (hy * hy + hz * hz), y: mb / 3 * (hx * hx + hz * hz), z: mb / 3 * (hx * hx + hy * hy) }, { x: 0, y: 0, z: 0, w: 1 }, true);
     this.body = body;
     // the truck: a fixed body of boxes
     const T = TRUCK, tq = ev.truck.q;
@@ -187,7 +190,7 @@ export class Loader {
     if (this.body) sim.rapier.removeRigidBody(this.body);
     if (this.truck) { sim.rapier.removeRigidBody(this.truck.body); sim.goe.offTruck(); }
     this.body = this.truck = null;
-    this.cols.clear(); this.truckCols.clear(); this.cageCol = null;
+    this.cols.clear(); this.truckCols.clear();
   }
 
   dropJoint() {
@@ -789,6 +792,7 @@ export class Loader {
   // ---- after physics ----
   post(dt) {
     if (!this.body) return;
+    this.limitTilt();
     const sim = this.sim, d = sim.players.list.get(this.driver);
     if (d && d.mode === MODE.DRIVE) {
       // jolts on the platform hurt as any impact does; on its side, or hurt, the driver comes off
@@ -804,6 +808,30 @@ export class Loader {
       else if (d.mode === MODE.DRIVE) d.vPre.set(vx, vy, vz);
     } else this.vStand = null;
     if (sim.tick % 10 === 0) this.haulCheck(10 * dt);
+  }
+
+  /**
+   * It never tips past 90° from upright, any way (D215, owner): past it, it is turned back about its centre of mass to
+   * 90°, and the part of its spin that would tip it further is taken away. (Its ballast then rolls it back.)
+   */
+  limitTilt() {
+    const b = this.body, up = this.dirToWorld([0, 1, 0], new THREE.Vector3());
+    if (up.y >= 0) return;
+    // the axis it is tipping about (horizontal, across the way its top leans), and how far past 90° it is
+    let ax = new THREE.Vector3(up.z, 0, -up.x);
+    if (ax.lengthSq() < 1e-8) ax = this.dirToWorld([1, 0, 0], new THREE.Vector3()).setY(0);   // (straight upside down)
+    if (ax.lengthSq() < 1e-8) ax.set(1, 0, 0);
+    ax.normalize();
+    const over = Math.asin(Math.min(1, -up.y));
+    const c0 = b.worldCom(), turn = new THREE.Quaternion().setFromAxisAngle(ax, -over), q = this.quat().premultiply(turn);
+    // keep the centre of mass where it is
+    const lc = b.localCom(), c1 = new THREE.Vector3(lc.x, lc.y, lc.z).applyQuaternion(q);
+    const c = new THREE.Vector3(c0.x, c0.y, c0.z);
+    b.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+    b.setTranslation({ x: c.x - c1.x, y: c.y - c1.y, z: c.z - c1.z }, true);
+    // no spin onward (about ax, tipping it further)
+    const w = b.angvel(), wv = new THREE.Vector3(w.x, w.y, w.z), wa = wv.dot(ax);
+    if (wa > 0) { wv.addScaledVector(ax, -wa); b.setAngvel({ x: wv.x, y: wv.y, z: wv.z }, true); }
   }
 
   /** Loose wood lying still in the truck's bed for TRUCK_TAKE_T is hauled away (and a switched-off G.O.E., D169). */
@@ -850,33 +878,6 @@ export class Loader {
   // ---- outputs ----
   /** Is collider h the loader (heavy: it breaks fences and cracks pavers as the chipper does)? */
   solid(h) { return this.cols.has(h); }
-  /** Is collider h the roll cage's solid hull? (A drone goes by the bars instead: frameHit.) */
-  isCage(h) { return h !== null && h !== undefined && h === this.cageCol; }
-  /** The cage collider's handle if a drone's shape at (pos, rot) touches one of the cage's bars as drawn
-   *  (model/loader.js cageBars), else null (D165): the hull is solid, but a drone fits through the gaps. */
-  frameHit(shape, pos, rot) {
-    if (!this.body || this.cageCol === null || this.cageCol === undefined) return null;
-    const t = this.body.translation();
-    if (Math.hypot(pos.x - t.x, pos.y - t.y, pos.z - t.z) > 4) return null;
-    const R = this.sim.R, q = this.body.rotation(), Q = new THREE.Quaternion(q.x, q.y, q.z, q.w), T = new THREE.Vector3(t.x, t.y, t.z);
-    if (!this.bars) {
-      const up = new THREE.Vector3(0, 1, 0), r = LOADER.CAGE_BAR;
-      this.bars = [];
-      for (const pts of cageBars()) {
-        const n = pts.closed ? pts.length : pts.length - 1;
-        for (let i = 0; i < n; i++) {
-          const a = new THREE.Vector3(...pts[i]), b = new THREE.Vector3(...pts[(i + 1) % pts.length]), d = b.clone().sub(a), L = d.length();
-          if (L < 1e-4) continue;
-          this.bars.push({ shape: new R.Capsule(L / 2, r), c: a.add(b).multiplyScalar(0.5), q: new THREE.Quaternion().setFromUnitVectors(up, d.normalize()) });
-        }
-      }
-    }
-    for (const f of this.bars) {
-      const c = f.c.clone().applyQuaternion(Q).add(T), fq = Q.clone().multiply(f.q);
-      if (shape.intersectsShape(pos, rot, f.shape, { x: c.x, y: c.y, z: c.z }, { x: fq.x, y: fq.y, z: fq.z, w: fq.w })) return this.cageCol;
-    }
-    return null;
-  }
   eachRigid(fn) { if (this.body) fn(this.body); }
   eachBody(fn) { if (this.body) fn(LOADER_BODY_ID, this.body.translation(), this.body.rotation(), true); }
   bodyOf(id) { return id === LOADER_BODY_ID ? this.body : null; }
