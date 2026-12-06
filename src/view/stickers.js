@@ -78,18 +78,20 @@ const GHOST = {
   power: '<path d="M60 14 L22 54 L45 54 L42.7 60 L55.9 60 L80 37 L57 37 L67 14 Z"/>',   // the bolt's lower tip becomes the tail
   // a fire hydrant: cap nut, bonnet, its rim, barrel and two side outlets
   hydrant: '<rect x="45" y="22" width="10" height="7" rx="1.5"/><path d="M36 42 Q36 29 50 29 Q64 29 64 42 Z"/><rect x="33" y="40" width="34" height="5" rx="2"/><rect x="38" y="44" width="24" height="26"/><rect x="26" y="50" width="13" height="9" rx="2"/><rect x="61" y="50" width="13" height="9" rx="2"/>',
+  // a mailbox: the box with its rounded top and its door to the left, the flag up at its back, on a square post with a brace
+  mailbox: '<path d="M22 50 L22 36 Q22 26 32 26 L62 26 Q72 26 72 36 L72 50 Z"/><rect x="18" y="31" width="5" height="18" rx="1"/><path d="M73 46 L76 46 L76 16 L88 16 L88 26 L79 26 L79 46 Z" fill="#ff7b7b"/><rect x="58" y="50" width="12" height="20"/><path d="M58 50 L44 50 L58 64 Z"/>',
   car: '<path d="M18 70 L18 58 Q18 54 24 53 L33 51 L40 40 Q42 37 46 37 L60 37 Q64 37 66 40 L73 51 L78 52 Q82 53 82 58 L82 70 Z"/>',
   drone: '<rect x="36" y="44" width="28" height="22" rx="8"/><rect x="18" y="46" width="64" height="6" rx="3"/><rect x="20" y="37" width="6" height="12" rx="2"/><rect x="74" y="37" width="6" height="12" rx="2"/><ellipse cx="23" cy="36" rx="14" ry="3.5"/><ellipse cx="77" cy="36" rx="14" ry="3.5"/>',
   // a slab of pavers seen from above and in front, one cracked
   ground: '<path d="M22 52 L36 38 L86 38 L72 52 Z"/><path d="M72 52 L86 38 L86 56 L72 70 Z"/><rect x="22" y="52" width="50" height="18"/><path d="M34.5 52 L48.5 38 M59.5 52 L73.5 38 M29 45 L79 45" fill="none"/><path d="M50 38 L54 41 L50 45 L55 48 L51 52" fill="none" stroke="#6f7fbf" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
   wreck: '<path d="M20 46 L34 51 L34 63 L20 66 Z"/><rect x="33" y="45" width="34" height="25" rx="3"/><path d="M50 45 L52 31 Q54 24 63 24 L73 26 L71 32 L63 31 Q60 31 59 35 L58 45 Z"/>',
 };
-const FACE = { power: -13, wrongtree: -16, drone: -3, hydrant: 1 };
+const FACE = { power: -13, wrongtree: -16, drone: -3, hydrant: 1, mailbox: -20 };
 // bodies drawn as one shape: outlined, then filled again without outline so no line shows inside (the tree's leaves, the bolt's tip)
 const UNION = new Set(['wrongtree', 'power', 'drone']);   // the face higher up, where the thing is widest
 // where the tail hangs from: the body's bottom edge [left x, right x, y, how far the tail's top tucks up into the
 // body (default 3; the fence's covers the gaps between its pickets)], so the tail joins the body it belongs to
-const TAIL = { house: [30, 70, 70], shed: [30, 70, 70], fence: [26, 66, 70, 6], wrongtree: [42, 58, 70], power: [42.7, 55.9, 60], wreck: [33, 67, 70], car: [26, 74, 70], hydrant: [38, 62, 70], drone: [38, 62, 66], ground: [22, 72, 70] };
+const TAIL = { mailbox: [58, 70, 70, 4], house: [30, 70, 70], shed: [30, 70, 70], fence: [26, 66, 70, 6], wrongtree: [42, 58, 70], power: [42.7, 55.9, 60], wreck: [33, 67, 70], car: [26, 74, 70], hydrant: [38, 62, 70], drone: [38, 62, 66], ground: [22, 72, 70] };
 function ghostTail([x0, x1, y, tuck = 3]) {
   // the wavy tail drawn for a 40-wide body ending at y 67, stretched to this body's width and down to y 92 (inside
   // the sticker's rim); its top tucks up into the body so the join is hidden under the fill pass
@@ -254,7 +256,7 @@ function timber() {
     '<text x="50" y="84" text-anchor="middle" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="13" fill="#222" transform="rotate(-5 50 79)">TIMBER!</text>');
 }
 
-// Sorry, Not Sorry! (D212): a test paper handed back, a big red A+ circled on it, a gold star in the corner
+// Sorry, Not Sorry! (D213): a test paper handed back, a big red A+ circled on it, a gold star in the corner
 function notsorry() {
   return wrap(cut('<circle cx="50" cy="50" r="44" fill="#2f7fe0"/>', 8) +
     '<g transform="rotate(-8 50 52)"><rect x="24" y="16" width="52" height="68" rx="3" fill="#fdfbf3" stroke="#c9c2a8" stroke-width="1.2"/>' +
@@ -264,7 +266,7 @@ function notsorry() {
     '<text x="49" y="54" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif" font-style="italic" font-weight="900" font-size="27" fill="#d62a2a">A+</text></g>' +
     '<path d="M76 12 l3.5 7.5 l8 1 l-6 5.5 l1.6 8 l-7.1 -4 l-7.1 4 l1.6 -8 l-6 -5.5 l8 -1 Z" fill="#ffd21a" stroke="#b8860b" stroke-width="1.2" stroke-linejoin="round"/>');
 }
-// Honest Mistake (D212): a plain sheet ghost, arms up, wavy hem, slanted eyes and a wide wicked grin
+// Honest Mistake (D213): a plain sheet ghost, arms up, wavy hem, slanted eyes and a wide wicked grin
 function honest() {
   const body = '<path d="M28 82 L28 44 Q28 18 50 18 Q72 18 72 44 L72 82 Q67 76 62 82 Q57 88 52 82 Q47 76 42 82 Q37 88 33 82 Q30 79 28 82 Z"/>' +
     '<path d="M29 50 Q18 44 17 34 Q22 38 30 40 Z"/><path d="M71 50 Q82 44 83 34 Q78 38 70 40 Z"/>';
@@ -279,7 +281,7 @@ function honest() {
     '<path d="M31 50 Q33 51 34 52 M69 50 Q67 51 66 52" stroke="#2a2d55" stroke-width="2" stroke-linecap="round" fill="none"/>');
 }
 
-const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), hydrant: () => ghost('hydrant'), drone: () => ghost('drone'), ground: () => ghost('ground'), print, prince, fulfilled,
+const ART = { tree, chip, bin, skull, salad, wrongtree: () => ghost('wrongtree'), broke, house: () => ghost('house'), shed: () => ghost('shed'), fence: () => ghost('fence'), wreck: () => ghost('wreck'), power: () => ghost('power'), car: () => ghost('car'), hydrant: () => ghost('hydrant'), mailbox: () => ghost('mailbox'), drone: () => ghost('drone'), ground: () => ghost('ground'), print, prince, fulfilled,
   cutself: () => lanyard('OOPS!', '#f2c230'), cutother: () => lanyard('SORRY!', '#8e5bd0'), rigcut, lower,
   perch: () => perch('#e0663a', 'GOING DOWN!'), perchother: () => perch('#8e5bd0', 'LOOK OUT!'),
   stump, grabman, grablog, timber, notsorry, honest };
@@ -313,6 +315,7 @@ export function stickerInfo(k, t = 0) {
     case 'power': return { name: 'Sorry, Electricity!', desc: 'You sawed through a power line, or your wood brought one down, this job.' };
     case 'car': return { name: 'Sorry, Car!', desc: 'Wood you sent, or a chipper or loader running away from you, smashed part of a parked car this job.' };
     case 'hydrant': return { name: 'Sorry, Hydrant!', desc: 'Wood you sent, or a chipper or loader running away from you, broke a fire hydrant off this job. The water threw it into the sky.' };
+    case 'mailbox': return { name: 'Sorry, Mailbox!', desc: 'Wood you sent, or a chipper or loader running away from you, smashed a mailbox this job, or you sawed its post down. The mail went everywhere.' };
     case 'drone': return { name: 'Sorry, Drone!', desc: 'Your camera drone flew into something and broke this job.' };
     case 'ground': return { name: 'Sorry, Ground!', desc: `You cracked $${CFG.STICKER_GROUND} or more of pavers, driveway or street this job, landing hard on it or with wood, a chipper or a loader you sent.` };
     case 'prince': return { name: 'Good night, sweet prince', desc: 'You put a switched-off G.O.E. on the log truck, and he was taken away.' };
@@ -336,7 +339,7 @@ export function stickerInfo(k, t = 0) {
   }
   return { name: k, desc: '' };
 }
-// every sticker named "Sorry..." must be in model/stickers.js SORRY, or Honest Mistake and Sorry, Not Sorry! miss it (D212)
+// every sticker named "Sorry..." must be in model/stickers.js SORRY, or Honest Mistake and Sorry, Not Sorry! miss it (D213)
 for (const k of Object.keys(KINDS)) if (/^Sorry\b/.test(stickerInfo(k).name) && k !== 'notsorry' && !SORRY.has(k)) console.error(`sticker ${k} is a Sorry but not in SORRY (model/stickers.js)`);
 export const tierWord = (k, t) => (k === 'tree' ? ['brown', 'yellow', 'green'][t] : k === 'chip' ? ['bronze', 'silver', 'gold'][t] : '');
 

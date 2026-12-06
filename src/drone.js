@@ -323,7 +323,7 @@ export function blockers(world, fences = false) {
   const st = world.stands;
   if (st) st.list.forEach((s) => {
     if (s.piece || !(s.h > 0)) return;                       // come to life: its wood is drawn as pieces
-    const r = s.k === 1 ? 0.3 : Math.max(1, s.h * 0.25);     // a utility pole is thin; a crown about a quarter its height across
+    const r = s.k === 1 ? 0.3 : s.k === 2 ? 0.4 : Math.max(1, s.h * 0.25);     // a utility pole (or a mailbox) is thin; a crown about a quarter its height across
     out.push([new THREE.Box3(new THREE.Vector3(s.x - r, s.y, s.z - r), new THREE.Vector3(s.x + r, s.y + s.h, s.z + r)), -1]);
   });
   return out;

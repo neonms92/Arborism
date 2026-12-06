@@ -23,7 +23,7 @@ yet swung the saw with a real mouse.
 | Page | Loads with a clean console; starts in first person with bark on and foliage at 0.7 (the test viewer starts with bark hidden, D64). |
 | Fibres everywhere | Every segment has a bundle (≈ 2000 fibres on the demo tree), solved every tick, drawn and coloured per fibre: yellow → red (compression), → blue (tension), → green (bending in a live bundle), dark (snapped). |
 | Bending | Every fibre stretches or shortens with the force on it (separate tension and compression deformation); each segment's end disc is placed and tilted from its fibres' lengths; severed fibres do not count; loads are taken on the bent shape, so tilt can cascade. Demo limb tip: ≈ 3 cm low at rest, ≈ 11 cm with an 85 kg climber far out, ≈ 60 cm with both deformations at 3 %. Back-cutting 80 % of the trunk with no notch: the lean fed itself and the worst fibre went from 8 to 30 MPa with no further cutting. Fibres are drawn individually between their own ends. Clients compute the same shape. |
-| Stickers (D212) | Helmets hold 30 stickers; one more peels off the oldest. Sorry, Not Sorry! (A+) with a 100% and no Sorry; Honest Mistake (evil ghost) for every Sorry the map allows in one job. Checked headless: award logic and the dialog. |
+| Stickers (D213) | Helmets hold 30 stickers; one more peels off the oldest. Sorry, Not Sorry! (A+) with a 100% and no Sorry; Honest Mistake (evil ghost) for every Sorry the map allows in one job. Checked headless: award logic and the dialog. |
 | Tuning copy (D193) | Tab menu "Copy changed settings" copies every non-default setting as `NAME = value` lines. The saw prompt shows the wood's thickness where you look (cm, or inches when imperial). |
 | New tree | Height, trunk diameter, branch density, branch length, fibre density, fibre segment length and seed are in the Tab menu; "Grow tree" rebuilds the world from them. Host, client and late joiner agree afterwards. Tried: an 18 m, 0.9 m, dense tree (capped at ≈ 900 segments, 13 000 fibres, ≈ 3 ms per step) and a 6 m sapling with 21 fibres across. |
 | Lanyard union length | In the menu ("Shortest branch that stops the lanyard"). |
@@ -98,6 +98,15 @@ yet swung the saw with a real mouse.
 Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
+
+## Mailboxes (D212, 2026-12-06)
+
+Every house gets a mailbox by its driveway at the street: a square wooden post with an arm and a brace, a black box
+with a red flag, the house number in silver down both sides of the post. The post is wood (saw it, climb it); its
+cut faces are square. A box smashes like a fence section, throws its mail about and costs $1000 (once a mailbox,
+also when its post is sawn down), with a "Sorry, Mailbox!" sticker. Sawing the post through drops it with its box.
+Checked headless with a scripted log and a scripted cut (screenshots in the project's `mailboxes/`), not with a
+player's saw. Fits main; the sidewalks branch (D211) was not merged yet.
 
 ## Divots: wood landing hard digs a hole (D209, 2026-12-05)
 

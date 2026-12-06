@@ -4331,8 +4331,44 @@ Host only; clients see it through the zap event, the toast and the player's inju
 voltage; the stream radius 3 cm; the player is thrown away from the point on the wire, as with a touch; the jet is not
 stopped by the wire. FM-74 HOW 4 (a phase across the jet: one shock) and HOW 5 (the neutral: none).
 
+## D212 — Mailboxes: a square wooden post, a box that smashes and scatters its mail (2026-12-06)
 
-## D212 — Helmets hold 30 stickers; Sorry, Not Sorry! and Honest Mistake (2026-12-06)
+**Owner's ask:** mailboxes, about as easy to smash as fences. They don't open, but scatter mail debris when smashed.
+The post is a wooden square and can be chainsawed, the box black with a red flag, silver street numbers run down the
+side of the post. $1000 when smashed. (Coordinator: one per house near where the driveway meets the street, clear of
+driveways; consider a "Sorry, Mailbox!" sticker; general rules, not special cases.)
+
+**Built:** the post is a stand of kind 2 (wood, dormant until sawn, climbed or grabbed); the box is a one-module
+build on its arm. DESIGN 6.6 has the details.
+
+**Square wood without a second wood model.** The wood model is round fibres in growth rings everywhere (saw,
+collision, bending, bark). A square post keeps them: it is round wood of the same cross-section, drawn as the square
+of the same area. The concentric map from disc to square keeps area, so each fibre's cell on a cut face is its own
+share of the square, and the skin follows the square. The colliders stay round (the faces are up to 1 cm inside or
+outside them on a 9 cm post). Any segment can be square (`seg.sq`); only mailbox posts are, so far.
+
+**What holds the box up.** A general rule for things that sit on wood: they stay put while the wood under them is
+dormant or standing, and come loose (one body, a `loosen` event) once a slab just under them finds no standing wood.
+At first the box only came loose when the wood under it was gone; a post sawn through then stood on its stump
+(round, balanced, its arm alone not heavy enough to tip it) with the box floating on it. On loose wood the box is
+loose too, so its weight tips the post over, as in life.
+
+**Scatter.** D60 has smashed structures slump, not scatter. The owner asked for the mail to scatter, so a smashed
+mailbox's parts get a burst: mail at MAIL_SCATTER (1.5) of the speed it was hit at, away from the hit and up a
+little, the box's sheets at half that (at first only the mail was thrown, and the box's own walls, loose round it,
+kept it in). Paper gets air drag MAIL_DRAG (3 /s) so it flutters down, and is drawn 6 mm thick (3 mm letters were
+pressed through the ground by a log).
+
+**My choices (unreviewed):** the "Sorry, Mailbox!" ghost sticker and its art; one mailbox per house (YARD_MAIL 1);
+placed beside the driveway on the side picked first (else the path, else the door); post sizes (4x4, 1.2 m, set 0.3 m
+deep), arm 0.46 m, brace, box 48 x 17 cm; flag always up; numbers 3x5 dot digits 7.5 cm tall on both side faces,
+counting up along the street, even on one side, odd on the other, a hundred per street; MAIL_BREAK_F 10 kN (as a
+fence), MAIL_DENSITY 900 (a 3 kg box); MAIL_COST once per mailbox, box or post; a dormant post is not broken by
+wood falling on it (only the box is), like every dormant stand; cut-face growth rings drawn round the pith, as sawn
+lumber shows them.
+
+
+## D213 — Helmets hold 30 stickers; Sorry, Not Sorry! and Honest Mistake (2026-12-06)
 
 **Owner's ask:** after 30 stickers, sticking another peels off the oldest. Two new stickers: "Sorry, Not Sorry!"
 (an A+) for a 100% with no Sorry stickers this job, and "Honest Mistake" (a plain ghost with an evil smile) for
@@ -4347,7 +4383,7 @@ this job (it stays if one comes later, like the gold 100%). Honest Mistake goes 
 every Sorry kind the map allows (`sorryHere`).
 
 **My choices (unreviewed):** "every Sorry" means every one this job's map makes possible: house, shed, fence
-(fences and retaining walls), car, hydrant, power line, neighbour's tree only if there is one; chipper whenever a
+(fences and retaining walls), car, mailbox (D212), hydrant, power line, neighbour's tree only if there is one; chipper whenever a
 chipper is out; Sorry! (someone else's lanyard) only while another player is in the game; drone and ground always
 count; a Sorry kind not named in `sorryHere` counts as possible. Both stickers are per player, judged on that
 player's own Sorries. The art: a test paper with a circled red A+ and a gold star on blue; a sheet ghost with arms

@@ -14,7 +14,7 @@
 //          feeds or by hand, logs on the truck counted as the chips they would have made).
 //   skull  the player who went DOWN (once per job each)
 //   salad  the player who has eaten STICKER_SALADS tube salads this job (one handed over counts for whoever ate it)
-//   house, shed, fence, car, wreck (a chipper), hydrant (D202)   the player whose wood or runaway chipper broke one (D107). Wood is
+//   house, shed, fence, car, wreck (a chipper), hydrant (D202), mailbox (D212)   the player whose wood or runaway chipper broke one (D107). Wood is
 //          the player's who last sawed it free, grabbed, punched or fed it; a chipper is the player's who last
 //          towed it or started a feed into it (the feed is what drags it off).
 //   cutself, cutother   the player who sawed through their own lanyard, or someone else's
@@ -32,8 +32,8 @@
 //   perch    sawed free the wood you are lanyarded to; perchother: wood someone else is lanyarded to
 //   timber   sawed through the standing job tree's stem (its trunk, the way it carries on from the base), so the
 //            wood above parted from it: once the last fibres holding it let go (D176); the player's saw was there
-//   notsorry the "Sorry, Not Sorry!" (D212): got the 100% with no Sorry sticker (model/stickers.js SORRY) yet this job
-//   honest   "Honest Mistake" (D212): has every Sorry sticker that this job's map makes possible (sorryHere)
+//   notsorry the "Sorry, Not Sorry!" (D213): got the 100% with no Sorry sticker (model/stickers.js SORRY) yet this job
+//   honest   "Honest Mistake" (D213): has every Sorry sticker that this job's map makes possible (sorryHere)
 //   stump, grabman, grablog   driving the loader: ripped out a stump; picked up a person (not a G.O.E.) in the
 //            claw; took loose wood in the claw to carry (not wood too light to stay in it, nor wood too long, pinned)
 // All but the tree and chipper tiers come once per player per job; cutother and perchother carry once: 1, and a
@@ -75,6 +75,8 @@ export class Awards {
   }
   /** A neighbour's tree (stand index i) lost half its wood: a ghost tree for whoever sawed it. */
   wrongTree(i) { const id = this.yardSaw.get(i); if (id !== undefined) this.give('wrongtree', 0, [id]); }
+  /** A mailbox post (stand index i) was felled: Sorry, Mailbox! for whoever sawed it (D212). */
+  mailbox(i) { const id = this.yardSaw.get(i); if (id !== undefined) this.give('mailbox', 0, [id]); }
   /** Player id took hold of, punched or fed this piece: it is theirs now. */
   touch(piece, id) { if (piece !== undefined && !this.sim.world.pieces.get(piece)?.fixed) this.by.set(piece, id); }
   /** Player id towed chipper k or started a feed into it. */
@@ -168,7 +170,7 @@ export class Awards {
     if (sim.loader.solid(h)) return sim.loader.lastDriver;      // the loader: whoever drove it last (still driving, or it rolled on)
     return -1;
   }
-  /** Something of kind ('house', 'shed', 'fence', 'car', 'wreck', 'hydrant') broke, hit by collider h. */
+  /** Something of kind ('house', 'shed', 'fence', 'car', 'wreck', 'hydrant', 'mailbox') broke, hit by collider h. */
   broke(kind, h) { const id = this.culprit(h); if (id >= 0) this.give(kind, 0, [id]); }
   /** Player id cracked paving worth cost dollars (sim/damage.js): Sorry, Ground! once it adds up to STICKER_GROUND. */
   paved(id, cost) {
@@ -240,10 +242,10 @@ export class Awards {
     if (S.chucked >= CFG.STICKER_BIN) {
       const ids = this.workers('bin');
       this.give('bin', w.cash() > 0 ? 1 : 0, ids);
-      // Sorry, Not Sorry!: the 100% with no Sorry sticker this job (kept if one comes after, D212)
+      // Sorry, Not Sorry!: the 100% with no Sorry sticker this job (kept if one comes after, D213)
       this.give('notsorry', 0, ids.filter((id) => !this.sorries(id).length));
     }
-    // Honest Mistake: every Sorry this map allows, all earned this job by one player (D212)
+    // Honest Mistake: every Sorry this map allows, all earned this job by one player (D213)
     const need = this.sorryHere();
     if (need.length) {
       const honest = [...sim.players.list.keys()].filter((id) => { const got = new Set(this.sorries(id)); return need.every((k) => got.has(k)); });
@@ -259,14 +261,15 @@ export class Awards {
    *  named below counts as possible (a new one added to SORRY is then needed for Honest Mistake). */
   sorryHere() {
     const sim = this.sim, w = sim.world;
-    const mod = (f) => w.builds.some((b) => b.kind !== 'car' && b.kind !== 'wall' && b.mods.some(f));
+    const mod = (f) => w.builds.some((b) => b.kind !== 'car' && b.kind !== 'wall' && b.kind !== 'mailbox' && b.mods.some(f));
     const can = {
       house: () => mod((m) => m.shape === 'room' || m.shape === 'found'),
       shed: () => mod((m) => m.shape === 'shed'),
       fence: () => w.builds.some((b) => b.kind === 'wall') || mod((m) => !['room', 'found', 'shed'].includes(m.shape)),
       car: () => w.builds.some((b) => b.kind === 'car'),
+      mailbox: () => w.builds.some((b) => b.kind === 'mailbox'),
       wreck: () => !!(w.chipper && w.chipper.units.length),
-      wrongtree: () => !!(w.stands && w.stands.list.length),
+      wrongtree: () => !!(w.stands && w.stands.list.some((s) => !s.k)),   // a tree, not a pole (k 1) or mailbox post (k 2)
       power: () => !!(w.lines && w.lines.list.length),
       hydrant: () => w.water.hydrants.length > 0,
       cutother: () => sim.players.list.size > 1,        // someone else's lanyard: not when playing alone
