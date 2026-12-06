@@ -1,4 +1,4 @@
-// One world seed per month-day (366, Feb 29 included): the default seed for that local date (D213).
+// One world seed per month-day (366, Feb 29 included): the default seed for that local date (D214).
 // Baked by tools/bake-wotd.mjs from tools/wotd-2025.txt, shuffled; do not edit by hand, bake again.
 // Feb 29 is "leapling", our own pick; the rest are Wiktionary's Words of the Day for 2025, not on their own days.
 //

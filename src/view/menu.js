@@ -7,7 +7,7 @@
 // (the host, or solo); on a joined client they are shown but have no effect.
 // Above the rows sits the world seed (CFG.WORLD_SEED, model/seed.js): a word
 // for the next tree, ground and yards, by default Wiktionary's Word of the Day
-// (D213). It is not remembered between visits.
+// (D214). It is not remembered between visits.
 
 import { CFG, CFG_DEFAULTS } from '../config.js';
 import { otherSeed } from '../model/seed.js';

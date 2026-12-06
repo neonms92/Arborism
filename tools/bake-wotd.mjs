@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bake a word list into src/model/wotd.js, shuffled over the days of the year (D213).
+// Bake a word list into src/model/wotd.js, shuffled over the days of the year (D214).
 //
 //   node tools/bake-wotd.mjs tools/wotd-2025.txt
 //
@@ -36,7 +36,7 @@ if (words.length < days.length) { console.error(`only ${words.length} words for 
 const out = {}; days.forEach((k, i) => { out[k] = words[i]; }); out['02-29'] = LEAP;
 if (words.length > days.length) console.error(`${words.length - days.length} words left over`);
 
-writeFileSync('src/model/wotd.js', `// One world seed per month-day (366, Feb 29 included): the default seed for that local date (D213).
+writeFileSync('src/model/wotd.js', `// One world seed per month-day (366, Feb 29 included): the default seed for that local date (D214).
 // Baked by tools/bake-wotd.mjs from ${file}, shuffled; do not edit by hand, bake again.
 // Feb 29 is "${LEAP}", our own pick; the rest are Wiktionary's Words of the Day for 2025, not on their own days.
 //

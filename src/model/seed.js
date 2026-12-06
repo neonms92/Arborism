@@ -8,7 +8,7 @@
 // "ph" counts as an "f", "ck" and "c" as a "k", and so on.
 //
 // The default seed is the word for today's local date, a Wiktionary Word of the Day from a
-// list in the repo (model/wotd.js, D213), so a visit makes no network call.
+// list in the repo (model/wotd.js, D214), so a visit makes no network call.
 
 import { WOTD } from './wotd.js';
 
@@ -40,7 +40,7 @@ export function isClean(s) {
 
 /**
  * True when no word of a real word or phrase is itself a filtered word (each word on its own, in the
- * normalised spelling). For dictionary words, such as Wiktionary's Word of the Day (D213): matching
+ * normalised spelling). For dictionary words, such as Wiktionary's Word of the Day (D214): matching
  * anywhere, as isClean does, rejects about half of real words ("title", "world", "therapist").
  */
 export function isCleanWord(s) {

@@ -35,7 +35,7 @@ const menu = new Menu(() => view && view.applySettings(), () => {
 });     // also loads saved settings into CFG, before anything reads them
 menu.world = world;
 // the world seed: one word for the tree, the ground and the yards (model/seed.js). Wiktionary's Word of the
-// Day for today's local date (D213), or ?seed=word. The lobby box and the Tab menu's box edit the same value.
+// Day for today's local date (D214), or ?seed=word. The lobby box and the Tab menu's box edit the same value.
 CFG.WORLD_SEED = (q.get('seed') || '').trim().toLowerCase() || todaySeed();
 /** Turn the seed word into the generators' numeric seeds, just before a tree grows. */
 function applySeed() {

@@ -4388,7 +4388,7 @@ chipper is out; Sorry! (someone else's lanyard) only while another player is in 
 count; a Sorry kind not named in `sorryHere` counts as possible. Both stickers are per player, judged on that
 player's own Sorries. The art: a test paper with a circled red A+ and a gold star on blue; a sheet ghost with arms
 up, slanted brows and a fanged grin on the ghosts' navy.
-## D213 — The default world seed is Wiktionary's Word of the Day (2026-12-06)
+## D214 — The default world seed is Wiktionary's Word of the Day (2026-12-06)
 
 Owner: use Wiktionary's Word of the Day for seeds, preloaded into the repo (366 of them) rather than fetched on
 every load, and pick by the current date.
