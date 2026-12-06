@@ -34,7 +34,7 @@
 //            wood above parted from it: once the last fibres holding it let go (D176); the player's saw was there
 //   notsorry the "Sorry, Not Sorry!" (D213): got the 100% with no Sorry sticker (model/stickers.js SORRY) yet this job
 //   waterline, gasline  "Sorry" (D218): wood you sent dug a divot, or a stump you ripped out tore up, over a buried line
-//   dug      "Called Before You Dug" (D218, D219): everyone here once DUG_FLAGS water and DUG_FLAGS gas flags are planted, each DUG_APART from others of its colour
+//   dug      "Called Before You Dug" (D218, D219, D220): the player who planted DUG_FLAGS water and DUG_FLAGS gas flags, each DUG_APART from their others of its colour
 //   honest   "Honest Mistake" (D213): has every Sorry sticker that this job's map makes possible (sorryHere)
 //   stump, grabman, grablog   driving the loader: ripped out a stump; picked up a person (not a G.O.E.) in the
 //            claw; took loose wood in the claw to carry (not wood too light to stay in it, nor wood too long, pinned)
@@ -248,7 +248,7 @@ export class Awards {
       this.give('notsorry', 0, ids.filter((id) => !this.sorries(id).length));
     }
     // Called Before You Dug: enough water and gas flags planted, spread out (owner, D219); everyone here
-    if (!A.got.dug && sim.pipes && sim.pipes.flagged()) this.give('dug', 0, [...sim.players.list.keys()].filter((id) => !sim.players.list.get(id).bot));
+    if (sim.pipes) this.give('dug', 0, [...sim.players.list.keys()].filter((id) => !sim.players.list.get(id).bot && sim.pipes.flagged(id)));
     // Honest Mistake: every Sorry this map allows, all earned this job by one player (D213)
     const need = this.sorryHere();
     if (need.length) {

@@ -12,7 +12,7 @@
 //             x: [x, y, z] where it broke (on the ground over it), f: 1 while it leaks (until shut off)}],
 //   lids:   [[x, z]] water meter lids, meters: [[x, y, z, ry]] gas meters on house walls (y: their foot),
 //   det:    player id holding the metal detector, -1 when it is in its case on the log truck,
-//   flags:  [{id, p: [x, y, z], c: 'w' | 'g' | 'x' (blue water, yellow gas, white unsure)}],
+//   flags:  [{id, p: [x, y, z], c: 'w' | 'g' | 'x' (blue water, yellow gas, white unsure), by: who planted it}],
 //   hit:    1 once any line broke this job }
 
 import { CFG } from '../config.js';
@@ -46,7 +46,7 @@ export function applyPipes(P, ev) {
     case 'det': P.det = ev.h; break;     // the metal detector taken (h: who) or put back in its case (-1)
     case 'flag':
       if (ev.del) P.flags = P.flags.filter((f) => f.id !== ev.id);
-      else P.flags.push({ id: ev.id, p: ev.p, c: ev.c });
+      else P.flags.push({ id: ev.id, p: ev.p, c: ev.c, ...(ev.by !== undefined ? { by: ev.by } : {}) });
       break;
   }
 }

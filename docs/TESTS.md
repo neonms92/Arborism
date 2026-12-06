@@ -1021,7 +1021,7 @@ union stronger than the limb just out from it.
 - **Parameters:** HOW 0 or 1, OFF 0 – 0.2 m (explore 0 – 0.4).
 - **Pass if:** the line under it breaks and leaks, the other does not; gas: a flame, the player hurt and moved more
   than 0.2 m; water: a fountain; the detector reads ≥ 0.6 over the line and ≤ 0.1 1.5 m off; Called Before You Dug not with water flags closer than
-  `DUG_APART`, yes with `DUG_FLAGS` of each colour spread out (D219).
+  `DUG_APART` or when another player planted one colour, yes for the player with `DUG_FLAGS` of each colour spread out (D219, D220).
 - **Measured (2026-12-06, D219):** 21 / 21 must.
 
 ### FM-74 A fire hydrant breaks off when hit hard, flies up and leaves a fountain; a fire hose's jet pushes what it hits

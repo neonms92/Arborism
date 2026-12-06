@@ -12,7 +12,7 @@
 //     it or puts it back. Held, its ring sweeps the ground DET_AHEAD in front and the prompt shows what it reads;
 //     {interact} plants a yard flag at the ring (blue over water, yellow over gas, white when unsure), or picks up the
 //     flag looked at. FLAG_COUNT flags in all.
-//   - "Called Before You Dug": everyone here gets it once DUG_FLAGS blue and DUG_FLAGS yellow flags are planted, each
+//   - "Called Before You Dug": a player gets it once they have planted DUG_FLAGS blue and DUG_FLAGS yellow flags, each
 //     DUG_APART from the others of its colour (D219; sim/awards.js asks flagged()).
 
 import { CFG, INJ } from '../config.js';
@@ -182,7 +182,7 @@ export class Pipes {
       if (go) {
         use();
         const x = r3(r.at[0]), z = r3(r.at[1]);
-        sim.emit({ t: 'flag', id: sim.world.newId(), p: [x, r3(sim.groundY(x, z)), z], c: r.s >= 0.5 ? r.k : 'x' });
+        sim.emit({ t: 'flag', id: sim.world.newId(), p: [x, r3(sim.groundY(x, z)), z], c: r.s >= 0.5 ? r.k : 'x', by: p.id });
       }
       return `Metal detector ${bar} ${kind}   {interact}: plant a ${col} flag (${left} left)`;
     }
@@ -201,13 +201,13 @@ export class Pipes {
     return '';
   }
 
-  /** "Called Before You Dug" (owner, D219): DUG_FLAGS blue (water) and DUG_FLAGS yellow (gas) flags planted, each at
-   *  least DUG_APART from the others of its colour that count (white flags never count). */
-  flagged() {
+  /** "Called Before You Dug" for player id (owner, D219, D220): DUG_FLAGS blue (water) and DUG_FLAGS yellow (gas) flags
+   *  planted by them, each at least DUG_APART from their others of its colour that count (white flags never count). */
+  flagged(id) {
     const P = this.P, need = Math.max(1, Math.round(CFG.DUG_FLAGS)), gap = Math.max(0, CFG.DUG_APART);
     const spread = (c) => {
       const kept = [];
-      for (const f of P.flags) if (f.c === c && kept.every((k) => Math.hypot(k.p[0] - f.p[0], k.p[2] - f.p[2]) >= gap)) kept.push(f);
+      for (const f of P.flags) if (f.by === id && f.c === c && kept.every((k) => Math.hypot(k.p[0] - f.p[0], k.p[2] - f.p[2]) >= gap)) kept.push(f);
       return kept.length >= need;
     };
     return spread('w') && spread('g');
