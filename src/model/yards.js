@@ -32,7 +32,8 @@
 //         trees: [[x, z, seed, height, diameter]] (the other trees), front: [x, z] (the tree's lot faces its street this way),
 //         poles: [[x, z]], spans: [[pole, pole]], drops: [[pole, house's index in builds]] (power lines, only with o.poles)}
 
-import { HOUSE, SHED, FENCE, houseFoot } from './builds.js';
+import { HOUSE, SHED, FENCE, MBOX, houseFoot } from './builds.js';
+import { MAIL, squareR } from './stands.js';
 
 export function rng(seed) {      // mulberry32
   let a = (seed | 0) >>> 0;
@@ -97,7 +98,7 @@ export function planYards(o) {
     for (let k = 0; k + 1 < row.xs.length; k++) {
       const x0 = row.xs[k], x1 = row.xs[k + 1], tree = row.tree && x0 <= 0 && x1 > 0;
       if (!tree && (Math.abs((x0 + x1) / 2) > E || Math.abs((row.z0 + row.z1) / 2) > E)) continue;
-      const lot = { x0, x1, z0: row.z0, z1: row.z1, face: row.face, tree };
+      const lot = { x0, x1, z0: row.z0, z1: row.z1, face: row.face, tree, num: houseNumber(row, x0, x1, ST) };
       plan.lots.push(lot);
       if (tree) plan.front = [0, row.face];
       fillLot(plan, lot, R, d, o, posts, edges, key);
@@ -149,6 +150,16 @@ function planPoles(plan, o) {
     plan.poles.forEach(([x, z], i) => { const d = Math.hypot(x - fx, z - fz); if (d < bd && !blocked(x, z, fx, fz)) { bd = d; best = i; } });
     if (best >= 0) plan.drops.push([best, bi]);
   });
+}
+
+/**
+ * The house number of a lot in a row (D212): the same hundred for both sides of a street, counting up along it,
+ * even on one side and odd on the other.
+ */
+function houseNumber(row, x0, x1, ST) {
+  const zs = row.face > 0 ? row.z1 : row.z0 - ST, base = 100 * (1 + (((Math.round(zs / 7) % 37) + 37) % 37));
+  const k = Math.floor(((x0 + x1) / 2 + 400) / 8) % 49;
+  return base + 2 * k + (row.face < 0 ? 1 : 0);
 }
 
 /** Lot-local frame: u across the lot (along x), w from its back (w = 0) to its front (w = depth), toward the street. */
@@ -268,7 +279,7 @@ function fillLot(plan, lot, R, d, o, posts, edges, key) {
     if (kind >= 0.35) {
       // (only where nothing stands in the way: the tree may be in the front yard)
       const L = Math.floor((D - walkFrom - 0.05) / c) * c;
-      if (L > 0.5 && free(du - walkW / 2, du + walkW / 2, walkFrom + 0.01, walkFrom + L, 0)) { rect(du, walkFrom + L / 2, walkW, r4(L)); take(du - walkW / 2, du + walkW / 2, walkFrom, walkFrom + L); }
+      if (L > 0.5 && free(du - walkW / 2, du + walkW / 2, walkFrom + 0.01, walkFrom + L, 0)) { rect(du, walkFrom + L / 2, walkW, r4(L)); take(du - walkW / 2, du + walkW / 2, walkFrom, walkFrom + L); if (walkFrom + L > D - 1) house.walk = [du - walkW / 2, du + walkW / 2]; }
     }
     house.door = du;
 
@@ -300,6 +311,26 @@ function fillLot(plan, lot, R, d, o, posts, edges, key) {
           const cw = w0 + 0.4 + CL / 2 + Rd() * Math.max(0, Math.min(2, L - CL - 0.8)), nose = Rd() < 0.7 ? Math.PI : 0;   // usually parked nose in
           add('car', cu + (Rd() - 0.5) * Math.max(0, dw - DV.car.W - 0.4), cw, nose);
         }
+        break;
+      }
+    }
+
+    // a mailbox where the driveway meets the street, beside it (or else beside the path, or in front of the door),
+    // clear of everything: its post MAIL_BACK m in from the street, its arm and box out toward the street (D212)
+    // (its own random numbers, seeded by the lot, so adding mailboxes moved nothing else)
+    const Rm = rng(o.seed * 4253 + Math.round(lot.x0 * 10) * 15485863 + Math.round(lot.z0 * 10) * 49979687);
+    if (o.mail > 0 && Rm() < o.mail) {
+      const w = D - MBOX.Z0 - MBOX.L - 0.12, ends = [];
+      if (house.drive) ends.push(house.drive[1] + 0.55, house.drive[0] - 0.55);
+      if (house.walk) ends.push(house.walk[1] + 0.5, house.walk[0] - 0.5);
+      ends.push(du + 1.2, du - 1.2);
+      for (const mu of ends) {
+        if (Math.abs(mu) > W / 2 - 0.5 || !free(mu - 0.2, mu + 0.2, w - 0.15, D - 0.05, 0)) continue;
+        take(mu - 0.2, mu + 0.2, w - 0.15, D);
+        const [x, z] = toW(mu, w), [xs, zs] = toW(mu, w + 1);
+        const a = Math.atan2(xs - x, zs - z);
+        plan.builds.push({ kind: 'mailbox', p: [r4(x), 0, r4(z)], q: yawQ(a), y: r4(MAIL.ARM_Y + squareR(MAIL.ARM_S)), a: r4(a), num: lot.num });
+        house.mail = [mu - 0.45, mu + 0.45];
         break;
       }
     }
@@ -342,6 +373,7 @@ function fillLot(plan, lot, R, d, o, posts, edges, key) {
       // along the front from right to left, with a gap at the path and one at the driveway
       const g = house ? house.door : 0, gap = 0.8, gaps = [[g - gap, g + gap]];
       if (house && house.drive) gaps.push(house.drive);
+      if (house && house.mail) gaps.push(house.mail);
       gaps.sort((a, b) => b[0] - a[0]);
       let from = W / 2;
       for (const [g0, g1] of gaps) { if (g1 < from) fenceRun(plan, style, L(from, D), L(g1, D), posts, edges, key); from = Math.min(from, g0); }

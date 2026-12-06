@@ -15,7 +15,13 @@ import { CUT } from '../model/fibres.js';
 import { MAT_CFG } from '../model/pavers.js';
 
 // build kind (before any ':') -> [cost setting, what to call one broken module]
-const BUILD = { shed: ['SHED_COST', 'The shed'], fence: ['FENCE_COST', 'A fence section'], house: ['HOUSE_COST', 'A room of a house'], car: ['CAR_COST', 'Part of a parked car'] };
+const BUILD = { shed: ['SHED_COST', 'The shed'], fence: ['FENCE_COST', 'A fence section'], house: ['HOUSE_COST', 'A room of a house'], car: ['CAR_COST', 'Part of a parked car'], mailbox: ['MAIL_COST', 'A mailbox'] };
+// what each kind of stand (model/stands.js k) is called on the bill: sawed into, wood off, felled
+const STAND = [
+  ["Sawed into a neighbour's tree", "A limb came off a neighbour's tree", "A neighbour's tree was felled"],
+  ['Sawed into a utility pole', 'Wood came off a utility pole', 'A utility pole was felled'],
+  ['Sawed into a mailbox post', 'Wood came off a mailbox post', 'A mailbox post was felled'],
+];
 // paving material -> [one, several] for the toast
 const CRACKED = { paver: ['A paver', 'pavers'], slab: ['A driveway slab', 'driveway slabs'], asphalt: ['The street', 'patches of street'] };
 
@@ -27,17 +33,19 @@ export class Damage {
     this.trees = new Map();       // stand index -> {M: kg it had when it woke, gone: kg come off, felled, cut: m2 sawn not yet charged, quiet: s}
     this.sawn = new Map();        // yard segment id -> which of its fibres have been charged for sawing
     this.tCheck = 0;
+    this.mailPaid = new Set();    // mailbox build ids already charged MAIL_COST (its box smashed or its post felled, D212)
   }
 
   /** After the world applied ev (sim.onEvent). */
   onEvent(ev, info) {
     const w = this.sim.world;
-    if (ev.t === 'reset') { this.yard.clear(); this.lost.clear(); this.trees.clear(); this.sawn.clear(); }
+    if (ev.t === 'reset') { this.yard.clear(); this.lost.clear(); this.trees.clear(); this.sawn.clear(); this.mailPaid.clear(); }
     else if (ev.t === 'tree' && ev.stand !== undefined) {
       let M = 0;
       for (const s of w.segsOf(ev.piece)) M += segMass(s) + s.leaf;
       this.yard.set(ev.piece, ev.stand);
-      this.trees.set(ev.stand, { M, gone: 0, felled: false, cut: 0, quiet: 0, pole: w.stands && w.stands.list[ev.stand].k === 1 });
+      const st = w.stands && w.stands.list[ev.stand];
+      this.trees.set(ev.stand, { M, gone: 0, felled: false, cut: 0, quiet: 0, k: (st && st.k) || 0, b: st && st.b });
     } else if (ev.t === 'split' && info && this.yard.has(info.oldPiece)) {
       this.yard.set(ev.newPiece, this.yard.get(info.oldPiece));
       if (this.lost.has(info.oldPiece)) this.lost.add(ev.newPiece);
@@ -64,7 +72,8 @@ export class Damage {
     } else if (ev.t === 'divide' || ev.t === 'rip') { this.sawn.delete(ev.seg); if (info && info.newSeg) this.sawn.delete(info.newSeg); }
     if (ev.t === 'smash') {
       const b = w.builds && w.builds.find((x) => x.id === ev.b), k = b && BUILD[b.kind.split(':')[0]];
-      if (k) this.charge(CFG[k[0]], `${k[1]} was smashed`);
+      if (k && b.kind === 'mailbox') { if (!this.mailPaid.has(b.id)) { this.mailPaid.add(b.id); this.charge(CFG[k[0]], `${k[1]} was smashed`); } }
+      else if (k) this.charge(CFG[k[0]], `${k[1]} was smashed`);
     } else if (ev.t === 'crack' && w.paving) {
       // a paver whose damage is now only what this event added was whole before it
       const add = new Map();
@@ -110,7 +119,7 @@ export class Damage {
     const w = this.sim.world;
     for (const tr of this.trees.values()) {
       if (!(tr.cut > 0) || (tr.quiet += dt) < CFG.YARD_CUT_QUIET) continue;
-      this.charge(tr.cut * CFG.YARD_CUT_COST, tr.pole ? 'Sawed into a utility pole' : "Sawed into a neighbour's tree");
+      this.charge(tr.cut * CFG.YARD_CUT_COST, STAND[tr.k][0]);
       tr.cut = 0;
     }
     if ((this.tCheck += dt) < 0.25) return;
@@ -129,12 +138,15 @@ export class Damage {
       const tr = this.trees.get(i); if (!tr) continue;
       tr.gone += m;
       // the sawing that took it off goes on the same bill
-      let cost = m * CFG.YARD_LOSS_COST + tr.cut * CFG.YARD_CUT_COST, what = tr.pole ? 'Wood came off a utility pole' : "A limb came off a neighbour's tree";
+      let cost = m * CFG.YARD_LOSS_COST + tr.cut * CFG.YARD_CUT_COST, what = STAND[tr.k][1];
       tr.cut = 0;
       if (!tr.felled && tr.gone >= 0.5 * tr.M) {
-        tr.felled = true;
-        if (tr.pole) { cost += CFG.POLE_FELL_COST; what = 'A utility pole was felled'; }
-        else { cost += CFG.YARD_FELL_COST; what = "A neighbour's tree was felled"; this.sim.awards.wrongTree(i); }
+        tr.felled = true; what = STAND[tr.k][2];
+        if (tr.k === 1) cost += CFG.POLE_FELL_COST;
+        else if (tr.k === 2) {           // a mailbox: its price once, whether its box was smashed first or not (D212)
+          if (!this.mailPaid.has(tr.b)) { this.mailPaid.add(tr.b); cost += CFG.MAIL_COST; }
+          this.sim.awards.mailbox(i);
+        } else { cost += CFG.YARD_FELL_COST; this.sim.awards.wrongTree(i); }
       }
       this.charge(cost, `${what} ({mass:${Math.round(m)}})`);
     }

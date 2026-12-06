@@ -88,7 +88,7 @@ export class Drones {
     const pid = sim.colPlayer.get(h);
     if (pid !== undefined) return sim.players.name(pid);
     const st = sim.stands && sim.stands.colStand.get(h);
-    if (st !== undefined) { const s = w.stands && w.stands.list[st]; return s && s.k === 1 ? 'a utility pole' : 'a neighbour\'s tree'; }
+    if (st !== undefined) { const s = w.stands && w.stands.list[st]; return s && s.k === 1 ? 'a utility pole' : s && s.k === 2 ? 'a mailbox post' : 'a neighbour\'s tree'; }
     const mod = sim.builds.colMod.get(h), part = sim.builds.partCol.get(h);
     if (mod || part !== undefined) {
       const id = mod ? mod[0] : null, b = id !== null ? w.builds.find((x) => x.id === id) : null, k = b ? b.kind.split(':')[0] : '';

@@ -8,7 +8,7 @@ import { segLen, segAxis, segMass, segParam, segRadius, lerp3, cleanChat } from 
 import { layout, bundleBasis, isGone } from '../model/fibres.js';
 import { hullsOf } from '../model/shape.js';
 import { generateTree, treeShape } from '../model/treegen.js';
-import { markOn, standSegs, trunkOf } from '../model/stands.js';
+import { markOn, standSegs, trunkOf, MAIL } from '../model/stands.js';
 import { obstacles, pruneCuts, applyCuts } from '../model/prune.js';
 import { Stands } from './stands.js';
 import { frameApply, frameDir, frameInverse } from '../model/flex.js';
@@ -121,8 +121,8 @@ export class Sim {
     // (the engine tests' flat ground: the chipper by the old paved circle, no bins; otherwise both in the street, below)
     if (this.flat) { this.chipper.place(false, plan.chipper); this.emit({ t: 'bins', list: [] }); }
     // the other trees, then the utility poles (stands of kind 1), and the lines between them and to the houses
-    const poles = plan.poles || [];
-    if (plan.trees.length || poles.length) this.emit({ t: 'stands', ...this.standList(plan.trees, poles) });
+    const poles = plan.poles || [], mails = this.builds.mails || [];
+    if (plan.trees.length || poles.length || mails.length) this.emit({ t: 'stands', ...this.standList(plan.trees, poles, mails) });
     this.lines.place(plan, plan.trees.length);
     let segs = generateTree(CFG.TREE_SEED, () => this.world.newId());
     if (!this.flat) segs = this.prune(segs);
@@ -147,7 +147,7 @@ export class Sim {
     const O = obstacles(w, jt.map((g) => ({ a: g.a, b: g.b, r: Math.max(g.r0, g.r1), own: 'job' })));
     const cuts = [];
     if (w.stands) w.stands.list.forEach((st, i) => {
-      if (st.k === 1) return;                                   // a pole has no branches
+      if (st.k) return;                                         // a pole or a mailbox post has no branches
       let n = 0;
       const c = pruneCuts(standSegs(w.stands, st, () => ++n), O, i);
       if (c.length) cuts.push([i, c]);
@@ -157,7 +157,7 @@ export class Sim {
   }
 
   /** The 'stands' event for the planned trees: each stands on the lowest ground round its trunk, so it never floats. */
-  standList(trees, poles = []) {
+  standList(trees, poles = [], mails = []) {
     const g = treeShape({ pitch: CFG.YARD_TREES_PITCH, lean: -1, leanAz: -1 });   // the menu's lean is for the job tree
     delete g.h; delete g.d;
     const low = (x, z, d) => { let y = Infinity; for (let k = 0; k < 8; k++) y = Math.min(y, this.groundY(x + Math.cos(k * Math.PI / 4) * d / 2, z + Math.sin(k * Math.PI / 4) * d / 2)); return y - CFG.ROOT_SINK; };
@@ -165,6 +165,8 @@ export class Sim {
     // a pole stands POLE_HEIGHT above the ground at its middle
     const d = CFG.POLE_DIAMETER;
     for (const [x, z] of poles) { const y = low(x, z, d); list.push([x, +y.toFixed(4), z, 0, +(CFG.POLE_HEIGHT + this.groundY(x, z) - y).toFixed(4), d, 1]); }
+    // a mailbox post: MAIL.SINK into the ground under its foot, so its arm is where its box was put up (D212)
+    for (const m of mails) list.push([m.x, +(m.y - MAIL.SINK).toFixed(4), m.z, 0, MAIL.SINK + MAIL.H, MAIL.POST, 2, m.a, m.num, m.id]);
     return { g, list };
   }
 
@@ -603,6 +605,7 @@ export class Sim {
     if (this.tick % 30 === 15) this.awards.check();
     if (this.tick % 6 === 3) this.awards.lowering();
     if (this.tick % 30 === 0 && this.builds.born.size) this.builds.freezeDue();
+    if (this.tick % 6 === 3) this.builds.supports();          // a mailbox's box falls once its post is sawn out from under it (D212)
     if (this.tick % 30 === 10 && this.drones.bits.size) this.drones.freezeDue();
   }
 

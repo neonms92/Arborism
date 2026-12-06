@@ -24,7 +24,30 @@ import { CFG } from '../config.js';
 const TAU = Math.PI * 2;
 const PAINT = { H: 0.5, W: 0.42, LINE: 0.07, RGB: [1.0, 0.38, 0.0] };   // the X: m tall, m wide (round the bark), stroke width
 const ico = new THREE.IcosahedronGeometry(1, 0).attributes.position;
-const BARK_RGB = [0.42, 0.31, 0.22], POLE_RGB = [0.33, 0.27, 0.22], SEAM_RGB = [0.07, 0.05, 0.04];
+const BARK_RGB = [0.42, 0.31, 0.22], POLE_RGB = [0.33, 0.27, 0.22], SEAM_RGB = [0.07, 0.05, 0.04], POST_RGB = [0.36, 0.23, 0.15];
+const NUM_RGB = [0.8, 0.82, 0.85];      // a mailbox post's house number: silver (D212)
+// Square lumber (seg.sq, D212): the same fibres as round wood, drawn as a square of the same area. Each point of the
+// round section goes to the square by the concentric (Shirley-Chiu) map, which keeps area, so every fibre's share of
+// the square is its share of the circle: no wood is drawn that the fibres do not account for.
+const SQ = Math.sqrt(Math.PI) / 2;
+/** Point (x, y) of a round section, to the square whose first face looks at angle a (from u toward v). */
+export function toSquare(x, y, a) {
+  const r = Math.hypot(x, y); if (r < 1e-12) return [x, y];
+  const th = Math.atan2(y, x) - a, k = Math.round(th / (Math.PI / 2)), ph = th - k * Math.PI / 2;
+  const lx = r * SQ, ly = r * ph * 4 / Math.PI * SQ, c = Math.cos(a + k * Math.PI / 2), s = Math.sin(a + k * Math.PI / 2);
+  return [lx * c - ly * s, lx * s + ly * c];
+}
+// the ring round a square stem: five points along each face, the corners twice (one for each face, so the edges
+// are sharp), as angles from its first face's normal; each point's distance out as a share of the round radius, and
+// the face it is on
+const SQ_RING = (() => {
+  const A = [], F = [], N = [], e = 1e-4, off = [-Math.PI / 4 + e, -Math.PI / 8, 0, Math.PI / 8, Math.PI / 4 - e];
+  for (let j = 0; j < 4; j++) for (const o of off) { A.push(j * Math.PI / 2 + o); F.push(SQ / Math.cos(o)); N.push(j * Math.PI / 2); }
+  A.push(A[0] + TAU); F.push(F[0]); N.push(N[0]);
+  return { n: 20, A, F, N };
+})();
+// house numbers: a 3 x 5 dot font, rows top to bottom, each row's three bits left to right
+const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001010010010', '111101111101111', '111101111001111'];
 const RIDGE = 0.05;        // m between bark ridges round a stem
 // Width of every fibre box in a segment: one width all along, from the radius at its middle (a box cannot taper).
 // The bark is fitted around this, so the two must agree.
@@ -124,23 +147,28 @@ function shapeOf(segs, lod) {
   // directions, normals, grain, and its place along its segment (z, for bending and for which fibres are there).
   const rings = [];
   const ring = (n) => { const r = { p: new Float64Array((n + 1) * 3), e: new Float64Array((n + 1) * 3), nr: null, gx: new Float32Array(n + 1), gy: 0, n }; rings.push(r); return r; };
-  const perp = (c, e1, e2, R, n, ridges, gy) => {
+  // sq: SQ_RING for a square stem (its points where the square is, and each face's own normal), else null
+  const perp = (c, e1, e2, R, n, ridges, gy, sq = null) => {
     const r = ring(n); r.gy = gy;
+    if (sq) r.nr = new Float64Array((n + 1) * 3);
     for (let k = 0; k <= n; k++) {
-      const a = k / n * TAU, ca = Math.cos(a), sa = Math.sin(a);
+      const a = sq ? sq.A[k] : k / n * TAU, ca = Math.cos(a), sa = Math.sin(a), Rk = sq ? R * sq.F[k] : R;
       const e = [e1[0] * ca + e2[0] * sa, e1[1] * ca + e2[1] * sa, e1[2] * ca + e2[2] * sa];
-      r.p.set([c[0] + e[0] * R, c[1] + e[1] * R, c[2] + e[2] * R], k * 3); r.e.set(e, k * 3); r.gx[k] = k / n * ridges;
+      r.p.set([c[0] + e[0] * Rk, c[1] + e[1] * Rk, c[2] + e[2] * Rk], k * 3); r.e.set(e, k * 3); r.gx[k] = a / TAU * ridges;
+      if (sq) { const cn = Math.cos(sq.N[k]), sn = Math.sin(sq.N[k]); r.nr.set([e1[0] * cn + e2[0] * sn, e1[1] * cn + e2[1] * sn, e1[2] * cn + e2[2] * sn], k * 3); }
     }
     return r;
   };
   // the ring where a stem bends from d1 to d2 at J: in the plane halfway between, on both tubes at once
-  const miter = (J, d1, d2, e1, e2, R, n, ridges, gy) => {
+  const miter = (J, d1, d2, e1, e2, R, n, ridges, gy, sq = null) => {
     const r = ring(n), h = nrm([d1[0] + d2[0], d1[1] + d2[1], d1[2] + d2[2]]), dn = Math.max(0.2, dot(d1, h));
     r.gy = gy;
+    if (sq) r.nr = new Float64Array((n + 1) * 3);
     for (let k = 0; k <= n; k++) {
-      const a = k / n * TAU, ca = Math.cos(a), sa = Math.sin(a);
-      const e = [e1[0] * ca + e2[0] * sa, e1[1] * ca + e2[1] * sa, e1[2] * ca + e2[2] * sa], o = R * dot(e, h) / dn;
-      r.p.set([J[0] + e[0] * R - d1[0] * o, J[1] + e[1] * R - d1[1] * o, J[2] + e[2] * R - d1[2] * o], k * 3); r.e.set(e, k * 3); r.gx[k] = k / n * ridges;
+      const a = sq ? sq.A[k] : k / n * TAU, ca = Math.cos(a), sa = Math.sin(a), Rk = sq ? R * sq.F[k] : R;
+      const e = [e1[0] * ca + e2[0] * sa, e1[1] * ca + e2[1] * sa, e1[2] * ca + e2[2] * sa], o = Rk * dot(e, h) / dn;
+      r.p.set([J[0] + e[0] * Rk - d1[0] * o, J[1] + e[1] * Rk - d1[1] * o, J[2] + e[2] * Rk - d1[2] * o], k * 3); r.e.set(e, k * 3); r.gx[k] = a / TAU * ridges;
+      if (sq) { const cn = Math.cos(sq.N[k]), sn = Math.sin(sq.N[k]); r.nr.set([e1[0] * cn + e2[0] * sn, e1[1] * cn + e2[1] * sn, e1[2] * cn + e2[2] * sn], k * 3); }
     }
     return r;
   };
@@ -153,20 +181,22 @@ function shapeOf(segs, lod) {
 
   for (const s0 of segs) {
     if (prevOf.has(s0.id)) continue;               // not the first segment of its stem
-    const g0 = G.get(s0.id), n = sidesFor(g0.R(0)), ridges = Math.max(3, Math.round(TAU * g0.R(0) / RIDGE));
-    const shade = 0.85 + ((s0.id * 37) % 10) / 60, bc = s0.pl ? POLE_RGB : BARK_RGB, rgb = [bc[0] * shade, bc[1] * shade, bc[2] * shade];
+    const sq = s0.sq !== undefined ? SQ_RING : null;
+    const g0 = G.get(s0.id), n = sq ? sq.n : sidesFor(g0.R(0)), ridges = Math.max(3, Math.round(TAU * g0.R(0) / RIDGE));
+    const shade = 0.85 + ((s0.id * 37) % 10) / 60, bc = s0.pl ? POLE_RGB : sq ? POST_RGB : BARK_RGB, rgb = [bc[0] * shade, bc[1] * shade, bc[2] * shade];
     let e1 = g0.u, e2 = cross(g0.ax, e1), arc = 0;
+    if (sq) { const ca = Math.cos(s0.sq), sa = Math.sin(s0.sq); e1 = nrm([g0.u[0] * ca + e2[0] * sa, g0.u[1] * ca + e2[1] * sa, g0.u[2] * ca + e2[2] * sa]); e2 = cross(g0.ax, e1); }
     const kind = kindOf(s0), par = byId.get(s0.parent);
     let first;
     if (kind) {
       // a branch: its tube starts inside its parent, at the parent's axis where the branch leaves it (its knot)
       const J = par.b, d = Math.max(0, dot(sub(s0.a, J), g0.ax));
-      const knot = perp(J, e1, e2, g0.R(0) * 0.7, n, ridges, -d);
+      const knot = perp(J, e1, e2, g0.R(0) * 0.7, n, ridges, -d, sq);
       knot.z = 0; knot.inside = true;
-      first = perp(s0.a, e1, e2, g0.R(0), n, ridges, 0); first.z = 0;
+      first = perp(s0.a, e1, e2, g0.R(0), n, ridges, 0, sq); first.z = 0;
       quads.push([s0, knot, first, 0, 0, rgb, null, true]);
       junctions.push([par, s0, kind]);
-    } else first = perp(s0.a, e1, e2, g0.R(0), n, ridges, 0), first.z = 0;
+    } else first = perp(s0.a, e1, e2, g0.R(0), n, ridges, 0, sq), first.z = 0;
     let s = s0, prev = first;
     for (;;) {
       const g = G.get(s.id), L = g.L, nx = nextOf.get(s.id);
@@ -184,7 +214,7 @@ function shapeOf(segs, lod) {
       const list = [...zs].sort((a, b) => a - b);
       const owners = new Int32Array(n);
       for (let k = 0; k < n; k++) {
-        const a = (k + 0.5) / n * TAU;
+        const a = sq ? (sq.A[k] + sq.A[k + 1]) / 2 : (k + 0.5) / n * TAU;
         owners[k] = ownerAt(g, nrm([e1[0] * Math.cos(a) + e2[0] * Math.sin(a), e1[1] * Math.cos(a) + e2[1] * Math.sin(a), e1[2] * Math.cos(a) + e2[2] * Math.sin(a)]));
       }
       let z0 = 0;
@@ -192,8 +222,8 @@ function shapeOf(segs, lod) {
         let r;
         if (z >= L - 1e-9 && nx) {
           const gn = G.get(nx.id);
-          r = miter(s.b, g.ax, gn.ax, e1, e2, Math.max(g.R(L), gn.R(0)), n, ridges, arc + L);
-        } else r = perp([s.a[0] + g.ax[0] * z, s.a[1] + g.ax[1] * z, s.a[2] + g.ax[2] * z], e1, e2, g.R(z), n, ridges, arc + z);
+          r = miter(s.b, g.ax, gn.ax, e1, e2, Math.max(g.R(L), gn.R(0)), n, ridges, arc + L, sq);
+        } else r = perp([s.a[0] + g.ax[0] * z, s.a[1] + g.ax[1] * z, s.a[2] + g.ax[2] * z], e1, e2, g.R(z), n, ridges, arc + z, sq);
         r.z = z;
         quads.push([s, prev, r, z0, z, rgb, owners, false]);
         prev = r; z0 = z;
@@ -352,6 +382,9 @@ export function woodInto(segs, mark = null, lod = 0, cache = null) {
     if (s) paintX(s, G.get(s.id), mark, ownerAt, there, { pos, col, nor, grn, barkSpan });
   }
 
+  // ---- house numbers painted down a square post's side faces (D212), where its wood still is ----
+  for (const s of segs) if (s.lb && s.sq !== undefined) paintNumber(s, G.get(s.id), ownerAt, there, { pos, col, nor, grn, barkSpan });
+
   for (const s of segs) if (s.leaf > 0) {
     const r = 0.3 + s.leaf * 0.18;
     leafSeg.push(s.id, lpos.length / 3, ico.count);
@@ -366,6 +399,34 @@ function onSeg(s, c) {
   const ax = segAxis(s), L = segLen(s), r = s.r0 + (s.r1 - s.r0) * t;
   const d = [c[0] - s.a[0] - ax[0] * t * L, c[1] - s.a[1] - ax[1] * t * L, c[2] - s.a[2] - ax[2] * t * L];
   return Math.hypot(d[0], d[1], d[2]) < r / 3;
+}
+
+/**
+ * A house number (s.lb = [text, m from the segment's base to the top of its first digit, normal of one side face
+ * x, y, z]) down both side faces of a square stem, one digit under the next, each dot a small square of silver
+ * paint just off the face. Dots past the segment's ends are left to the next segment (which has the same number).
+ */
+function paintNumber(s, g, ownerAt, there, out) {
+  const { ax, L } = g, [text, top, nx, ny, nz] = s.lb, D = 0.075, GAP = 0.02, dot3 = D / 5, w = dot3 * 0.92;
+  for (const sg of [1, -1]) {
+    const n = nrm([nx * sg, ny * sg, nz * sg]), t = cross(ax, n), own = ownerAt(g, n);
+    let z0 = top;
+    for (const ch of text) {
+      const bits = DIGITS[ch.charCodeAt(0) - 48];
+      if (bits) for (let row = 0; row < 5; row++) for (let col = 0; col < 3; col++) {
+        if (bits[row * 3 + col] !== '1') continue;
+        const zc = z0 - (row + 0.5) * dot3;
+        if (zc < 0 || zc > L || !there(s, own, zc, L)) continue;
+        const h = g.R(zc) * SQ + 0.002, xc = (col - 1) * dot3;      // (t turns with the face: left to right from either side)
+        const C = [s.a[0] + ax[0] * zc + n[0] * h + t[0] * xc, s.a[1] + ax[1] * zc + n[1] * h + t[1] * xc, s.a[2] + ax[2] * zc + n[2] * h + t[2] * xc];
+        const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [C[0] + t[0] * a * w / 2 + ax[0] * b * w / 2, C[1] + t[1] * a * w / 2 + ax[1] * b * w / 2, C[2] + t[2] * a * w / 2 + ax[2] * b * w / 2]);
+        out.barkSpan.push(s.id, out.pos.length / 3, Math.max(0, (zc - w / 2) / L), Math.min(1, (zc + w / 2) / L));
+        const idx = sg > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+        for (const i of idx) { out.pos.push(...q[i]); out.nor.push(...n); out.grn.push(0, 0); out.col.push(...NUM_RGB); }
+      }
+      z0 -= D + GAP;
+    }
+  }
 }
 
 function paintX(s, g, mark, ownerAt, there, out) {
@@ -450,9 +511,12 @@ export function cutFaces(segs, rooted = false) {
       const vert = (x, y) => {
         // corners at the rim go out to the bark's own radius, so the face meets the bark instead of stepping
         const rc = Math.hypot(x, y); if (rc > R * 0.999) { x *= Rs / rc; y *= Rs / rc; }
-        P.p3(c[0] + u[0] * x + v[0] * y, c[1] + u[1] * x + v[1] * y, c[2] + u[2] * x + v[2] * y);
+        let px = x, py = y;
+        // square lumber: the same cells, on the square (D212), its growth rings round the pith as sawn lumber shows them
+        if (s.sq !== undefined) [px, py] = toSquare(x, y, s.sq);
+        P.p3(c[0] + u[0] * px + v[0] * py, c[1] + u[1] * px + v[1] * py, c[2] + u[2] * px + v[2] * py);
         Nn.p3(ax[0] * e.dir, ax[1] * e.dir, ax[2] * e.dir);
-        FC.p2(x, y); FC.p2(rings, cellW);
+        FC.p2(px, py); FC.p2(rings, cellW);
         K1.p2(ka[0], ka[1]); K1.p2(ka[2], ka[3]); K2.p2(ka[4], ka[5]); K2.p2(ka[6], kn.length > 0 ? 1 : 0);
         K3.p2(kb[0], kb[1]); K3.p2(kb[2], kb[3]); K4.p2(kb[4], kb[5]); K4.p2(kb[6], kn.length > 1 ? 1 : 0);
         nv++;
