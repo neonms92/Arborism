@@ -400,7 +400,7 @@ export const CFG = {
   BAG_PRICE_L: 1,          // $ per litre a water bag could hold (BAG_MAX), paid when it bursts (D192)
   WATER_PRICE_GAL: 0.01,   // $ per US gallon (3.785 L) of hydrant water through a fire hose, sprayed or into a bag (D192, D202)
   FOUNTAIN_PRICE_S: 4,     // $ per second a broken hydrant's fountain runs ($1 every quarter second, owner, D203)
-  HYDRANT_COST: 3500,
+  HYDRANT_COST: 3500,      // $ to replace a broken fire hydrant (D202)
   // Buried utilities (D218): water and gas mains under each street, services to each house
   PIPE_DEPTH_GS: 0.45,     // m deep: gas service to a house
   PIPE_DEPTH_GM: 0.9,      // m deep: gas main under the street's pole side
@@ -425,7 +425,10 @@ export const CFG = {
   DETECT_R: 0.5,           // m: metal detector signal falls e-fold (squared) this far off a pipe...
   DETECT_DEPTH: 2,         // ...and to nothing for a pipe this deep under the coil
   FLAG_COUNT: 30,          // yard flags in the detector case
-  FLAG_EVERY: 3,           // m: "Called Before You Dug" needs a flag within this of every point of every line near the tree      // $ to replace a broken fire hydrant (D202)
+  DUG_FLAGS: 3,            // "Called Before You Dug": this many water flags and this many gas flags planted... (owner, D219)
+  DUG_APART: 0.5,          // ...each at least this far (m) from every other flag of its colour that counts
+  SERVICE_ANGLE: 0.52,     // rad: a service line leaves its main up to this far off square to the street, either way (D219)
+  SERVICE_JOG: 1.5,        // m: and bends once on the way in, up to this far off the straight line
   GOE_PRICE: 480,          // $ a printed G.O.E. costs; one the truck takes back is refunded in full (D192)
   // --- breakable structures (sim/builds.js): the shed; rigid until hit hard enough, then loose boards ---
   SHED_BREAK_F: 25000,     // N of contact force from wood in one tick that breaks a module (the shed) apart

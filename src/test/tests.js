@@ -2487,7 +2487,14 @@ export const TESTS = [
       sim.divots.dig([0, 0], [1, 0], 0.3, 0.9, -1);
       await ctx.run(1);
       const P0 = w.pipes.list.find((x) => x.id === id0), P1 = w.pipes.list.find((x) => x.id === id1), t1 = q.body.translation();
-      return { broke: !!P0.x, other: !!P1.x, leaking: !!P0.f, inj: q.inj, moved: +Math.hypot(t1.x - x0, t1.z - z0).toFixed(2),
+      // Called Before You Dug (D219): DUG_FLAGS of each colour, DUG_APART from their own colour; closer ones don't count
+      const plant = (c, step) => { for (let i = 0; i < CFG.DUG_FLAGS; i++) sim.emit({ t: 'flag', id: w.newId(), p: [-4 + i * step, 0, 6 + (c === 'g' ? 1 : 0)], c }); };
+      plant('w', CFG.DUG_APART * 0.6); plant('g', CFG.DUG_APART * 1.2);
+      const close = sim.pipes.flagged();
+      for (const f of [...w.pipes.flags]) sim.emit({ t: 'flag', id: f.id, del: 1 });
+      plant('w', CFG.DUG_APART * 1.2); plant('g', CFG.DUG_APART * 1.2);
+      const apart = sim.pipes.flagged();
+      return { close, apart, broke: !!P0.x, other: !!P1.x, leaking: !!P0.f, inj: q.inj, moved: +Math.hypot(t1.x - x0, t1.z - z0).toFixed(2),
         jet: !!(sim.pipes.aux() && sim.pipes.aux().j.length), fount: sim.water.founts.has(id0), over: +over.toFixed(3), off: +off.toFixed(3), HOW: p.HOW };
     },
     judge: (m) => [
@@ -2497,6 +2504,8 @@ export const TESTS = [
         : is('water: a fountain runs', m.fount, m.fount),
       ge('the metal detector reads strong over the line', m.over, 0.6),
       le('...and weak 1.5 m off it', m.off, 0.1),
+      is('Called Before You Dug: not with water flags closer than DUG_APART', !m.close, m.close),
+      is('...yes once both colours have DUG_FLAGS spread out', m.apart, m.apart),
     ],
     view: (p) => ({ target: [0, 1, 0], dist: 7, yaw: 0.6, pitch: 0.3 }),
   },

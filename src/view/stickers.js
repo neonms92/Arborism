@@ -332,9 +332,9 @@ export function stickerInfo(k, t = 0) {
     case 'drone': return { name: 'Sorry, Drone!', desc: 'Your camera drone flew into something and broke this job.' };
     case 'ground': return { name: 'Sorry, Ground!', desc: `You cracked $${CFG.STICKER_GROUND} or more of pavers, driveway or street this job, landing hard on it or with wood, a chipper or a loader you sent.` };
     case 'prince': return { name: 'Good night, sweet prince', desc: 'You put a switched-off G.O.E. on the log truck, and he was taken away.' };
-    case 'waterline': return { name: 'Sorry, Water Line!', desc: 'Wood you sent, or a stump you ripped out, broke a water line under the ground. Up it came.' };
-    case 'gasline': return { name: 'Sorry, Gas Line!', desc: 'Wood you sent, or a stump you ripped out, broke a gas line under the ground, and it caught fire.' };
-    case 'dug': return { name: 'Called Before You Dug', desc: `The job reached 100% with every buried line near the tree marked with a yard flag at least every ${CFG.FLAG_EVERY} m, and none broken.` };
+    case 'waterline': return { name: 'Sorry, Water!', desc: 'Wood you sent, or a stump you ripped out, broke a water line under the ground. Up it came.' };
+    case 'gasline': return { name: 'Sorry, Gas!', desc: 'Wood you sent, or a stump you ripped out, broke a gas line under the ground, and it caught fire.' };
+    case 'dug': return { name: 'Called Before You Dug', desc: `With the metal detector, ${CFG.DUG_FLAGS} blue water flags and ${CFG.DUG_FLAGS} yellow gas flags were planted this job, each at least ${CFG.DUG_APART} m from the others of its colour.` };
     case 'fulfilled': return { name: 'Purpose Fulfilled', desc: 'You fed a G.O.E. into the chipper. His hard hat came out.' };
     case 'print': return { name: 'Fresh print', desc: 'You printed a G.O.E. on the log truck\'s printer this job.' };
     case 'wreck': return { name: 'Sorry, Chipper!', desc: 'Wood you sent wrecked a chipper this job.' };

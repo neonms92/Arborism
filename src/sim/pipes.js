@@ -12,8 +12,8 @@
 //     it or puts it back. Held, its ring sweeps the ground DET_AHEAD in front and the prompt shows what it reads;
 //     {interact} plants a yard flag at the ring (blue over water, yellow over gas, white when unsure), or picks up the
 //     flag looked at. FLAG_COUNT flags in all.
-//   - "Called Before You Dug": everyone gets it at the 100% when no line broke this job and every line within one tree
-//     height of the job tree has a flag on it every FLAG_EVERY metres (sim/awards.js asks flagged()).
+//   - "Called Before You Dug": everyone here gets it once DUG_FLAGS blue and DUG_FLAGS yellow flags are planted, each
+//     DUG_APART from the others of its colour (D219; sim/awards.js asks flagged()).
 
 import { CFG, INJ } from '../config.js';
 import { rng } from '../model/yards.js';
@@ -64,18 +64,30 @@ export class Pipes {
       const toW = (lx, lz) => [b.p[0] + c * lx + s * lz, b.p[2] - s * lx + c * lz];
       const front = toW(0, D), m = mainNear(front[1]); if (!m) return;
       const st = m.st, edge = front[1] > (st.z0 + st.z1) / 2 ? st.z1 : st.z0, inward = front[1] > edge ? 1 : -1;
-      // water: across from the main to a meter lid 1 m inside the lot, then on to the front wall
+      // (D219) a service leaves its main up to SERVICE_ANGLE off square to the street, and bends once on the way, up to
+      // SERVICE_JOG off the straight line; mx: where on the main it starts, for a run inward to x at depth dz from it
+      const lean = (x, dz) => Math.max(-half, Math.min(half, x + Math.tan((R() * 2 - 1) * Math.max(0, CFG.SERVICE_ANGLE)) * Math.abs(dz)));
+      const bend = (k, a, b) => {
+        const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), t = 0.3 + R() * 0.4;
+        const off = (R() * 2 - 1) * Math.min(Math.max(0, CFG.SERVICE_JOG), L * Math.tan(Math.max(0, CFG.SERVICE_ANGLE)) * Math.min(t, 1 - t));
+        if (L < 1 || Math.abs(off) < 0.05) { add(k, a, b); return; }
+        const m = [a[0] + dx * t - dz / L * off, a[1] + dz * t + dx / L * off];
+        add(k, a, m); add(k, m, b);
+      };
+      // water: from the main to a meter lid 1 m inside the lot, then on to the front wall
       const lx = Math.max(-half, Math.min(half, front[0] + (R() * 2 - 1) * 2)), lz = edge + inward * 1;
-      const entry = toW(Math.max(-W + 0.5, Math.min(W - 0.5, (lx - b.p[0]) * c - (lz - b.p[2]) * s)), D);
-      add('ws', [lx, m.zw], [lx, lz]); add('ws', [lx, lz], entry);
+      const entry = toW(Math.max(-W + 0.5, Math.min(W - 0.5, (lx - b.p[0]) * c - (lz - b.p[2]) * s + (R() * 2 - 1) * 2)), D);
+      bend('ws', [lean(lx, lz - m.zw), m.zw], [lx, lz]); bend('ws', [lx, lz], entry);
       lids.push([r3(lx), r3(lz)]);
-      // gas: from the main straight to a meter on the front wall, 0.6 m in from a corner (not a cut-away one)
+      // gas: to a meter on a side wall 0.6 m back from the front corner (not facing the street, owner D219; not a
+      // cut-away corner), round the corner from a point off it in front
       const cut = b.h.cut, frontRow = b.h.nz - 1;
       let side = R() < 0.5 ? -1 : 1;
       if (cut && cut[1] === frontRow && cut[0] === (side < 0 ? 0 : b.h.nx - 1)) side = -side;
-      const mp = toW(side * (W - 0.6), D + 0.08), gx = mp[0] + (R() * 2 - 1) * 3;
-      add('gs', [gx, m.zg], mp);
-      meters.push([r3(mp[0]), r3(sim.groundY(mp[0], mp[1])), r3(mp[1]), r3(yaw)]);
+      const mp = toW(side * (W + 0.08), D - 0.6), k = toW(side * (W + 0.5 + R() * 0.8), D + 0.5 + R() * 1.5);
+      bend('gs', [lean(k[0], k[1] - m.zg), m.zg], k); add('gs', k, mp);
+      const myaw = yaw + side * Math.PI / 2;
+      meters.push([r3(mp[0]), r3(sim.groundY(mp[0], mp[1])), r3(mp[1]), r3(myaw)]);
     });
     sim.emit({ t: 'pipes', list: out, lids, meters });
   }
@@ -189,21 +201,16 @@ export class Pipes {
     return '';
   }
 
-  /** Is every line within one tree height of the job tree flagged every FLAG_EVERY m, and none broken this job? */
+  /** "Called Before You Dug" (owner, D219): DUG_FLAGS blue (water) and DUG_FLAGS yellow (gas) flags planted, each at
+   *  least DUG_APART from the others of its colour that count (white flags never count). */
   flagged() {
-    const P = this.P; if (P.hit || !P.list.length) return false;
-    const R = CFG.TREE_HEIGHT, step = Math.max(0.5, CFG.FLAG_EVERY), ok = (x, z) => P.flags.some((f) => Math.hypot(f.p[0] - x, f.p[2] - z) <= Math.max(1, step / 2));
-    let any = false;
-    for (const p of P.list) {
-      const L = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]), n = Math.max(1, Math.ceil(L / step));
-      for (let i = 0; i <= n; i++) {
-        const x = p.a[0] + (p.b[0] - p.a[0]) * i / n, z = p.a[1] + (p.b[1] - p.a[1]) * i / n;
-        if (Math.hypot(x, z) > R) continue;
-        any = true;
-        if (!ok(x, z)) return false;
-      }
-    }
-    return any;
+    const P = this.P, need = Math.max(1, Math.round(CFG.DUG_FLAGS)), gap = Math.max(0, CFG.DUG_APART);
+    const spread = (c) => {
+      const kept = [];
+      for (const f of P.flags) if (f.c === c && kept.every((k) => Math.hypot(k.p[0] - f.p[0], k.p[2] - f.p[2]) >= gap)) kept.push(f);
+      return kept.length >= need;
+    };
+    return spread('w') && spread('g');
   }
 }
 
