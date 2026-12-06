@@ -4441,3 +4441,7 @@ every load, and pick by the current date.
   world's); words are shown lower case like every seed; New picks another day's Word of the Day at random instead
   of a made-up word (made-up words remain the fallback when the list lacks a day); the seed box takes 48 characters
   (some entries are phrases); random made-up seeds keep D82's filter as it was.
+
+## D215 — Retaining walls on 25 % of ledges (2026-12-06)
+
+Owner's ask: reduce the retaining wall frequency from 75 % to 25 %. `TERRAIN_WALLS` default 0.75 → 0.25 (still one roll per whole ledge, D205). Tab menu → Ground still sets it.
