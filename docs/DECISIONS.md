@@ -4331,3 +4331,23 @@ Host only; clients see it through the zap event, the toast and the player's inju
 voltage; the stream radius 3 cm; the player is thrown away from the point on the wire, as with a touch; the jet is not
 stopped by the wire. FM-74 HOW 4 (a phase across the jet: one shock) and HOW 5 (the neutral: none).
 
+
+## D213 — The default world seed is Wiktionary's Word of the Day (2026-12-06)
+
+Owner: use Wiktionary's Word of the Day for seeds, preloaded into the repo (366 of them) rather than fetched on
+every load, and pick by the current date.
+- *The list.* `src/model/wotd.js`, one word per month-day ('MM-DD'), Feb 29 included. Made by
+  `node tools/fetch-wotd.mjs [year]` from the day pages ("Wiktionary:Word of the day/2025/March 6") through the
+  MediaWiki API; the headword is the first argument of their `{{WOTD}}` template. It takes the given year (default:
+  this one); a day not shown yet comes from the year before; Feb 29 from the latest leap year. Run it again to
+  refresh. The game makes no network call.
+- *Filter.* D82's rude-word filter matches its stems anywhere, which is fine for made-up words but rejects about
+  half of real ones ("title", "world", "therapist", "anchor": 20 of 39 sample words). Dictionary words go through
+  `isCleanWord` instead: a word fails only if one of its words, normalised the same way, *is* a listed stem
+  ("cock", "tit"). A failing day takes that day's word from an earlier year; the script prints each swap.
+- *Credit.* Wiktionary's text is CC BY-SA 4.0: the credit is in `wotd.js`, the README and the lobby seed box's
+  tooltip.
+- **My choices (unreviewed):** the date is the player's *local* date (the host's, since the host's seed is the
+  world's); words are shown lower case like every seed; New picks another day's Word of the Day at random instead
+  of a made-up word (made-up words remain the fallback when the list lacks a day); the seed box takes 48 characters
+  (some entries are phrases); random made-up seeds keep D82's filter as it was.
