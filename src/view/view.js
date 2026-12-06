@@ -41,6 +41,7 @@ import { GOE_NAME, GOE_COLOR } from '../model/loader.js';
 import { DroneView } from './drone.js';
 import { WaterView } from './water.js';
 import { DivotsView } from './divots.js';
+import { PipesView } from './pipes.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _c = new THREE.Color();
@@ -116,6 +117,7 @@ export class View {
     this.linesView = new LinesView(this.scene, world, this);       // power lines, and the flash when one snaps
     this.zonesView = new ZonesView(this.scene);                     // rings where fibre zones form, kerf debug labels (D159)
     this.lampsView = new LampsView(this.scene, world, this);       // streetlights, porch lights and windows at night
+    this.pipesView = new PipesView(this.scene, this, world);     // buried utilities: lids, meters, flags, gas flames, the metal detector (D218)
     this.waterView = new WaterView(this.scene, this, world);     // tether ropes, water bags, the spigot and its hose (D187)
     this.droneView = new DroneView(this.scene, this);              // camera drones in the air, and buildings faded out of a drone's preset view
     // flying your drone (main.js sets these from src/drone.js): the camera's pose {p, yaw, pitch, fov} or null,
@@ -187,6 +189,7 @@ export class View {
     this.lampsView.onEvent(ev);
     this.weedsView.onEvent(ev);
     this.waterView.onEvent(ev);
+    this.pipesView.onEvent(ev);
     switch (ev.t) {
       case 'reset':
         for (const id of [...this.pieces.keys()]) this.dropPiece(id);
@@ -640,6 +643,7 @@ export class View {
       fp.quaternion.copy(this.camera.quaternion).multiply(_fpTilt);
     }
     this.waterView.update(dt, aux, me, this.camera, !this.droneCam && !!mePos);
+    this.pipesView.update(dt, aux);
     this.adaptDraw();
     this.sky.update(dt, aux, this.camera);
     this.scene.background.copy(this.sky.color); this.fog.color.copy(this.sky.color);

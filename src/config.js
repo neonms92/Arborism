@@ -103,12 +103,11 @@ export const CFG = {
   GROUND_LEN: 0.1,         // m: ...growing e-fold for every this much deeper the buried part is
   GROUND_DAMP: 30,         // 1/s: a body loses velocity at this rate times the share of its wood that is underground
   GROUND_V_MAX: 1.5,       // m/s: the ground never throws wood up faster than this
-  SOIL_Q: 1e6,             // Pa: how hard soil resists wood driven into it; a blow digs as deep as its energy / (this x the area that strikes) (D209)
-  SOIL_GIVE: 0.02,         // m the soil gives before it is dug: wood lying within this of level strikes with all its length at once
-  SOIL_Q_PAVED: 5,         // x SOIL_Q under pavers and driveway slabs (they are not dug: they crack, sim/pavers.js)
-  SOIL_Q_ASPHALT: 8,       // x SOIL_Q under street asphalt
-  DIVOT_MIN: 0.03,         // m: a blow that digs at least this deep into bare ground leaves a divot
-  DIVOT_SPREAD: 0.5,       // m of soil thrown up round a divot, per m it is deep
+  DIVOT_P: 5e5,            // Pa: a blow on bare ground leaves a divot when its force / the area that strikes reaches this; all or nothing (D218)
+  DIVOT_T: 0.02,           // s a blow takes to stop: its force is the momentum it brings (effective mass x closing speed) / this
+  SOIL_GIVE: 0.02,         // m the soil gives: wood lying within this of level strikes with all its length at once
+  DIVOT_PAD: 0.08,         // m a divot reaches past the wood that struck it, round its head
+  DIVOT_CLODS: 5,          // dirt clods thrown up by a divot; they settle and freeze like debris
   DIVOT_KEEP: 300,         // divots kept in the world; the oldest go first
   DEBRIS_MASS: 2,          // kg, pieces lighter than this are removed...
   DEBRIS_LIFE: 10,         // ...this many seconds after creation
@@ -401,7 +400,32 @@ export const CFG = {
   BAG_PRICE_L: 1,          // $ per litre a water bag could hold (BAG_MAX), paid when it bursts (D192)
   WATER_PRICE_GAL: 0.01,   // $ per US gallon (3.785 L) of hydrant water through a fire hose, sprayed or into a bag (D192, D202)
   FOUNTAIN_PRICE_S: 4,     // $ per second a broken hydrant's fountain runs ($1 every quarter second, owner, D203)
-  HYDRANT_COST: 3500,      // $ to replace a broken fire hydrant (D202)
+  HYDRANT_COST: 3500,
+  // Buried utilities (D218): water and gas mains under each street, services to each house
+  PIPE_DEPTH_GS: 0.45,     // m deep: gas service to a house
+  PIPE_DEPTH_GM: 0.9,      // m deep: gas main under the street's pole side
+  PIPE_DEPTH_WS: 1.0,      // m deep: water service to a house
+  PIPE_DEPTH_WM: 1.5,      // m deep: water main under the street's hydrant side
+  PIPE_DEPTH_WL: 1.5,      // m deep: lateral from the water main to a hydrant
+  PIPE_DEPTH_VAR: 0.15,    // each run's depth varies by up to this share either way
+  PIPE_COST_GS: 4000,      // $ to repair a broken gas service
+  PIPE_COST_WS: 2500,      // $ to repair a broken water service
+  PIPE_COST_GM: 30000,     // $ to repair a broken gas main
+  PIPE_COST_WM: 20000,     // $ to repair a broken water main or hydrant lateral
+  LEAK_H_SERVICE: 4,       // m high: fountain from a broken water service
+  LEAK_Q_SERVICE: 3,       // L/s it runs
+  LEAK_H_MAIN: 15,         // m high: fountain from a broken water main
+  LEAK_Q_MAIN: 120,        // L/s it runs
+  GAS_H_SERVICE: 3,        // m high: flame from a broken gas service
+  GAS_H_MAIN: 10,          // m high: flame from a broken gas main
+  GAS_T: 120,              // s the gas company takes to close the valve...
+  GAS_SHUT: 20,            // ...over this many seconds
+  GAS_PRICE_S_GS: 2,       // $ per second a gas service burns
+  GAS_PRICE_S_GM: 10,      // $ per second a gas main burns
+  DETECT_R: 0.5,           // m: metal detector signal falls e-fold (squared) this far off a pipe...
+  DETECT_DEPTH: 2,         // ...and to nothing for a pipe this deep under the coil
+  FLAG_COUNT: 30,          // yard flags in the detector case
+  FLAG_EVERY: 3,           // m: "Called Before You Dug" needs a flag within this of every point of every line near the tree      // $ to replace a broken fire hydrant (D202)
   GOE_PRICE: 480,          // $ a printed G.O.E. costs; one the truck takes back is refunded in full (D192)
   // --- breakable structures (sim/builds.js): the shed; rigid until hit hard enough, then loose boards ---
   SHED_BREAK_F: 25000,     // N of contact force from wood in one tick that breaks a module (the shed) apart
@@ -486,6 +510,9 @@ export const CFG = {
   SHOCK_KNOCK: 5,          // m/s a shock throws you away from the line
   SHOCK_LIFT: 2.5,         // m/s up as well
   LINE_DEAD_T: 30,         // s after a line first comes down until it stops sparking (it still shocks)
+  BURN_KNOCK: 5,           // m/s a gas flame throws you away from it (burns harm like a shock, owner, D218)
+  BURN_LIFT: 2.5,          // m/s up as well
+  BURN_AGAIN: 1.5,         // s after a burn before the same player can be burnt again
   SHOCK_AGAIN: 1.5,        // s after a shock before the same player can be shocked again
   // the camera drone (src/drone.js, D145, D146): a spectator / scouting camera flown from a remote. It comes out of a case
   // in the pilot's colour; {drone} parks it (it hovers, the pilot plays on) and flies it again
@@ -575,6 +602,8 @@ export const DRONE_BITS = [
   [[0.0125, 0.009, 0.11], 0.04, 'paint'], [[0.0125, 0.009, 0.11], 0.04, 'paint'], [[0.0125, 0.009, 0.11], 0.04, 'paint'], [[0.0125, 0.009, 0.11], 0.04, 'paint'],   // the arms
   [[0.1, 0.003, 0.011], 0.01, 'prop'], [[0.1, 0.003, 0.011], 0.01, 'prop'],   // two rotor blades
 ];
+/** A dirt clod a divot throws up (D218): half sizes (m), mass (kg), colour (the uprooted stump's dirt, view/loader.js). */
+export const DIRT_CLOD = [[0.04, 0.028, 0.034], 0.12, 0x5a3d26];
 export const INJ = { OK: 0, SHAKEN: 1, HURT: 2, DOWN: 3 };
 export const INJ_NAME = ['ok', 'shaken', 'HURT', 'DOWN'];
 export const MODE = { GROUND: 0, CLIMB: 1, ROPE: 2, DRIVE: 3, CLAW: 4, SEAT: 5 };   // SEAT: on the stool on the log truck (sim/goe.js, D170)   // DRIVE: on the grapple loader's platform; CLAW: held in its claw (sim/loader.js)

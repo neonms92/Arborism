@@ -1,6 +1,7 @@
 // Draws the grapple loader (a skid steer: its chassis, wheels, arms and over-and-under claw) and the log truck with the wood hauled so far
 // (shapes from model/loader.js), posed from the snapshots and aux. No game rules.
 
+import { DET_CASE } from '../model/pipes.js';
 import * as THREE from 'three';
 import { groundY } from '../model/terrain.js';
 import { LOADER, TRUCK, LOADER_BODY_ID, armTip } from '../model/loader.js';
@@ -135,6 +136,12 @@ export class LoaderView {
     box({ c: [D.c[0], D.c[1], D.c[2] - D.h[2] - 0.01], h: [D.h[0] - 0.03, D.h[1] - 0.03, 0.012] }, M.red);
     box({ c: [D.c[0], D.c[1] + D.h[1] * 0.45, D.c[2] - D.h[2] - 0.05], h: [D.h[0] * 0.6, 0.018, 0.018] }, M.grey);
     for (const s of [-1, 1]) box({ c: [D.c[0] + s * D.h[0] * 0.6, D.c[1] + D.h[1] * 0.45, D.c[2] - D.h[2] - 0.03], h: [0.015, 0.015, 0.025] }, M.grey);
+    // the metal detector's case under the passenger side (D218): a steel box with a yellow front, a stripe and a handle
+    const C = DET_CASE, yel = new THREE.MeshLambertMaterial({ color: 0xe8b81c });
+    box(C, M.steel);
+    box({ c: [C.c[0], C.c[1], C.c[2] + C.h[2] + 0.01], h: [C.h[0] - 0.03, C.h[1] - 0.03, 0.012] }, yel);
+    box({ c: [C.c[0], C.c[1] - C.h[1] * 0.3, C.c[2] + C.h[2] + 0.024], h: [C.h[0] - 0.06, 0.02, 0.004] }, M.dark);
+    box({ c: [C.c[0], C.c[1] + C.h[1] * 0.45, C.c[2] + C.h[2] + 0.05], h: [C.h[0] * 0.5, 0.018, 0.018] }, M.grey);
     for (const m of parts) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
     this.printer = new PrinterView(g, M);   // the G.O.E. printer between the bed and the cab (D167)
     this.logs = new THREE.Group(); g.add(this.logs);

@@ -17,6 +17,7 @@ import { Rope } from './rope.js';
 import { Structure } from './structure.js';
 import { Pavers } from './pavers.js';
 import { Divots } from './divots.js';
+import { Pipes } from './pipes.js';
 import { Damage } from './damage.js';
 import { Chippers } from './chipper.js';
 import { Bins } from './bin.js';
@@ -94,6 +95,7 @@ export class Sim {
     world.on((ev, info) => this.onEvent(ev, info));
     this.players = new Players(this);
     this.pavers = new Pavers(this);   // needs the ground collider and nothing else yet
+    this.pipes = new Pipes(this);     // buried water and gas lines, the metal detector, yard flags (D218)
     this.divots = new Divots(this);   // holes wood digs landing hard (D209): reads what pavers saw touch the ground
     this.rope = new Rope(this);
     this.structure = new Structure(this);
@@ -124,6 +126,7 @@ export class Sim {
     const poles = plan.poles || [], mails = this.builds.mails || [];
     if (plan.trees.length || poles.length || mails.length) this.emit({ t: 'stands', ...this.standList(plan.trees, poles, mails) });
     this.lines.place(plan, plan.trees.length);
+    this.pipes.plan = plan;               // (the houses' specs, for their service lines: laid out once the hydrants are up)
     let segs = generateTree(CFG.TREE_SEED, () => this.world.newId());
     if (!this.flat) segs = this.prune(segs);
     // the job tree is marked with an orange X, sprayed on the side facing its street (not on flat ground: the engine tests)
@@ -569,6 +572,7 @@ export class Sim {
     this.contactRaw.clear();
 
     this.rope.step(dt);          // rope first: the saw and the fibres both need this tick's rope state
+    this.pipes.step(dt);         // buried lines: laid out after the hydrants, gas flames burn (D218)
     this.water.step(dt);         // tether ropes: the water bags' weight is a load on the wood (D187)
     this.lines.step(dt);         // power lines: their pull is a load on standing poles, and a force on loose wood
     this.goe.step(dt);           // G.O.E. writes his input as a person's arrives: before the players move
@@ -707,6 +711,6 @@ export class Sim {
 
   aux() {
     // sky: [days, s per day, cloud cover] so a client can run its clock smoothly between packets
-    return { t: 'aux', tick: this.tick, sky: [+this.days.toFixed(6), CFG.DAY_LENGTH, +this.cloud.toFixed(3)], pl: this.players.aux(), rope: this.rope.aux(), chip: this.chipper.aux(), ld: this.loader.aux(), gp: this.goe.aux(), ln: this.lines.aux(), wa: this.water.aux(), ...this.structure.aux() };
+    return { t: 'aux', tick: this.tick, sky: [+this.days.toFixed(6), CFG.DAY_LENGTH, +this.cloud.toFixed(3)], pl: this.players.aux(), rope: this.rope.aux(), chip: this.chipper.aux(), ld: this.loader.aux(), gp: this.goe.aux(), ln: this.lines.aux(), wa: this.water.aux(), pp: this.pipes.aux(), ...this.structure.aux() };
   }
 }

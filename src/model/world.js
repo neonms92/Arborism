@@ -23,6 +23,7 @@ import { newBuild, smashBuild, freezeBuild, loosenBuild, packBuilds, unpackBuild
 import { cleanStickers } from './stickers.js';
 import { newLines, snapLine, deadLine, wakeEnds, divideEnds } from './lines.js';
 import { newWater, applyWater } from './water.js';
+import { newPipes, applyPipes } from './pipes.js';
 
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -125,7 +126,8 @@ export class World {
     this.droneBits = new Map();   // pieces of broken camera drones (and G.O.E.s' chipped hard hats, k 'hat', D169): id -> {k: which piece (DRONE_BITS), o: whose, c: their shirt colour then (-1: default), p, q, v: the drone's velocity when it broke (D173), fz: 1 once frozen} (sim/drones.js)
     this.awards = newAwards();    // stickers handed out this job (sim/awards.js, model/stickers.js)
     this.water = newWater();      // street hydrants, fire hoses, tether ropes the drones put up, and water bags (model/water.js, D187, D202)
-    this.divots = [];             // holes wood dug landing hard: [{id, p: [x, y, z], yaw, a, b (half width and length, m), d (deep, m)}] (sim/divots.js, D209)
+    this.pipes = newPipes();      // buried water and gas lines, the metal detector and yard flags (model/pipes.js, D218)
+    this.divots = [];             // marks wood dug landing hard: [{id, p: [x, y, z] (centre of the head), yaw (the way the strike went), a (head radius, m), b (head to tip, m)}], a dulled teardrop (sim/divots.js, D209, D218)
     this.seed = '';               // the world's seed word, '' when none (model/seed.js; set by the 'terrain' event)
     this.nextId = 1;              // host allocates all ids
     this.listeners = [];
@@ -228,7 +230,7 @@ export class World {
         break;
       case 'reset':                 // all wood gone (a new tree follows)
         this.drones.clear(); this.droneBits.clear();
-        this.water = newWater();
+        this.water = newWater(); this.pipes = newPipes();
         this.segs.clear(); this.pieces.clear(); this.rope = { state: 0 }; this.damage = 0; this.wages = 0; this.spent = 0; this.job = null; this.stands = null; this.mark = null; this.lines = null; this.loader = null;
         this.prog = newProg();
         this._dirty();
@@ -345,9 +347,12 @@ export class World {
       case 'wages': this.wages += ev.cost; break;     // the crew's pay since the last of these
       case 'terrain': this.terrain = makeTerrain(ev.spec); this.seed = ev.seed || ''; this.divots = []; break;   // the ground, made from its spec on every machine; seed: the world's word (model/seed.js)
       case 'pavers': this.paving = newPaving(ev.c, ev.areas, this.terrain, ev.slope); this.divots = []; break;
-      case 'divot': {               // wood landing hard dug a hole (sim/divots.js, D209): new, or deeper where one was
-        const { t: _t, ...d } = ev, i = this.divots.findIndex((v) => v.id === ev.id);
-        if (i >= 0) this.divots[i] = d; else { this.divots.push(d); if (this.divots.length > CFG.DIVOT_KEEP) this.divots.shift(); }
+      case 'pipes': case 'pipe': case 'det': case 'flag': applyPipes(this.pipes, ev); break;   // (model/pipes.js, D218)
+      case 'divot': {               // wood landing hard dug a divot (sim/divots.js, D209, D218); bits: dirt clods thrown up [id, x, y, z, vx, vy, vz], loose pieces like a broken drone's (k 'dirt')
+        const { t: _t, bits, ...d } = ev, i = this.divots.findIndex((v) => v.id === ev.id);
+        if (bits) { d.cl = bits.map((b) => b[0]); for (const [id, x, y, z, vx, vy, vz] of bits) this.droneBits.set(id, { k: 'dirt', o: 0, c: -1, p: [x, y, z], q: [0, 0, 0, 1], v: [vx, vy, vz] }); }
+        if (i >= 0) this.divots[i] = d;
+        else { this.divots.push(d); if (this.divots.length > CFG.DIVOT_KEEP) for (const id of this.divots.shift().cl || []) this.droneBits.delete(id); }   // the oldest divot goes with its clods
         break;
       }   // laid fresh (no damage): the tree's circle and the yards' paving
       case 'crack':                 // impacts on pavers this tick: h = [[paver, x, z, damage added], ...]
@@ -590,7 +595,7 @@ export class World {
       rope: this.rope, players: [...this.players.values()], paving: packPaving(this.paving), chipper: this.chipper, builds: packBuilds(this.builds),
       terrain: this.terrain ? this.terrain.spec : null, damage: this.damage, job: this.job, wages: this.wages, spent: this.spent, stands: this.stands, mark: this.mark, seed: this.seed || '', lines: this.lines,
       bins: this.bins, prog: this.prog, awards: this.awards, loader: this.loader, drones: [...this.drones], droneBits: [...this.droneBits],
-      water: this.water, divots: this.divots,
+      water: this.water, divots: this.divots, pipes: this.pipes,
     };
   }
   load(o) {
@@ -611,6 +616,7 @@ export class World {
     const { spigot: _s, hose: _h, ...wo } = o.water || {};   // (a save from before D202 had a spigot and one garden hose)
     this.water = { ...newWater(), ...wo };
     this.divots = Array.isArray(o.divots) ? o.divots : [];
+    this.pipes = { ...newPipes(), ...(o.pipes || {}) };
     this.loader = o.loader || null; this.bins = o.bins || []; this.prog = o.prog || newProg(); this.awards = { ...newAwards(), ...(o.awards || {}) };
     this._dirty();
     for (const fn of this.listeners) fn({ t: 'load' }, {});

@@ -27,6 +27,7 @@ import { cantilever, yieldMoment, edgeStress, bimodularCircle, plasticMoment, cr
 import { TRUCK, LOADER, worldToFrame, jawAt, radioBox } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
 import { HYDRANT, fountainAt } from '../model/water.js';
+import { signalAt } from '../model/pipes.js';
 import { SHAPE as CHIP_SHAPE, grayPile } from '../model/chipper.js';
 
 // ---------- criteria ----------
@@ -2432,15 +2433,16 @@ export const TESTS = [
     view: (p) => ({ target: [0, 2.5, 0], dist: 5, yaw: 0, pitch: 0.1 }),
   },
   {
-    id: 'FM-75', title: 'Wood landing hard digs a divot as deep as its energy over the soil\'s resistance and the area that strikes', time: 3,
+    id: 'FM-75', title: 'Wood landing hard leaves a divot when its force over the area that strikes passes DIVOT_P, all or nothing', time: 3,
     params: {
       HOW: P(list(0, 1), list(0, 1), 0, '(0 end first, 1 flat)'),
       V: P([6, 14], [2, 18], 10, 'm/s'), D: P([0.2, 0.4], [0.1, 0.6], 0.3, 'm'),
     },
     async run(env, p) {
-      // A 2 m log D across dropped onto flat ground (D209) from high enough to land at V m/s: HOW 0 standing on its
-      // end, HOW 1 lying level. It digs a hole d deep where E = SOIL_Q x the area that strikes x d: its end face
-      // pi r^2 end first, its length x its width (2 r L) flat. E: half its mass times its speed as it lands.
+      // A 2 m log D across dropped onto flat ground (D209, D218) from high enough to land at V m/s: HOW 0 standing on
+      // its end, HOW 1 lying level. The blow's force is the momentum it brings over DIVOT_T (it strikes square, so
+      // all its mass), over the area that strikes: its end face pi r^2 end first, its length x its width (2 r L) flat.
+      // At DIVOT_P or more on bare ground: one divot, a dulled teardrop, and DIVOT_CLODS dirt clods; under it, nothing.
       const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, R = p.D / 2, L = 2, gap = p.V * p.V / (2 * CFG.GRAVITY);
       const segs = p.HOW === 0
         ? [{ parent: -1, a: [0, gap - 0.1, 0], b: [0, gap, 0], r0: R, r1: R }, { parent: 0, a: [0, gap, 0], b: [0, gap + 1, 0], r0: R, r1: R }, { parent: 1, a: [0, gap + 1, 0], b: [0, gap + 2, 0], r0: R, r1: R }]
@@ -2451,22 +2453,52 @@ export const TESTS = [
       sim.outbox.length = 0;
       const piece = w.segs.get(ids[1]).piece, body = sim.bodies.get(piece);
       body.wakeUp();
-      const m = body.mass(), n0 = w.divots.length;
+      const m = body.mass(), n0 = w.divots.length, b0 = [...w.droneBits.values()].filter((b) => b.k === 'dirt').length;
       sim.divots.log = [];
       await ctx.run(p.V / CFG.GRAVITY + 0.4);
-      const E = 0.5 * m * p.V * p.V;
-      const A = p.HOW === 0 ? Math.PI * R * R : 2 * R * L;
-      const big = sim.divots.log.reduce((a, b) => (b.E > (a ? a.E : 0) ? b : a), null);
-      const dv = w.divots.slice(n0).reduce((a, b) => Math.max(a, b.d), 0);
-      return { E: Math.round(E), want: +(E / (CFG.SOIL_Q * A)).toFixed(4), got: big ? big.d : 0, gotE: big ? big.E : 0, divot: dv, min: CFG.DIVOT_MIN };
+      const A = p.HOW === 0 ? Math.PI * R * R : 2 * R * L, want = m * p.V / CFG.DIVOT_T / A;
+      const big = sim.divots.log.reduce((a, b) => (b.P > (a ? a.P : 0) ? b : a), null);
+      const clods = [...w.droneBits.values()].filter((b) => b.k === 'dirt').length - b0;
+      return { want: Math.round(want), got: big ? big.P : 0, divots: w.divots.length - n0, clods, need: CFG.DIVOT_P, k: CFG.DIVOT_CLODS };
     },
     judge: (m) => [
-      le('the blow\'s energy is half its mass times its landing speed squared (share off)', Math.abs(m.gotE / m.E - 1), 0.15),
-      le('the hole is that energy over SOIL_Q and the area that strikes (share off)', Math.abs(m.got / m.want - 1), 0.2),
-      m.want >= m.min * 1.3 ? le('...and leaves a divot that deep (share off)', Math.abs(m.divot / m.got - 1), 0.01)
-        : m.want < m.min * 0.7 ? is('...too shallow for a divot: none', m.divot === 0, m.divot) : is('(near DIVOT_MIN: either)', true),
+      le('the blow\'s force over its striking area is its mass x speed / DIVOT_T / that area (share off)', Math.abs(m.got / m.want - 1), 0.3),
+      m.want >= m.need * 1.4 ? is('...past DIVOT_P: one divot', m.divots === 1, m.divots)
+        : m.want < m.need * 0.7 ? is('...short of DIVOT_P: no divot', m.divots === 0, m.divots) : is('(near DIVOT_P: either)', true),
+      is('...and DIVOT_CLODS dirt clods for each divot', m.clods === m.divots * m.k, `${m.clods} for ${m.divots}`),
     ],
     view: (p) => ({ target: [0, 0.5, 0], dist: 5, yaw: 0.6, pitch: 0.35 }),
+  },
+  {
+    id: 'FM-76', title: 'A divot breaks the buried lines under it: water comes up as a fountain, gas burns whoever stands in it; the metal detector finds them', time: 4,
+    params: { HOW: P(list(0, 1), list(0, 1), 0, '(0 gas, 1 water)'), OFF: P([0, 0.2], [0, 0.4], 0, 'm the line runs off the divot\'s middle') },
+    async run(env, p) {
+      // Two lines along x (D218): the one under test at z = OFF, 0.45 m deep, and the other kind 3 m away at z = 3.
+      // A divot dug at the origin, pointing +x, breaks the first and not the second. A player stands on the break for
+      // HOW 0: the gas flame burns them (thrown, hurt). HOW 1: the fountain runs. The detector reads near full over
+      // the shallow line, little 1.5 m off it.
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world;
+      const k0 = p.HOW === 0 ? 'gs' : 'ws', k1 = p.HOW === 0 ? 'ws' : 'gs', id0 = w.newId(), id1 = w.newId();
+      sim.emit({ t: 'pipes', list: [{ id: id0, k: k0, a: [-5, p.OFF], b: [5, p.OFF], d: 0.45 }, { id: id1, k: k1, a: [-5, 3], b: [5, 3], d: 0.45 }], lids: [], meters: [] });
+      const over = signalAt(w.pipes, 2, p.OFF).s, off = signalAt(w.pipes, 2, p.OFF + 1.5).s;
+      const pl = sim.players; pl.add(1, 'Tester', 0x3a9be8, [], false, [0.3, p.OFF]);
+      await ctx.run(0.5);
+      const q = pl.list.get(1), cash0 = w.cash ? w.cash() : 0, t0 = q.body.translation(), x0 = t0.x, z0 = t0.z;
+      sim.divots.dig([0, 0], [1, 0], 0.3, 0.9, -1);
+      await ctx.run(1);
+      const P0 = w.pipes.list.find((x) => x.id === id0), P1 = w.pipes.list.find((x) => x.id === id1), t1 = q.body.translation();
+      return { broke: !!P0.x, other: !!P1.x, leaking: !!P0.f, inj: q.inj, moved: +Math.hypot(t1.x - x0, t1.z - z0).toFixed(2),
+        jet: !!(sim.pipes.aux() && sim.pipes.aux().j.length), fount: sim.water.founts.has(id0), over: +over.toFixed(3), off: +off.toFixed(3), HOW: p.HOW };
+    },
+    judge: (m) => [
+      is('the line under the divot breaks', m.broke && m.leaking, m.broke),
+      is('...the line 3 m off does not', !m.other, m.other),
+      m.HOW === 0 ? is('gas: a flame burns, and the player standing in it is hurt and thrown', m.jet && m.inj >= 1 && m.moved > 0.2, `jet ${m.jet}, inj ${m.inj}, moved ${m.moved} m`)
+        : is('water: a fountain runs', m.fount, m.fount),
+      ge('the metal detector reads strong over the line', m.over, 0.6),
+      le('...and weak 1.5 m off it', m.off, 0.1),
+    ],
+    view: (p) => ({ target: [0, 1, 0], dist: 7, yaw: 0.6, pitch: 0.3 }),
   },
 ];
 

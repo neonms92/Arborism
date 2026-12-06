@@ -15,7 +15,7 @@
 // other debris, in snapshots like the rest, and DEBRIS_FREEZE seconds later, once they have come to rest, a
 // 'dronefreeze' event leaves them as scenery where they lie, as a broken building's pieces are (D94).
 
-import { CFG, MODE, DRONE_CASE as CASE, DRONE_BITS } from '../config.js';
+import { CFG, MODE, DRONE_CASE as CASE, DRONE_BITS, DIRT_CLOD } from '../config.js';
 import { HYDRANT } from '../model/water.js';
 
 const AWAY = 1;               // m from its case before it can go back in
@@ -186,6 +186,13 @@ export class Drones {
         const H = (HYDRANT.TOP - HYDRANT.STUB) / 2, body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(m.p[0], m.p[1] + H, m.p[2]).setLinvel(...(m.v || [0, 0, 0]))
           .setAngvel({ x: Math.random() * 4 - 2, y: Math.random() * 4 - 2, z: Math.random() * 4 - 2 }).setLinearDamping(0.02).setAngularDamping(0.1).setCcdEnabled(true));
         sim.rapier.createCollider(R.ColliderDesc.cylinder(H, HYDRANT.R + 0.03).setMass(Math.max(1, CFG.HYDRANT_MASS)).setFriction(0.6).setRestitution(0.25), body);
+        this.bits.set(id, { body, t0: sim.tick });
+        continue;
+      }
+      if (m.k === 'dirt') {      // a clod a divot threw up (D218): flies at the speed it was given, tumbling, then settles and freezes
+        const h = DIRT_CLOD[0], body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(m.p[0], m.p[1], m.p[2]).setLinvel(...(m.v || [0, 0, 0]))
+          .setAngvel({ x: Math.random() * 12 - 6, y: Math.random() * 12 - 6, z: Math.random() * 12 - 6 }).setLinearDamping(0.05).setAngularDamping(0.5).setCcdEnabled(true));
+        sim.rapier.createCollider(R.ColliderDesc.cuboid(h[0], h[1], h[2]).setMass(DIRT_CLOD[1]).setFriction(0.9).setRestitution(0.05), body);
         this.bits.set(id, { body, t0: sim.tick });
         continue;
       }

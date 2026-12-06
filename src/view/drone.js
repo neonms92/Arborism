@@ -14,7 +14,7 @@
 
 import * as THREE from 'three';
 import { hydrantTop } from './water.js';
-import { CFG, DRONE_CASE as CASE, DRONE_BITS } from '../config.js';
+import { CFG, DRONE_CASE as CASE, DRONE_BITS, DIRT_CLOD } from '../config.js';
 import { touchFirst } from '../touch.js';
 
 const RED = 0xff2a1a, GREEN = 0x2aff5a, STROBE = 0xf4f8ff;
@@ -228,6 +228,11 @@ export class DroneView {
       if (!m) {
         if (b.k === 'hat') m = scuffedHat();
         else if (b.k === 'hyd') m = hydrantTop();          // a broken hydrant's top, thrown up by the water (D202)
+        else if (b.k === 'dirt') {                         // a clod a divot threw up (D218), the stump's dirt colour
+          const h = DIRT_CLOD[0];
+          m = new THREE.Mesh(new THREE.BoxGeometry(2 * h[0], 2 * h[1], 2 * h[2]), new THREE.MeshLambertMaterial({ color: DIRT_CLOD[2], flatShading: true }));
+          m.castShadow = true; m.receiveShadow = true;
+        }
         else {
           const D = DRONE_BITS[b.k] || DRONE_BITS[0], h = D[0];
           const col = D[2] === 'paint' ? (b.c >= 0 ? b.c : shirtOf(b.o)) : D[2] === 'prop' ? PROP : ARM;

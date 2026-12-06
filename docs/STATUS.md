@@ -101,6 +101,17 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Buried water and gas lines, metal detector, all-or-nothing divots (D218, 2026-12-06)
+
+Divots are now all or nothing: a hard enough blow per area (end first, not flat) leaves a dulled teardrop of dirt
+pointing the way it struck and throws up 5 clods. Under every street run a water and a gas main, with services to
+every house (meter lids in the lawns, gas meters on the house fronts). A divot or a ripped-out stump over a line
+breaks it: water comes up as a fountain, gas as a flame that burns players like a shock, until the utility company
+shuts it off. The metal detector is in a case under the passenger side of the log truck; it reads lines ahead of
+you and plants blue, yellow or white yard flags. Stickers: Sorry, Water Line!, Sorry, Gas Line!, Called Before You
+Dug. Tunables: Physics (divots) and "Buried utilities" in the Tab menu. Tests FM-75 (rewritten), FM-76. Screenshots
+in the project's `pipes/`.
+
 ## Mailboxes (D212, 2026-12-06)
 
 Every house gets a mailbox by its driveway at the street: a square wooden post with an arm and a brace, a black box
