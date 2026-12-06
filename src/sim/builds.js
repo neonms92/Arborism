@@ -23,7 +23,7 @@
 
 import { CFG } from '../config.js';
 import { groundRange } from '../model/terrain.js';
-import { compose, regroup, partMass, breakForce, qrot, qmul, modProxies, buildDensity, SHED, FENCE, CAR } from '../model/builds.js';
+import { compose, regroup, partMass, breakForce, qrot, qmul, modProxies, buildDensity, SHED, FENCE, CAR, MBOX, PAPER } from '../model/builds.js';
 import { planYards, footprint } from '../model/yards.js';
 import { planWalls } from '../model/walls.js';
 import { generateTree } from '../model/treegen.js';
@@ -58,7 +58,8 @@ export class Builds {
     const S = CHIP_SHAPE;
     const P = planYards({
       seed: CFG.YARD_SEED, density: CFG.YARD_DENSITY, lotMax: CFG.YARD_LOT_MAX, lotMin: CFG.YARD_LOT_MIN, extent: CFG.YARD_EXTENT,
-      street: CFG.YARD_STREET, fence: CFG.YARD_FENCE, blend: CFG.TERRAIN_BLEND, paver: CFG.PAVER_SIZE,
+      street: CFG.YARD_STREET, fence: CFG.YARD_FENCE, blend: CFG.TERRAIN_BLEND, paver: CFG.PAVER_SIZE, mail: CFG.YARD_MAIL,
+      walk: { chance: CFG.YARD_WALK, w: CFG.WALK_WIDTH, verge: CFG.WALK_VERGE, cell: CFG.WALK_CELL, size: CFG.TERRAIN_SIZE },
       drive: { chance: CFG.YARD_DRIVE, cars: CFG.YARD_CARS, w: CFG.DRIVE_WIDTH, cell: CFG.DRIVE_CELL, car: { L: CAR.L + 0.1, W: CAR.W } },
       poles: { spacing: Math.max(5, CFG.POLE_SPACING), size: CFG.TERRAIN_SIZE, dropMax: CFG.DROP_MAX },
       trees: { n: CFG.YARD_TREES, hmin: CFG.YARD_TREES_HMIN, hmax: CFG.YARD_TREES_HMAX, thick: CFG.YARD_TREES_THICK },
@@ -103,6 +104,8 @@ export class Builds {
         for (let i = 0; i <= b.n; i++) { const [x, z] = toW([i * span, 0, 0]); post.push(sim.groundY(x, z)); }
         b.p[1] = post[0];
         b.ys = []; for (let i = 0; i < b.n; i++) b.ys.push(+(Math.min(post[i], post[i + 1]) - b.p[1]).toFixed(4));
+      } else if (b.kind === 'mailbox') {
+        b.p[1] = +sim.groundY(b.p[0], b.p[2]).toFixed(4);       // the post's foot on the ground; its box on its arm (D212)
       } else if (b.kind === 'car') {
         // a parked car stands on its four wheels, tilted to the ground under them
         const C = CAR, y = {};
@@ -122,6 +125,8 @@ export class Builds {
     }
     for (const b of this.walls(P, list)) list.push({ ...b, id: w.newId() });
     sim.emit({ t: 'builds', list });
+    // the mailboxes' posts are wood (stands, put up with the other trees: sim.standList)
+    this.mails = list.filter((b) => b.kind === 'mailbox').map((b) => ({ id: b.id, x: b.p[0], y: b.p[1], z: b.p[2], a: b.a, num: b.num }));
   }
 
   /**
@@ -135,6 +140,7 @@ export class Builds {
       if (b.kind === 'house') { const W = b.h.nx * b.h.rw / 2, D = b.h.nz * b.h.rd / 2; boxes.push({ x: b.p[0], z: b.p[2], yaw: yaw(b.q), hx: W + 0.5, hz: D + 0.5 }); }
       else if (b.kind === 'shed') boxes.push({ x: b.p[0], z: b.p[2], yaw: yaw(b.q), hx: SHED.W / 2 + 0.3, hz: SHED.D / 2 + 0.3 });
       else if (b.kind === 'car') boxes.push({ x: b.p[0], z: b.p[2], yaw: yaw(b.q), hx: CAR.W / 2 + 0.3, hz: CAR.L / 2 + 0.3 });
+      else if (b.kind === 'mailbox') avoid.push({ x: b.p[0], z: b.p[2], r: 0.9 });
       else if (b.kind.startsWith('fence:')) {
         const L = b.n * (b.span || FENCE[b.kind.slice(6)].SPAN) / 2, r = qrot(b.q, [L, 0, 0]);
         boxes.push({ x: b.p[0] + r[0], z: b.p[2] + r[2], yaw: yaw(b.q), hx: L + 0.3, hz: 0.3 });
@@ -159,6 +165,42 @@ export class Builds {
     if (ev.t === 'builds') this.build();
     else if (ev.t === 'smash') this.apart(ev);
     else if (ev.t === 'freeze') this.freeze(ev);
+    else if (ev.t === 'loosen') this.loosen(ev);
+  }
+
+  /** A loosen event: those intact modules move as one loose body now, from where they were, at rest (D212). */
+  loosen(ev) {
+    const sim = this.sim, b = sim.world.builds.find((x) => x.id === ev.b); if (!b) return;
+    const body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(ev.p[0], ev.p[1], ev.p[2]).setRotation({ x: ev.q[0], y: ev.q[1], z: ev.q[2], w: ev.q[3] })
+      .setLinearDamping(0.05).setAngularDamping(0.2).setCcdEnabled(true));
+    this.bodies.set(ev.body, body); this.born.set(ev.body, [sim.tick, b.id]);
+    for (const i of ev.mods) { this.dropModule(b.id, i); if (!b.mods[i].ids) this.addModule(b, i, body); }
+  }
+
+  /**
+   * What sits on wood (a mailbox's box on its post's arm, D212) stays put while the wood is dormant or, once it has
+   * woken (sawn, climbed, grabbed), while there is still standing wood right under it: else (the wood under it sawn
+   * away, or loose) it comes loose as one body ('loosen'), which falls or rides the loose wood with its weight on it.
+   * Checked a few times a second.
+   */
+  supports() {
+    const sim = this.sim, w = sim.world, st = w.stands; if (!st) return;
+    for (const s of st.list) {
+      if (s.k !== 2 || !s.piece || s.b === undefined) continue;
+      const b = w.builds.find((x) => x.id === s.b); if (!b) continue;
+      const mods = []; b.mods.forEach((m, i) => { if (!m.ids && m.body === b.id) mods.push(i); });
+      if (!mods.length) continue;
+      // a thin slab just under the box's floor, over the part of the arm clear of the post
+      const m = b.mods[mods[0]], c = qrot(b.q, [0, m.p[1] - 0.015, MBOX.Z0 + MBOX.L * 0.35]);
+      let held = false;
+      sim.rapier.intersectionsWithShape({ x: b.p[0] + c[0], y: b.p[1] + c[1], z: b.p[2] + c[2] }, { x: b.q[0], y: b.q[1], z: b.q[2], w: b.q[3] }, new sim.R.Cuboid(0.02, 0.012, MBOX.L * 0.3), (col) => {
+        // (only standing wood holds it: on wood that is loose it is loose too, and its weight is on that wood)
+        const sg = sim.colSeg.get(col.handle), seg = sg !== undefined && w.segs.get(sg);
+        if (seg && w.pieces.get(seg.piece)?.fixed) { held = true; return false; }
+        return true;
+      });
+      if (!held) sim.emit({ t: 'loosen', b: b.id, mods, body: w.newId(), p: b.p.slice(), q: b.q.slice() });
+    }
   }
 
   clear() {
@@ -218,8 +260,19 @@ export class Builds {
     const v = B ? B.vSelf : la, w = B ? B.wSelf : aa;
     m.parts.forEach((pt, k) => {
       const l = compose(m.p, m.q, pt.c, pt.q), f = compose(ev.at.p, ev.at.q, l.p, l.q);
+      // a smashed mailbox bursts (D212): its mail squirts out away from where it was hit, every which way, at
+      // MAIL_SCATTER of how fast it was hit (the box's own sheets at half that), and paper flutters (air drag)
+      let vk = v, wk = w, drag = 0.05;
+      if (b.kind === 'mailbox') {
+        const mail = PAPER.has(pt.mat) || pt.mat === 'parcel';
+        const h = (j) => ((Math.imul(ev.parts[k] * 7 + j, 2654435761) >>> 0) / 4294967296) * 2 - 1, sp = (B ? B.sp : 0) * CFG.MAIL_SCATTER * (mail ? 1 : 0.5);
+        let ox = B ? f.p[0] - B.P[0] : 0, oz = B ? f.p[2] - B.P[2] : 0; const ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
+        const d = [ox + 0.8 * h(1), 0.25 + 0.35 * Math.abs(h(2)), oz + 0.8 * h(3)], dl = Math.hypot(...d);
+        vk = [v[0] + d[0] / dl * sp, v[1] + d[1] / dl * sp, v[2] + d[2] / dl * sp]; wk = [h(4) * 8, h(5) * 8, h(6) * 8];
+        if (PAPER.has(pt.mat)) drag = CFG.MAIL_DRAG;
+      }
       const body = sim.rapier.createRigidBody(sim.dynamic().setTranslation(f.p[0], f.p[1] + 0.002, f.p[2]).setRotation({ x: f.q[0], y: f.q[1], z: f.q[2], w: f.q[3] })
-        .setLinvel(v[0], v[1], v[2]).setAngvel({ x: w[0], y: w[1], z: w[2] }).setLinearDamping(0.05).setAngularDamping(0.3).setCcdEnabled(true));
+        .setLinvel(vk[0], vk[1], vk[2]).setAngvel({ x: wk[0], y: wk[1], z: wk[2] }).setLinearDamping(drag).setAngularDamping(drag > 1 ? 1 : 0.3).setCcdEnabled(true));
       const c = sim.rapier.createCollider(R.ColliderDesc.cuboid(pt.h[0], pt.h[1], pt.h[2]).setMass(partMass(pt, buildDensity(b, CFG))).setFriction(0.7).setRestitution(0.1), body);
       this.bodies.set(ev.parts[k], body); this.partCol.set(c.handle, ev.parts[k]); this.born.set(ev.parts[k], [sim.tick, b.id]);
     });
@@ -337,7 +390,7 @@ export class Builds {
       other: other && other.isDynamic() ? other : null, otherPre,
     };
     const { loose } = regroup(b, m.body, mi);
-    sim.awards.broke(b.kind === 'car' ? 'car' : b.kind === 'wall' ? 'fence' : m.shape === 'shed' ? 'shed' : m.shape === 'room' || m.shape === 'found' ? 'house' : 'fence', hit.o);   // a sticker for whoever sent it (D107)
+    sim.awards.broke(b.kind === 'car' ? 'car' : b.kind === 'mailbox' ? 'mailbox' : b.kind === 'wall' ? 'fence' : m.shape === 'shed' ? 'shed' : m.shape === 'room' || m.shape === 'found' ? 'house' : 'fence', hit.o);   // a sticker for whoever sent it (D107)
     const parts = m.parts.map(() => w.newId());
     sim.emit({ t: 'smash', b: bid, m: mi, at, parts, loose: loose.map((mods) => ({ body: w.newId(), mods, p: at.p, q: at.q })) });
     // a retaining wall: what of it starts inside the ground (its backfill, its footing) stays where it is (D204)

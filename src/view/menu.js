@@ -6,10 +6,11 @@
 // Rows marked host only do something on the machine running the simulation
 // (the host, or solo); on a joined client they are shown but have no effect.
 // Above the rows sits the world seed (CFG.WORLD_SEED, model/seed.js): a word
-// for the next tree, ground and yards. It is not remembered between visits.
+// for the next tree, ground and yards, by default Wiktionary's Word of the Day
+// (D214). It is not remembered between visits.
 
 import { CFG, CFG_DEFAULTS } from '../config.js';
-import { randomSeed } from '../model/seed.js';
+import { otherSeed } from '../model/seed.js';
 import { budgetMath, wageMath } from './hud.js';
 
 const KEY = 'arb-settings-v1';
@@ -190,6 +191,9 @@ export const ROWS = [
   ['HOUSE_BREAK_F', 'House: force from wood that breaks one room apart (N)', 500, 400000, 500, 1, true],
   ['SHED_BREAK_F', 'Shed: force from wood that breaks it apart (N)', 500, 200000, 500, 1, true],
   ['FENCE_BREAK_F', 'Fence: force from wood that breaks one section apart (N)', 500, 200000, 500, 1, true],
+  ['MAIL_BREAK_F', 'Mailbox: force that smashes its box (N)', 500, 200000, 500, 1, true],
+  ['MAIL_DRAG', 'Mailbox: air drag on its scattered mail (1/s)', 0, 20, 0.5, 1, true],
+  ['MAIL_SCATTER', 'Mailbox: how hard its mail is thrown, share of the hit speed', 0, 3, 0.1, 1, true],
   ['CAR_BREAK_F', 'Parked car: force from wood that breaks one part apart (N)', 500, 200000, 500, 1, true],
   ['DEBRIS_FREEZE', 'Broken pieces become scenery (no collision) after (s)', 1, 600, 1, 1, true],
   ['SHED_DENSITY', 'Board density (kg/m3)', 100, 1200, 10, 1, true],
@@ -202,8 +206,10 @@ export const ROWS = [
   ['PAVER_COST', 'Cost of a cracked paver ($)', 0, 500, 5, 1, true],
   ['DRIVE_COST', 'Cost of a cracked driveway slab ($)', 0, 5000, 25, 1, true],
   ['STREET_COST', 'Cost of a cracked patch of street ($)', 0, 5000, 25, 1, true],
+  ['WALK_COST', 'Cost of a cracked sidewalk slab ($)', 0, 5000, 25, 1, true],
   ['CAR_COST', 'Cost of one smashed part of a parked car ($; four to a car)', 0, 50000, 250, 1, true],
   ['FENCE_COST', 'Cost of a broken fence section ($)', 0, 5000, 25, 1, true],
+  ['MAIL_COST', 'Cost of a smashed mailbox ($, once a mailbox: box smashed or post felled)', 0, 10000, 50, 1, true],
   ['SHED_COST', 'Cost of a smashed shed ($)', 0, 20000, 100, 1, true],
   ['HOUSE_COST', 'Cost of a smashed room of a house ($)', 0, 200000, 500, 1, true],
   ['CHIPPER_PRICE', 'Price of a new chipper ($, the Buy a new chipper button)', 0, 100000, 500, 1, true],
@@ -262,9 +268,14 @@ export const ROWS = [
   ['STREET_SMOOTH', 'Street grade: ground averaged this far along it (m; bigger = flatter)', 0, 100, 1, 1, true],
   ['STREET_BLEND', 'Street edge blends into the ground over (m)', 0, 10, 0.5, 1, true],
   ['YARD_FENCE', 'Chance a yard is fenced', 0, 1, 0.05, 1, true],
+  ['YARD_MAIL', 'Chance a house has a mailbox', 0, 1, 0.05, 1, true],
   ['YARD_DRIVE', 'Chance a yard with a house has a driveway (where one fits)', 0, 1, 0.05, 1, true],
   ['YARD_CARS', 'Chance a driveway has a parked car', 0, 1, 0.05, 1, true],
   ['DRIVE_WIDTH', 'Driveway width (m)', 2, 6, 0.1, 1, true],
+  ['YARD_WALK', 'Chance each side of a street has a sidewalk', 0, 1, 0.05, 1, true],
+  ['WALK_WIDTH', 'Sidewalk width (m)', 0.5, 4, 0.1, 1, true],
+  ['WALK_VERGE', 'Grass between street and sidewalk (m)', 0, 4, 0.1, 1, true],
+  ['WALK_CELL', 'Sidewalk slab length between joints (m)', 0.5, 4, 0.1, 1, true],
   ['DRIVE_CELL', 'Driveway slab length between joints (m)', 0.5, 6, 0.1, 1, true],
   ['STREET_CELL', 'Street cracks in patches this big (m)', 0.5, 10, 0.5, 1, true],
   ['YARD_TREE_CLEAR', 'Clear ground round the trunk (m; no house, shed or chipper)', 0, 10, 0.1, 1, true],
@@ -379,6 +390,8 @@ export const ROWS = [
   ['DRIVE_GRAVEL', 'Damage at which a driveway slab is rubble', 2, 400, 1, 1],
   ['STREET_CRACK_E', 'Impact energy that cracks a patch of street (J)', 50, 50000, 50, 1, true],
   ['STREET_GRAVEL', 'Damage at which a patch of street is a pothole', 2, 400, 1, 1],
+  ['WALK_CRACK_E', 'Impact energy that cracks a sidewalk slab (J)', 50, 50000, 50, 1, true],
+  ['WALK_GRAVEL', 'Damage at which a sidewalk slab is rubble', 2, 400, 1, 1],
   ['PAVER_MAX_SLOPE', 'Steepest ground a paver is laid on (degrees; applies when you grow a new tree)', 0, 90, 1, Math.PI / 180, true],
   ['PAVER_SIZE', 'Paver length (m; applies when you grow a new tree)', 0.2, 1.5, 0.05, 1, true],
   ['PAVER_RADIUS', 'Largest paving round the trunk (fraction of tree height; applies when you grow a new tree)', 0.1, 2, 0.05, 1, true],
@@ -524,12 +537,12 @@ export class Menu {
     const box = document.createElement('div'); box.className = 'seed';
     const row = document.createElement('label'); row.className = 'seedrow';
     const name = document.createElement('span'); name.textContent = 'World seed (tree, ground and yards; applies when you press Grow)';
-    const tb = document.createElement('input'); tb.type = 'text'; tb.maxLength = 32; tb.autocomplete = 'off'; tb.spellcheck = false;
-    const dice = document.createElement('button'); dice.textContent = 'New'; dice.title = 'A new random seed';
+    const tb = document.createElement('input'); tb.type = 'text'; tb.maxLength = 48; tb.autocomplete = 'off'; tb.spellcheck = false;
+    const dice = document.createElement('button'); dice.textContent = 'New'; dice.title = 'Another Word of the Day from Wiktionary';
     const now = document.createElement('p'), job = document.createElement('p');
     row.append(name, tb, dice); box.append(row, now, job); el.appendChild(box);
     tb.onchange = () => this.setSeed(tb.value);
-    dice.onclick = (e) => { e.preventDefault(); this.setSeed(randomSeed()); };
+    dice.onclick = (e) => { e.preventDefault(); this.setSeed(otherSeed(CFG.WORLD_SEED)); };
     this.showSeed = () => {
       if (document.activeElement !== tb) tb.value = CFG.WORLD_SEED;
       const w = this.world && this.world.seed;
@@ -541,7 +554,7 @@ export class Menu {
     this.inputs.push(this.showSeed); this.showSeed();
   }
 
-  /** Change the world seed (no localStorage: every visit starts with a fresh random word). */
+  /** Change the world seed (no localStorage: every visit starts with today's word). */
   setSeed(word) {
     CFG.WORLD_SEED = String(word || '').trim().toLowerCase();
     for (const f of this.inputs) f();

@@ -10,9 +10,9 @@
 //   {shape: 'rect', x, z, yaw, w, d, pit} whole pavers within a w x d rectangle (w along the area's x)
 // pit (optional): a square of that half-width left open in the middle (a tree pit).
 // mat (optional): what the area is made of (MATS). 'paver' (the default) is the basket weave above; 'slab' (a
-// concrete driveway) and 'asphalt' (a street) are rectangles cut into a plain grid of panels about `c` (the
+// concrete driveway), 'walk' (a concrete sidewalk) and 'asphalt' (a street) are rectangles cut into a plain grid of panels about `c` (the
 // area's own cell, m) on a side, stretched to fill it exactly: a driveway's control joints, and patches of road
-// that crack on their own. All three crack the same way; the sim and the view look the material up per panel (m).
+// that crack on their own. All of them crack the same way; the sim and the view look the material up per panel (m).
 // Their tops are flush with the ground, so the ground collider is what wood
 // and players actually land on; the sim works out which paver a contact
 // point is on (paverAt), and the view lays each one on the ground under it.
@@ -23,7 +23,7 @@
 
 import { groundN } from './terrain.js';
 
-export const MATS = ['paver', 'slab', 'asphalt'];
+export const MATS = ['paver', 'slab', 'asphalt', 'walk'];
 export const HITS_KEPT = 16;   // crack origins remembered per paver (damage itself keeps counting)
 const BUCKET = 2;              // m, side of the lookup grid's squares
 
@@ -76,7 +76,7 @@ export function layPavers(c, areas, keep) {
 
 const bkey = (i, j) => i * 100003 + j;
 /** The setting names for a material: [impact energy that cracks one, damage at which it is rubble, $ the first time one cracks]. */
-export const MAT_CFG = { paver: ['PAVER_CRACK_E', 'PAVER_GRAVEL', 'PAVER_COST'], slab: ['DRIVE_CRACK_E', 'DRIVE_GRAVEL', 'DRIVE_COST'], asphalt: ['STREET_CRACK_E', 'STREET_GRAVEL', 'STREET_COST'] };
+export const MAT_CFG = { paver: ['PAVER_CRACK_E', 'PAVER_GRAVEL', 'PAVER_COST'], slab: ['DRIVE_CRACK_E', 'DRIVE_GRAVEL', 'DRIVE_COST'], asphalt: ['STREET_CRACK_E', 'STREET_GRAVEL', 'STREET_COST'], walk: ['WALK_CRACK_E', 'WALK_GRAVEL', 'WALK_COST'] };
 function add(grid, idx, p) {
   const r = Math.hypot(p.hx, p.hz);
   for (let i = Math.floor((p.x - r) / BUCKET); i <= Math.floor((p.x + r) / BUCKET); i++) {

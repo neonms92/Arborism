@@ -19,7 +19,7 @@ import { unionStrength, cutTails } from './grain.js';
 import { newPaving, crackPaver, packPaving, unpackPaving } from './pavers.js';
 import { addChips } from './chipper.js';
 import { makeTerrain } from './terrain.js';
-import { newBuild, smashBuild, freezeBuild, packBuilds, unpackBuilds } from './builds.js';
+import { newBuild, smashBuild, freezeBuild, loosenBuild, packBuilds, unpackBuilds } from './builds.js';
 import { cleanStickers } from './stickers.js';
 import { newLines, snapLine, deadLine, wakeEnds, divideEnds } from './lines.js';
 import { newWater, applyWater } from './water.js';
@@ -220,7 +220,8 @@ export class World {
         this._dirty();
         break;
       case 'stands':                // the other trees in the yards, all dormant
-        this.stands = ev.list.length ? { g: ev.g, list: ev.list.map(([x, y, z, seed, h, d, k]) => ({ x, y, z, seed, h, d, piece: 0, ...(k ? { k } : {}) })) } : null;
+        // (a mailbox post, k 2: a its arm's yaw, n the house number, b the build that sits on it, D212)
+        this.stands = ev.list.length ? { g: ev.g, list: ev.list.map(([x, y, z, seed, h, d, k, a, n, b]) => ({ x, y, z, seed, h, d, piece: 0, ...(k ? { k } : {}), ...(k === 2 ? { a, n, b } : {}) })) } : null;
         break;
       case 'prune':                 // branches of the other trees that grew into something, cut off (model/prune.js)
         if (this.stands) for (const [i, cut] of ev.cut) if (this.stands.list[i]) this.stands.list[i].cut = cut;
@@ -329,6 +330,7 @@ export class World {
       case 'builds': this.builds = ev.list.map(newBuild); break;   // put up fresh (all intact)
       case 'smash': smashBuild(this.builds, ev); break;           // a module came apart (sim/builds.js)
       case 'freeze': freezeBuild(this.builds, ev); break;         // its debris came to rest long enough ago: scenery now
+      case 'loosen': loosenBuild(this.builds, ev); break;         // what held it up from below went (a mailbox's post, D212)
       case 'rope': this.rope = ev.rope; break;
       case 'hydrant':                // (D202) a broken hydrant's top is thrown up: a loose piece like a broken drone's (k 'hyd'), from p at speed v
         if (ev.bit) this.droneBits.set(ev.bit, { k: 'hyd', o: 0, c: -1, p: ev.p, q: [0, 0, 0, 1], v: ev.v });
@@ -401,6 +403,8 @@ export class World {
     const root = { id: newId, parent: -1, piece: s.piece, a: p, b: s.b, r0: r, r1: s.r1, leaf: s.leaf, f: makeBundle(old.N, old.G) };
     if (s.yd) root.yd = 1;
     if (s.pl) root.pl = 1;
+    if (s.sq !== undefined) root.sq = s.sq;          // square lumber: the same faces either side (D212)
+    if (s.lb) root.lb = [s.lb[0], +(s.lb[1] - zc).toFixed(4), s.lb[2], s.lb[3], s.lb[4]];   // its painted number, where it is on each side
     if (s.k) { root.k = s.k; delete s.k; }          // a branch's knot is at the segment's top end (treegen, D159)
     // its growth rings and buried knots go with the wood they are in (D164)
     if (s.g) { const gc = +(s.g[0] + (s.g[1] - s.g[0]) * at).toFixed(2); root.g = [gc, s.g[1]]; s.g = [s.g[0], gc]; }
@@ -529,6 +533,7 @@ export class World {
     if (s.g) h.g = [s.g[1], s.g[0]];              // the same rings, the other way up (D164)
     if (s.yd) h.yd = 1;
     if (s.pl) h.pl = 1;
+    if (s.sq !== undefined) h.sq = s.sq;
     const H = h.f;
     for (let i = 0; i < H.n; i++) setGone(H, i);
     const off = (bb, i) => [bb.u[0] * lay.X[i] + bb.v[0] * lay.Y[i], bb.u[1] * lay.X[i] + bb.v[1] * lay.Y[i], bb.u[2] * lay.X[i] + bb.v[2] * lay.Y[i]];

@@ -15,7 +15,7 @@ import { encodeSnapshot, Interp } from './net/snapshot.js';
 import { NetStats, upCount, upLoss } from './net/stats.js';
 import { ClimbPredict } from './net/predict.js';
 import { AuxPacker, AuxUnpacker } from './net/auxpack.js';
-import { randomSeed, seedNumbers } from './model/seed.js';
+import { todaySeed, otherSeed, seedNumbers } from './model/seed.js';
 import { cleanName, cleanColor, playerName } from './model/world.js';
 import { PLAYER_COLORS, PLAID_COLORS, PANTS_COLORS } from './view/avatar.js';
 import { LinePoses } from './model/lines.js';
@@ -34,9 +34,9 @@ const menu = new Menu(() => view && view.applySettings(), () => {
   if (sim) { applySeed(); sim.regrow(); } else hud.toast('Only the host can grow a new tree');
 });     // also loads saved settings into CFG, before anything reads them
 menu.world = world;
-// the world seed: one word for the tree, the ground and the yards (model/seed.js). A fresh random word on
-// every visit, or ?seed=word. The lobby box and the Tab menu's box edit the same value.
-CFG.WORLD_SEED = (q.get('seed') || '').trim().toLowerCase() || randomSeed();
+// the world seed: one word for the tree, the ground and the yards (model/seed.js). Wiktionary's Word of the
+// Day for today's local date (D214), or ?seed=word. The lobby box and the Tab menu's box edit the same value.
+CFG.WORLD_SEED = (q.get('seed') || '').trim().toLowerCase() || todaySeed();
 /** Turn the seed word into the generators' numeric seeds, just before a tree grows. */
 function applySeed() {
   const n = seedNumbers(CFG.WORLD_SEED);
@@ -325,8 +325,8 @@ function begin() {
 }
 
 $('seed').value = CFG.WORLD_SEED;
-$('seed').onchange = () => menu.setSeed($('seed').value || randomSeed());
-$('bSeed').onclick = () => menu.setSeed(randomSeed());
+$('seed').onchange = () => menu.setSeed($('seed').value || todaySeed());
+$('bSeed').onclick = () => menu.setSeed(otherSeed(CFG.WORLD_SEED));
 $('bHost').onclick = () => startHost(true);
 $('bSolo').onclick = () => startHost(false);
 $('bJoin').onclick = () => startJoin($('code').value);

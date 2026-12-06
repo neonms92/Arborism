@@ -1271,6 +1271,43 @@ Siding and roof colours are picked per house in the view.
   section is level at the lower of its two posts (`ys` in the `builds` list),
   so its posts sink deeper on the uphill side.
 
+**Mailboxes (D212).** Each house may get one (`YARD_MAIL`, its own random
+stream per lot) where its driveway meets the street, 0.55 m beside the
+driveway (else beside its path, else in front of its door), clear of
+everything, its box's door about 0.15 m in from the street; a front fence
+leaves a gap for it. A mailbox is two things:
+
+- **The post is wood**: a stand of kind 2 (`MAIL` and `mailSegs` in
+  `model/stands.js`): a 4x4 post (`POST` 0.09 m) set `SINK` 0.3 m into the
+  ground and standing `H` 1.2 m, an arm out toward the street at `ARM_Y`
+  1.0 m, `ARM` 0.46 m long, and a 45° brace under it. Dormant like a yard
+  tree or a pole until someone saws, climbs or grabs it; then ordinary wood.
+  It is **square lumber**: its segments carry `sq` (the angle its first face
+  looks, from the bundle's u toward v). The fibres are those of round wood
+  of the same cross-section (`squareR`), and the view draws the section as
+  the square of that area: skin rings follow the square (sharp edges, each
+  face its own normal), and cut faces put every fibre's cell on the square by
+  the concentric (Shirley-Chiu) map, which keeps area, so no wood is drawn
+  that the fibres do not account for. Colliders stay round. The house number
+  (`lb` on the post's segments: text, top of its first digit, the side faces'
+  normal) is painted in silver 3x5 dot digits down both faces square to the
+  arm, and goes where the bark goes.
+- **The box is a build** (`kind: 'mailbox'`, one module `mbox`, `MBOX` in
+  `model/builds.js`): black steel sides, floor, a rounded top in four slats,
+  back, door with a latch, a red flag up, and the mail inside (letters, a
+  magazine, a parcel). It breaks at `MAIL_BREAK_F` like a fence section.
+  Smashed, it bursts: its mail is thrown away from where it was hit at
+  `MAIL_SCATTER` of the closing speed (its sheets at half that), every which
+  way, and paper falls against `MAIL_DRAG` air drag. It sits on the post's
+  arm: while the post is dormant, or awake with standing wood under the box,
+  it stays put; once the wood under it is gone or loose it comes loose as one
+  body (`loosen` event) and rides or falls off whatever is left.
+- **Money and stickers.** `MAIL_COST` once a mailbox, when its box is
+  smashed or its post felled (half its wood off), whichever comes first;
+  sawing into the post costs like a yard tree's wood. "Sorry, Mailbox!" to
+  whoever's wood, chipper or loader smashed the box, or who sawed the post
+  down.
+
 **Parked cars (D138)** are builds too (`kind: 'car'`, `CAR` in
 `model/builds.js`): four modules, the body (floor, doors, seats and the
 four wheels; it stands on the ground) with the cabin (roof, pillars and

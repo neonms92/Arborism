@@ -41,12 +41,14 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG } from '../config.js';
 import { segRadius, segParam, segAxis, lerp3 } from '../model/world.js';
+import { paverAt } from '../model/pavers.js';
 import { hangLayout, bagsOn, bagHeld, bagRadius, bagShape, bagMass, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt, hoseHeld } from '../model/water.js';
 import { DRAWER_FRONT, frameToWorld } from '../model/loader.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const r3 = (v) => v.map((x) => +x.toFixed(3));
-const HYD_AIM = 0.5, HYD_R = 0.4;                  // a hydrant is reached by a ball this round, this high over its foot
+const HYD_AIM = 0.5, HYD_R = 0.4;
+const HYD_PAVE = 0.45;                             // m round a hydrant's foot kept off paving (its outlets reach about this far)                  // a hydrant is reached by a ball this round, this high over its foot
 const DRAWER_R = 0.5, DRAWER_H = 0.3;              // ... the hose drawer by an ellipsoid this wide and high round the middle of its front
 const PILE_R = 0.35;                               // ... and a hose's pile by one this round
 const TIE_R = 0.3;                                 // ... and a tether's tie point by one this round
@@ -121,6 +123,16 @@ export class Water {
       undefined, undefined, undefined, undefined, (c) => !c.isSensor() && c.handle !== sim.groundCol.handle);
     return !hit;
   }
+  /** Is there paving (but the street's own asphalt) within r of (x, z)? A hydrant never stands in a driveway, a path or a sidewalk. */
+  onPaving(x, z, r) {
+    const pv = this.sim.world.paving; if (!pv) return false;
+    for (let k = -1; k < 12; k++) {
+      const px = k < 0 ? x : x + Math.cos(k * Math.PI / 6) * r, pz = k < 0 ? z : z + Math.sin(k * Math.PI / 6) * r;
+      const i = paverAt(pv.L, px, pz);
+      if (i >= 0 && pv.L.list[i].m !== 'asphalt') return true;
+    }
+    return false;
+  }
   /** Put the hydrants up: along every street, on the verge just off its +z side, HYDRANT_SPACING apart, counted from a
    *  spot 7 m along from the job tree (so one is always near the job), each moved along a little
    *  where something is in the way. Their front outlets face the street. */
@@ -129,12 +141,13 @@ export class Water {
     const streets = (!sim.flat && w.terrain && w.terrain.streets) || [], ax = 7;      // (the job tree stands at x 0)
     const half = CFG.TERRAIN_SIZE / 2 - 4, S = Math.max(10, CFG.HYDRANT_SPACING);
     for (const st of streets) {
-      const z = st.z1 + 0.5;
+      // on the verge (between the street and its sidewalk, if that side has one)
+      const z = st.z1 + (st.l1 > 0 ? Math.max(0.2, Math.min(0.5, CFG.WALK_VERGE / 2)) : 0.5);
       for (let k = Math.ceil((-half - ax) / S); ax + k * S <= half; k++) {
         const x0 = ax + k * S;
-        for (const dx of [0, 1.5, -1.5, 3, -3, 4.5, -4.5]) {
+        for (const dx of [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6]) {
           const x = x0 + dx; if (Math.abs(x) > half) continue;
-          if (!this.clear(x, z, 0.4, 0.5)) continue;
+          if (!this.clear(x, z, 0.4, 0.5) || this.onPaving(x, z, HYD_PAVE)) continue;
           list.push({ id: w.newId(), p: r3([x, sim.groundY(x, z), z]), ry: Math.PI });
           break;
         }
