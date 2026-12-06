@@ -539,7 +539,11 @@ export const CFG = {
   FOUNTAIN_H: 10,          // m the fountain rises
   FOUNTAIN_T: 60,          // s until the water company shuts a broken hydrant's water off (0 = never; owner's 1 minute, D203)
   FOUNTAIN_SHUT: 15,       // s the water company takes to close the valve: the fountain's speed and flow fall to nothing over it (owner asked for a gradual shutoff; 15 s a placeholder, D203)
-  FOUNTAIN_PUSH: 4.47,      // of the fountain's real push (water density x flow x speed) put on what is over it: lifts a chipper 10 ft in 4 s (owner, D203)
+  FOUNTAIN_PUSH: 4.8,      // of the fountain's real push (water density x flow x speed past the thing) put on what is over it: lifts a chipper 10 ft in 4 s (owner, D203; 4.47 before the push went by speed past it, D215)
+  FOUNTAIN_PULL_R: 0.6,    // m round a fountain's axis that its water and spray reach: anything touching that column is drawn to the middle (D215)
+  FOUNTAIN_PULL: 6,        // 1/s² sideways pull toward the axis per m off it, like a ball held in a jet of air (any mass alike, D215)
+  FOUNTAIN_PULL_DAMP: 4,   // 1/s: the same water slowing what slides sideways through it, so it settles in the middle instead of swinging (D215)
+  FOUNTAIN_FREE: 0.08,     // share of the fountain's height at its top where the pull fades out, so things can fall off there (D215)
 };
 
 // The values above as shipped, before the Tab menu loads saved settings over them (the test runner starts from these).

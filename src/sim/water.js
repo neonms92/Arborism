@@ -211,12 +211,13 @@ export class Water {
   /**
    * A jet of water from o (Vector3) along unit d at v m/s, Q L/s, falling as anything thrown does, for up to 4 s.
    * The first thing it meets (skip: a body it passes) is pushed `push` of the jet's push there (water's density x
-   * flow x its speed there), along the water's way (wood as a force on it, a person or loose body as an impulse).
+   * flow x its speed there past the thing, D215), along the water's way (wood as a force on it, a person or loose body as an impulse).
    * Water bags are not in its way: it goes through them (owner, D203). Returns s of flight to where it met something
    * (or the 4 s).
    */
   jet(o, d, v, Q, skip, push, shooter) {
     const sim = this.sim, g = CFG.GRAVITY, dt = CFG.TICK, STEP = 0.04;
+    this.hitAt = null;
     const vx = d.x * v, vy = d.y * v, vz = d.z * v;
     const at = (t, out) => out.set(o.x + vx * t, o.y + vy * t - g * t * t / 2, o.z + vz * t);
     const a = new THREE.Vector3().copy(o), b = new THREE.Vector3(), dir = new THREE.Vector3();
@@ -231,10 +232,15 @@ export class Water {
       }
       if (hit) {
         const k = hit.timeOfImpact, th = t - STEP + STEP * k / L, ux = vx, uy = vy - g * th, uz = vz, sp = Math.hypot(ux, uy, uz) || 1;
-        const P = a.clone().addScaledVector(dir, k);
-        const F = Math.max(0, push) * Q * sp;     // N: water's density (1 kg/L) x flow x speed, times the share
-        const f = _b.set(ux / sp * F, uy / sp * F, uz / sp * F), h = hit.collider.handle;
+        const P = a.clone().addScaledVector(dir, k), h = hit.collider.handle;
         const seg = sim.colSeg.get(h), pid = sim.colPlayer.get(h);
+        // what it meets moving along with the water takes less of it: the push goes with the water's speed past it
+        // (D215; so what rides a fountain settles where the push holds it up instead of being flung past the top)
+        const hb = hit.collider.parent(), bv = hb && hb.isDynamic() ? hb.linvel() : null;
+        const rel = bv ? sp - (bv.x * ux + bv.y * uy + bv.z * uz) / sp : sp;
+        const F = Math.max(0, push) * Q * Math.max(0, rel);     // N: water's density (1 kg/L) x flow x speed past it, times the share
+        const f = _b.set(ux / sp * F, uy / sp * F, uz / sp * F);
+        this.hitAt = { c: hit.collider.handle, y: P.y };     // what it met and how high (a fountain's pull, D215)
         if (seg !== undefined) sim.applyForce(seg, P, f);
         else {
           const body = hit.collider.parent();
@@ -285,6 +291,38 @@ export class Water {
       const e = this.hyd.get(h.id), c = fountainAt(h), v = g * Math.sqrt(2 * CFG.GRAVITY * Math.max(0.1, CFG.FOUNTAIN_H));
       this.founts.set(h.id, [+this.jet(_a.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, g * CFG.FOUNTAIN_FLOW, e && e.body, CFG.FOUNTAIN_PUSH).toFixed(2), +g.toFixed(3)]);
       this.owed += g * CFG.FOUNTAIN_PRICE_S * dt;          // (owner, D203: $1 every quarter second)
+      this.pull(c, g, dt);
+    }
+  }
+  /**
+   * A fountain at c ([x, y, z] of the standpipe's mouth), valve g open, draws in what touches its column of water and
+   * spray (FOUNTAIN_PULL_R round the axis, up to the height the water reaches now) toward the middle, the way a ball
+   * stays in a jet of air: a sideways pull growing with how far off the axis it is, the water slowing its sideways
+   * sliding, the same for any mass, and as strong as the valve is open (owner, D215). Near the top (FOUNTAIN_FREE of
+   * the height) the pull fades out, so what gets up there can fall off. How high a thing is: where the jet meets it
+   * if it is what the jet meets, else a person's feet or a body's centre of mass.
+   */
+  pull(c, g, dt) {
+    const sim = this.sim, K = Math.max(0, CFG.FOUNTAIN_PULL), D = Math.max(0, CFG.FOUNTAIN_PULL_DAMP), R0 = CFG.FOUNTAIN_PULL_R;
+    const H = g * g * Math.max(0.1, CFG.FOUNTAIN_H), top = c[1] + H, band = Math.max(0, CFG.FOUNTAIN_FREE) * H;
+    if ((K <= 0 && D <= 0) || R0 <= 0) return;
+    const hitBody = this.hitAt ? sim.rapier.getCollider(this.hitAt.c)?.parent() : null, seen = new Map();
+    // (gathered first: Rapier will not have its bodies pushed while it is still answering the query)
+    sim.rapier.intersectionsWithShape({ x: c[0], y: c[1] + H / 2, z: c[2] }, { x: 0, y: 0, z: 0, w: 1 }, new sim.R.Cylinder(H / 2, R0), (col) => {
+      const b = col.parent(); if (b && b.isDynamic() && !col.isSensor() && !seen.has(b.handle)) seen.set(b.handle, [b, col.handle]);
+      return true;
+    });
+    for (const [, [b, ch]] of seen) {
+      const pid = sim.colPlayer.get(ch), m = b.mass(), o = b.worldCom(), ox = o.x, oy = o.y, oz = o.z, l = b.linvel(), lx = l.x, lz = l.z;
+      let y = oy;
+      if (hitBody && hitBody.handle === b.handle) y = this.hitAt.y;
+      else if (pid !== undefined) y = b.translation().y - CFG.P_HALF - CFG.P_RADIUS;
+      const fade = band > 0 ? Math.min(1, Math.max(0, (top - y) / band)) : (y < top ? 1 : 0);
+      if (fade <= 0 || !(m > 0)) continue;
+      const k = m * g * fade, fx = k * (K * (c[0] - ox) - D * lx), fz = k * (K * (c[2] - oz) - D * lz);
+      const seg = sim.colSeg.get(ch);
+      if (seg !== undefined) sim.applyForce(seg, _b.set(ox, oy, oz), _a.set(fx, 0, fz));
+      else b.applyImpulse({ x: fx * dt, y: 0, z: fz * dt }, true);
     }
   }
 

@@ -1173,7 +1173,7 @@ puts the one in hand back; on a hydrant it couples the hose in hand to it (again
 from a brass coupling on an outlet along the ground the way its holder walked (each machine keeps that trail). With
 it coupled, holding {spray} ({throttle}, the saw not out) sprays: a jet of `HOSE_FLOW` at `HOSE_V` from the nozzle
 along the eyes' aim, falling under gravity (`sim/water.js jet`, ray cast along the arc). The first thing it meets is
-pushed `HOSE_PUSH` of the water's real push (density × flow × speed there): wood through `sim.applyForce`, a person or
+pushed `HOSE_PUSH` of the water's real push (density × flow × its speed there past the thing, D215): wood through `sim.applyForce`, a person or
 loose body as an impulse; it goes through water bags (D203). The shooter is pushed back by the same share of the push at the
 nozzle. With the nozzle in hand {interact} on a bag puts it in its neck (`hose: {b}`), where it fills it (`BAG_FILL`)
 while its hydrant stands, until someone takes it out or the bag bursts; anywhere else {interact} puts the hose down.
@@ -1187,7 +1187,12 @@ broken and puts its top in `world.droneBits` (k `hyd`), a loose body of `HYDRANT
 `HYDRANT_LAUNCH_V`; the standpipe is left, and out of it a fountain, a jet straight up to `FOUNTAIN_H` carrying
 `FOUNTAIN_FLOW`, pushing what is over it by the same rule with its own share `FOUNTAIN_PUSH` (D203: a chipper rises
 10 ft in 4 s), until the water company comes after `FOUNTAIN_T` and closes the valve over `FOUNTAIN_SHUT`, the jet's
-speed and flow falling with it so the fountain sinks to nothing.
+speed and flow falling with it so the fountain sinks to nothing. The fountain draws in what touches its column
+(`FOUNTAIN_PULL_R` round the axis, up to where the water reaches now; D215), like a ball held in a jet of air: a
+sideways pull of `FOUNTAIN_PULL` per m off the axis less `FOUNTAIN_PULL_DAMP` times its sideways speed, as an
+acceleration (any mass alike), times how far open the valve is; over the top `FOUNTAIN_FREE` of its height it fades
+to nothing, so what gets up there can fall off. Because the push goes with the water's speed past what it meets, a
+rider settles where the push holds its weight (a person about half a metre under the top) instead of being flung past.
 It costs `HYDRANT_COST` (damage) and gives the culprit the "Sorry, Hydrant!" sticker. Hydrant water is billed at
 `WATER_PRICE_GAL`, the fountain at `FOUNTAIN_PRICE_S` dollars a second (times how far open the valve is). Aux `wa.s` / `wa.f`
 give each jet's and fountain's time of flight to what it met (and `wa.f` how far open the valve is), so every machine draws it ending there.
