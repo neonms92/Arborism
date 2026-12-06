@@ -24,7 +24,7 @@ function barkOut(sim, s, q, d, r) {
   return hit ? far - hit.timeOfImpact : r;
 }
 import { cantilever, yieldMoment, edgeStress, bimodularCircle, plasticMoment, criticalTipLoad } from './analytic.js';
-import { TRUCK, LOADER, worldToFrame, jawAt, cageAt, radioBox } from '../model/loader.js';
+import { TRUCK, LOADER, worldToFrame, jawAt, radioBox } from '../model/loader.js';
 import { Goe } from '../sim/goe.js';
 import { HYDRANT, fountainAt } from '../model/water.js';
 import { SHAPE as CHIP_SHAPE, grayPile } from '../model/chipper.js';
@@ -1306,57 +1306,60 @@ export const TESTS = [
     view: () => ({ target: [2, 0.8, 0], dist: 6, yaw: -0.8, pitch: 0.3 }),
   },
   {
-    id: 'FM-57', title: 'Grapple loader: its roll cage rolls it back onto its wheels', time: 30,
-    params: { ROLL: P([70, 180], [0, 180], 120, '°'), PITCH: P([-80, 80], [-90, 90], 0, '°') },
+    // The owner's (2026-12-06, D215): no roll cage; it never tips past 90° and its weight is low enough that it always
+    // comes back onto its wheels
+    id: 'FM-57', title: 'Grapple loader: dropped any way round, it never lies past 90° and comes back onto its wheels', time: 30,
+    params: { ROLL: P([0, 180], [0, 180], 120, '°'), PITCH: P([-90, 90], [-90, 90], 0, '°') },
     async run(env, p) {
       // the loader put down on flat ground turned ROLL about its length and PITCH about its width, no one on it
       const ctx = await env.ctx(), sim = ctx.sim, ld = sim.loader;
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.ROLL * DEG, 0, p.PITCH * DEG, 'ZXY'));
       sim.emit({ t: 'loader', p: [0, 2.2, 0], q: [q.x, q.y, q.z, q.w], truck: { p: [30, 0, 30], q: [0, 0, 0, 1] } });
-      let up = 0, still = 0, vmax = 0;
+      let up = 0, still = 0, vmax = 0, worst = 0;
       await ctx.run(20, () => {
         const b = ld.body, r = b.rotation(), v = b.linvel(), w = b.angvel();
         up = 1 - 2 * (r.x * r.x + r.z * r.z); vmax = Math.max(vmax, Math.hypot(v.x, v.y, v.z));
+        if (ctx.t > 0.05) worst = Math.max(worst, Math.acos(Math.max(-1, Math.min(1, up))) / DEG);
         still = Math.hypot(v.x, v.y, v.z) + Math.hypot(w.x, w.y, w.z) < 0.05 ? still + CFG.TICK : 0;
         return still > 1;
       });
-      return { up: +up.toFixed(3), settled: still > 1, t: +ctx.t.toFixed(2), vmax: +vmax.toFixed(2) };
+      return { up: +up.toFixed(3), settled: still > 1, t: +ctx.t.toFixed(2), vmax: +vmax.toFixed(2), worst: +worst.toFixed(1) };
     },
     judge: (m) => [
+      le('never past 90° from upright (°)', m.worst, 90.5),
       ge('back on its wheels (its up axis vertical within 15°)', m.up, Math.cos(15 * DEG)),
       is('came to rest', m.settled, m.t),
     ],
     view: () => ({ target: [0, 1, 0], dist: 9, yaw: -0.6, pitch: 0.35 }),
   },
   {
-    id: 'FM-58', title: 'Grapple loader: a drone flies through the gaps in its roll cage, not through its bars', time: 10,
-    params: { PHI: P([60, 72], [0, 90], 66, '°'), ANG: P([42, 72], [20, 95], 60, '°') },
+    id: 'FM-58', title: 'Grapple loader: flung spinning any way, it never goes past 90° and lands on its wheels', time: 30,
+    params: { W: P([3, 10], [1, 15], 6, 'rad/s'), DIR: P([0, 360], [0, 360], 40, '°'), V: P([0, 4], [0, 8], 2, 'm/s') },
     async run(env, p) {
-      // the loader parked upright; a drone's disc flown level into the cage through the gap between the hoop across
-      // (90°) and a corner bar (45°), at angle PHI round from the nose and ANG down from the top, from 1 m outside it to
-      // 0.3 m inside it (the ranges keep the disc's edge clear of both bars and of the chassis); then the same flight
-      // aimed straight at the corner bar, and one straight down onto the top where the bars meet (D165)
+      // the loader upright on flat ground, given a spin W about a horizontal axis at DIR round from its nose, and
+      // thrown up at V: the hard 90° limit (D215) catches it, then its ballast rolls it back
       const ctx = await env.ctx(), sim = ctx.sim, ld = sim.loader;
       sim.emit({ t: 'loader', p: [0, 0.8, 0], q: [0, 0, 0, 1], truck: { p: [30, 0, 30], q: [0, 0, 0, 1] } });
-      await ctx.run(2);
-      const b = ld.body, t = b.translation(), r = b.rotation(), Q = new THREE.Quaternion(r.x, r.y, r.z, r.w), T = new THREE.Vector3(t.x, t.y, t.z);
-      const at = (ang, phi, k) => { const c = cageAt(ang, phi), o = new THREE.Vector3(LOADER.CAGE.o[0], LOADER.CAGE.o[1], 0), v = new THREE.Vector3(...c).sub(o); return o.addScaledVector(v, k).applyQuaternion(Q).add(T); };
-      const what = (h) => (h === null ? null : ld.isCage(h) ? 'cage' : sim.drones.what(h));
-      const fly = (ang, phi) => {
-        const a = at(ang, phi, 1), u = new THREE.Vector3(Math.cos(phi), 0, Math.sin(phi)).applyQuaternion(Q);
-        const from = a.clone().addScaledVector(u, 1), to = a.clone().addScaledVector(u, -0.3);
-        return what(sim.drones.sweep({}, from.toArray(), to.toArray()));
-      };
-      const gap = fly(p.ANG * DEG, p.PHI * DEG), bar = fly(p.ANG * DEG, Math.PI / 4);
-      const top = at(0, 0, 1), down = what(sim.drones.sweep({}, [top.x, top.y + 1, top.z], [top.x, top.y - 0.2, top.z]));
-      return { gap, bar, down };
+      await ctx.run(1);
+      const a = p.DIR * DEG;
+      ld.body.setAngvel({ x: Math.cos(a) * p.W, y: 0, z: Math.sin(a) * p.W }, true);
+      ld.body.setLinvel({ x: 0, y: p.V, z: 0 }, true);
+      let up = 1, still = 0, worst = 0;
+      await ctx.run(25, () => {
+        const b = ld.body, r = b.rotation(), v = b.linvel(), w = b.angvel();
+        up = 1 - 2 * (r.x * r.x + r.z * r.z);
+        worst = Math.max(worst, Math.acos(Math.max(-1, Math.min(1, up))) / DEG);
+        still = ctx.t > 2 && Math.hypot(v.x, v.y, v.z) + Math.hypot(w.x, w.y, w.z) < 0.05 ? still + CFG.TICK : 0;
+        return still > 1;
+      });
+      return { up: +up.toFixed(3), settled: still > 1, t: +ctx.t.toFixed(2), worst: +worst.toFixed(1) };
     },
     judge: (m) => [
-      is('flies through a gap', m.gap === null, m.gap),
-      is('hits a bar', m.bar === 'cage', m.bar),
-      is('hits the top where the bars meet', m.down === 'cage', m.down),
+      le('never past 90° from upright (°)', m.worst, 90.5),
+      ge('back on its wheels (within 15°)', m.up, Math.cos(15 * DEG)),
+      is('came to rest', m.settled, m.t),
     ],
-    view: () => ({ target: [0, 1, 0], dist: 6, yaw: -0.6, pitch: 0.35 }),
+    view: () => ({ target: [0, 1, 0], dist: 9, yaw: -0.6, pitch: 0.35 }),
   },
   {
     id: 'FM-59', title: 'G.O.E. printer: the button prints one, the plate tips him onto the ground switched off; the stool seats a player', time: 16,
@@ -1607,8 +1610,8 @@ export const TESTS = [
       // looks down at a 400 L bag on the ground 1.2 m ahead, holds {raise} to plant the saw on it, then runs the chain.
       // HOW 4/5 (D210): as HOW 1 with no crate, a power line (4 a phase, 5 the neutral) put up 3 m ahead slanting across
       // the jet's path, crossing it; player 1 sprays for 1 s.
-      // HOW 6 (ride, D215): the hydrant broken, a person-sized ball (85 kg, 0.3 m round) let go at rest 0.5 m off the
-      // fountain's axis, its bottom 2 m up, for 6 s. HOW 7 (D215): two floating balls (no gravity) 0.4 m off the axis
+      // HOW 6 (ride, D217): the hydrant broken, a person-sized ball (85 kg, 0.3 m round) let go at rest 0.5 m off the
+      // fountain's axis, its bottom 2 m up, for 6 s. HOW 7 (D217): two floating balls (no gravity) 0.4 m off the axis
       // for 0.3 s, one half way up the fountain, one 0.1 m under where the water reaches.
       const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, R = sim.R, W = sim.water, gy = sim.groundY(0, 0);
       const hyd = w.newId();
@@ -1622,7 +1625,7 @@ export const TESTS = [
         const d0 = w.damage, y0 = gy + HYDRANT.STUB;
         let rise = 0, t0 = ctx.t, far = -Infinity;
         await ctx.run(5, () => {
-          far = Math.max(far, body.translation().x);                 // (furthest: the fountain may catch it after, D215)
+          far = Math.max(far, body.translation().x);                 // (furthest: the fountain may catch it after, D217)
           const bit = [...w.droneBits].find(([, b]) => b.k === 'hyd');
           if (bit) { const bb = sim.drones.body(bit[0]); if (bb) rise = Math.max(rise, bb.translation().y - y0); }
           return false;

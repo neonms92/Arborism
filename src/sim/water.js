@@ -224,7 +224,7 @@ export class Water {
   /**
    * A jet of water from o (Vector3) along unit d at v m/s, Q L/s, falling as anything thrown does, for up to 4 s.
    * The first thing it meets (skip: a body it passes) is pushed `push` of the jet's push there (water's density x
-   * flow x its speed there past the thing, D215), along the water's way (wood as a force on it, a person or loose body as an impulse).
+   * flow x its speed there past the thing, D217), along the water's way (wood as a force on it, a person or loose body as an impulse).
    * Water bags are not in its way: it goes through them (owner, D203). Returns s of flight to where it met something
    * (or the 4 s).
    */
@@ -248,12 +248,12 @@ export class Water {
         const P = a.clone().addScaledVector(dir, k), h = hit.collider.handle;
         const seg = sim.colSeg.get(h), pid = sim.colPlayer.get(h);
         // what it meets moving along with the water takes less of it: the push goes with the water's speed past it
-        // (D215; so what rides a fountain settles where the push holds it up instead of being flung past the top)
+        // (D217; so what rides a fountain settles where the push holds it up instead of being flung past the top)
         const hb = hit.collider.parent(), bv = hb && hb.isDynamic() ? hb.linvel() : null;
         const rel = bv ? sp - (bv.x * ux + bv.y * uy + bv.z * uz) / sp : sp;
         const F = Math.max(0, push) * Q * Math.max(0, rel);     // N: water's density (1 kg/L) x flow x speed past it, times the share
         const f = _b.set(ux / sp * F, uy / sp * F, uz / sp * F);
-        this.hitAt = { c: hit.collider.handle, y: P.y };     // what it met and how high (a fountain's pull, D215)
+        this.hitAt = { c: hit.collider.handle, y: P.y };     // what it met and how high (a fountain's pull, D217)
         if (seg !== undefined) sim.applyForce(seg, P, f);
         else {
           const body = hit.collider.parent();
@@ -311,7 +311,7 @@ export class Water {
    * A fountain at c ([x, y, z] of the standpipe's mouth), valve g open, draws in what touches its column of water and
    * spray (FOUNTAIN_PULL_R round the axis, up to the height the water reaches now) toward the middle, the way a ball
    * stays in a jet of air: a sideways pull growing with how far off the axis it is, the water slowing its sideways
-   * sliding, the same for any mass, and as strong as the valve is open (owner, D215). Near the top (FOUNTAIN_FREE of
+   * sliding, the same for any mass, and as strong as the valve is open (owner, D217). Near the top (FOUNTAIN_FREE of
    * the height) the pull fades out, so what gets up there can fall off. How high a thing is: where the jet meets it
    * if it is what the jet meets, else a person's feet or a body's centre of mass.
    */
