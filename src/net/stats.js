@@ -16,6 +16,7 @@
 // Only the main thread uses this; the host keeps its per-client figures on the connection object.
 
 import { CFG } from '../config.js';
+import { loadText } from '../sim/load.js';
 
 const WIN = 5000;          // ms window for loss, bandwidth and host speed
 const PING_LOST = 2000;    // ms without a pong = lost
@@ -44,6 +45,7 @@ export class NetStats {
     this.rtts.push(now - at); if (this.rtts.length > 20) this.rtts.shift();
     if (Number.isFinite(m.up)) this.up = m.up;
     if (Number.isFinite(m.fps)) this.hostFps = m.fps;
+    this.hostLoad = m.sl && Number.isFinite(m.sl.speed) ? m.sl : null;   // the host's sim speed and step cost (sim/load.js)
     if (Number.isFinite(m.q)) this.q = m.q;
     if (Number.isFinite(m.sk)) this.sk = m.sk;
   }
@@ -127,6 +129,7 @@ export class NetStats {
       this.routeText(),
     ];
     if (this.q > 2048 || this.sk) out.push(`host send queue ${(this.q / 1024).toFixed(0)} kB, ${this.sk} stale updates skipped`);
+    if (this.hostLoad) out.push(`host ${loadText(this.hostLoad, true)}`);
     const hs = this.hostSpeed();
     if (hs < 0.95) out.push(`host is running slow: ${Math.round(hs * 100)}% speed`);
     // the host answers pings between its frames, so a slow host frame shows up in ping too

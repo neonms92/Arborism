@@ -55,6 +55,7 @@ export class Sim {
     this.days = CFG.DAY_START;        // the clock: days since the first midnight (view/sky.js draws the sun and moon from it)
     this.cloud = 0.25; this.cloudTo = 0.25; this.cloudNext = this.days;   // cloud cover now, where it is heading, and when it picks again
     this.outbox = [];                 // events waiting to go to clients
+    this.cost = { n: 0, ms: 0, max: 0, wood: 0, rapier: 0 };   // what the steps took since the load readout last looked (sim/load.js)
     this.rapier = new RAPIER.World({ x: 0, y: -CFG.GRAVITY, z: 0 });
     this.rapier.timestep = CFG.TICK;
     this.eq = new RAPIER.EventQueue(true);
@@ -553,7 +554,7 @@ export class Sim {
 
   // ---- the tick ----
   step() {
-    const dt = CFG.TICK;
+    const dt = CFG.TICK, t0 = performance.now();
     this.tick++;
     if (CFG.DAY_LENGTH > 0) this.days += dt / CFG.DAY_LENGTH;
     this.damage.step(dt);
@@ -582,18 +583,24 @@ export class Sim {
     this.chipper.pre(dt);
     this.bins.pre(dt);
     if (this.onLoads) this.onLoads(dt);
+    const w0 = performance.now();
     this.structure.step(dt);
     this.reshapeCut();
     if (this.tick % 2 === 0) this.syncColliders();
+    const w1 = performance.now();
     this.rollResist();
     this.solid.pre(dt);
     const pushed = this.pushStart();
     // World.step would then walk every body and collider across to JS to map any the step made (rapier 0.21:
     // only soft-body cuts do); bodies, colliders and joints made or removed through the World are mapped then (D208)
     const R = this.rapier;
+    const r0 = performance.now();
     R.physicsPipeline.step(R.gravity, R.integrationParameters, R.islands, R.broadPhase, R.narrowPhase, R.bodies, R.colliders, R.softBodies, R.impulseJoints, R.multibodyJoints, R.ccdSolver, this.eq, this.hooks);
+    const r1 = performance.now();
     this.pushEnd(pushed);
+    const m0 = performance.now();
     this.structure.measureOthers(dt);   // what else moved the wood live zones hold (D184)
+    const m1 = performance.now();
     this.eq.drainContactForceEvents((e) => this.onContact(e));
     this.players.post(dt);
     this.divots.post();          // before pavers.post: it reads what touched the ground and the velocities from before the step (D209)
@@ -611,6 +618,8 @@ export class Sim {
     if (this.tick % 30 === 0 && this.builds.born.size) this.builds.freezeDue();
     if (this.tick % 6 === 3) this.builds.supports();          // a mailbox's box falls once its post is sawn out from under it (D212)
     if (this.tick % 30 === 10 && this.drones.bits.size) this.drones.freezeDue();
+    const c = this.cost, ms = performance.now() - t0;
+    c.n++; c.ms += ms; c.max = Math.max(c.max, ms); c.wood += (w1 - w0) + (m1 - m0); c.rapier += r1 - r0;
   }
 
   onContact(e) {

@@ -171,6 +171,9 @@ once a second, on join, and whenever the set of segments changes; between
 keys only the segments more than `NET_STRAIN_STEP` off the last key. Each
 packet is measured against the key, so a lost one costs nothing.
 
+**The host's own page (D221)** runs the sim in a Web Worker (`sim/worker.js`) when `SIM_WORKER` is on and draws
+from it like a client, with no network between.
+
 **Clients never simulate.** They have no Rapier world. A client's own avatar
 is moved by the host from the client's input and comes back in snapshots like
 every other body. The one exception is the camera: look angles are applied

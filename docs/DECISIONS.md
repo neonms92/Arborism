@@ -4573,3 +4573,38 @@ planted it (`by` on the 'flag' event and in world.pipes.flags); a player gets th
 planted themselves hold `DUG_FLAGS` blue and `DUG_FLAGS` yellow, each `DUG_APART` from their others of its colour.
 Flags someone else planted never count toward yours. Unreviewed: a flag you pick up that someone else planted is gone
 from their count.
+
+## D221 — The host's simulation in its own thread, with a load readout (2026-12-08)
+
+**Owner's ask:** build the plan "host simulation on a background thread" (claude.ai/artifact/So3rCMhBRo3uHhEEuMyUAj);
+earlier: keep a way to see how hard the program is working, since frame rate was that gauge.
+
+**Now:**
+- `sim/load.js`: every second the host reports sim speed (simulated s per real s) and step cost (mean ms, its share
+  of `TICK`, worst), split into wood (`structure.step`, `reshapeCut`, `syncColliders`, `measureOthers`), Rapier and
+  the rest (`sim.cost`, timed in `sim.step`). The host's status line always shows `sim 1.00x, 5.7 ms a step (34%)`;
+  `NET_STATS` adds the split. Joined players get it in the ping answer (`po.sl`) and the network box shows it.
+- `SIM_WORKER` (on; Tab menu, takes effect at the next game): `sim/worker.js` runs `Sim` in a Web Worker and steps on
+  its own clock (up to 4 steps to catch up, as the page loop did). After each batch it posts the events, a full
+  transform snapshot, aux, the network snapshots and aux due on their usual ticks, and the load report. The page
+  (`src/simhost.js`, `WorkerSim`) keeps its own world from those events and draws like a joined player: `Interp`
+  at `HOST_INTERP_DELAY` (30 ms) behind the newest step, flex from `aux.fs`, power lines from `aux.ln`, and the
+  climb prediction (D103) for the host's own climber. It forwards events, snapshots and aux to joined players.
+- Commands (add, remove, look, input, chat, toast, regrow, skip) are messages; before each, CFG values changed on the
+  page since the last are sent, so live tuning reaches the worker. A joiner's welcome is the worker's world, posted
+  after every earlier event. Continue as host (D104) builds the worker from the page's world and the last poses,
+  aux and power-line points. `arb.simEval('sim.tick')` runs an expression of `sim, world, CFG` in the worker.
+- `SIM_WORKER` off is the old path, unchanged.
+
+**Measured (headless, software drawing at about 4 fps, seed `oak`):** sim on the page 0.28x speed (the world ran
+in slow motion with the drawing); in the worker 1.00x at the same fps. Two tabs over a local PeerServer: the
+worker's world, the host page's and the joined player's agree after joining and after a regrow; a Tab-menu change
+reached the worker; walking moved the host's player in both copies; a joined player took over as host in worker
+mode. Smoke as main.
+
+**Not checked:** a hidden host tab (the worker should keep stepping and the page keeps forwarding, but browsers
+throttle hidden pages differently); real hardware; how 30 ms of drawing delay feels for the host's own walking.
+
+**My choices (unreviewed):** worker on by default; `HOST_INTERP_DELAY` 30 ms; the readout always on for the host;
+the host sends its input every frame (not at `INPUT_HZ`).
+
