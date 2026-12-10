@@ -15,6 +15,8 @@ import { encodeSnapshot, Interp } from './net/snapshot.js';
 import { NetStats, upCount, upLoss } from './net/stats.js';
 import { ClimbPredict } from './net/predict.js';
 import { AuxPacker, AuxUnpacker } from './net/auxpack.js';
+import { WorkerSim } from './simhost.js';
+import { SimLoad, loadText } from './sim/load.js';
 import { todaySeed, otherSeed, seedNumbers } from './model/seed.js';
 import { cleanName, cleanColor, playerName } from './model/world.js';
 import { PLAYER_COLORS, PLAID_COLORS, PANTS_COLORS } from './view/avatar.js';
@@ -31,7 +33,7 @@ const q = new URLSearchParams(location.search);
 const world = new World();
 let view = null;
 const menu = new Menu(() => view && view.applySettings(), () => {
-  if (sim) { applySeed(); sim.regrow(); } else hud.toast('Only the host can grow a new tree');
+  if (hosting()) { applySeed(); hosting().regrow(); } else hud.toast('Only the host can grow a new tree');
 });     // also loads saved settings into CFG, before anything reads them
 menu.world = world;
 // the world seed: one word for the tree, the ground and the yards (model/seed.js). Wiktionary's Word of the
@@ -44,7 +46,7 @@ function applySeed() {
 }
 menu.onSeed = () => { $('seed').value = CFG.WORLD_SEED; };
 menu.showSeed();
-menu.onSkip = () => { if (sim) sim.skipTime(); else hud.toast('Only the host can change the time of day'); };
+menu.onSkip = () => { if (hosting()) hosting().skipTime(); else hud.toast('Only the host can change the time of day'); };
 // the Tab menu's buttons that act for this player go to the host as presses, like any other (sim/players.js)
 menu.onChipper = () => { input.state.c.buyChip++; };
 menu.onRespawn = () => { input.state.c.respawn++; };
@@ -75,7 +77,7 @@ const input = new Input($('game'));
 // cleans it and sends it to everyone as a 'chat' event (sim.chat); while the box is open you stand texting
 const chat = new Chat(
   (id) => ({ name: playerName(world, id), color: view.shirtOf(id) }),
-  (text) => { if (sim) sim.chat(me, text); else if (role === 'client') net.sendRel(net, { t: 'say', s: text.slice(0, 2 * CFG.CHAT_MAX) }); },
+  (text) => { if (hosting()) hosting().chat(me, text); else if (role === 'client') net.sendRel(net, { t: 'say', s: text.slice(0, 2 * CFG.CHAT_MAX) }); },
   (on) => { input.chatOpen = on; input.keys.clear(); input.chatPad.length = 0; input.chatScroll = 0; },
 );
 hud.chat = chat;
@@ -89,6 +91,12 @@ const book = new StickerBook();
 const stk = new StickerUI(book, stage);
 
 let sim = null, interp = null, me = -1, aux = null, room = '', role = '', running = false;
+// The host's simulation runs either on this page (sim) or in its own worker (wsim, sim/worker.js, D221): with
+// SIM_WORKER on, the page draws from the worker like a joined player draws from the network (interp, aux).
+let wsim = null;
+const hosting = () => sim || wsim;                 // either: regrow, skipTime, chat, toast
+const hostPlayers = () => (sim ? sim.players : wsim);   // either: add, remove, setLook, setInput
+const simLoad = new SimLoad();                     // the load readout when the sim runs on this page
 const auxOut = new AuxPacker();   // host: aux goes out with only the wood stress that changed (D208)
 let auxIn = null;                 // joined: puts it back together
 // a joined player's copy of the power lines' points, as the host last sent them (aux.ln); kept for taking over (D104)
@@ -120,7 +128,7 @@ function look() {
 function sendLook() {
   const l = look();
   stage.look(l.name || 'You', l.color, l.wear); stage.stickers(l.st);
-  if (sim && me > 0) sim.players.setLook(me, l.name, l.color, l.st, l.wear);
+  if (hosting() && me > 0) hostPlayers().setLook(me, l.name, l.color, l.st, l.wear);
   else if (role === 'client') net.sendRel(net, { t: 'me', ...l });
 }
 book.onChange = () => { sendLook(); stk.refresh(); };
@@ -151,12 +159,18 @@ const randomRoom = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWX
 async function startHost(online) {
   if (running) return; running = true;
   msg('Starting simulation...');
-  const { Sim } = await import('./sim/sim.js');
   CFG.WORLD_SEED = $('seed').value.trim().toLowerCase() || CFG.WORLD_SEED;
   applySeed();
-  sim = await Sim.create(world);
   me = nextPid++;
-  sim.players.add(me, look().name, look().color, look().st, false, null, 0, look().wear);
+  const mine = [me, look().name, look().color, look().st, false, null, 0, look().wear];
+  if (CFG.SIM_WORKER) {
+    const r = await WorkerSim.start(mine);
+    wsim = r.sim; world.load(r.world); wireWorker();
+  } else {
+    const { Sim } = await import('./sim/sim.js');
+    sim = await Sim.create(world);
+    sim.players.add(...mine);
+  }
   role = 'solo';
   if (online) {
     room = (q.get('host') || randomRoom()).toUpperCase();
@@ -172,38 +186,63 @@ async function startHost(online) {
   begin();
 }
 
+/** The worker's batches of steps: this page's copy of the world, the drawing, and what goes out to joined players. */
+function wireWorker() {
+  interp = wsim.interp; predict = new ClimbPredict(world);
+  wsim.onTick = (m) => {
+    for (const ev of m.evs) world.apply(ev);
+    if (m.evs.length && net.clients.size) net.broadcastRel({ t: 'ev', evs: m.evs });
+    if (m.aux) { aux = m.aux; linePoses.take(m.aux.ln); }
+    if (net.clients.size) {
+      for (const b of m.net || []) net.broadcastFast(b);
+      if (m.netAux) net.broadcastFast(auxOut.pack(m.netAux));
+    }
+  };
+}
+
 function wireHost() {
   net.onJoin = (key, c) => {
-    flushEvents();                               // existing clients get everything up to now
+    if (sim) flushEvents();                      // existing clients get everything up to now
     // after a handover (D104) a player who was here before gets their own climber back
     const back = c.meta && Number.isInteger(c.meta.pid) && reserved.has(c.meta.pid) ? c.meta.pid : -1;
     if (back > 0) { c.pid = back; reserved.delete(back); c.named = true; }
-    else { c.pid = nextPid++; sim.players.add(c.pid, ''); }   // name and colour follow in their 'me' message
+    else { c.pid = nextPid++; hostPlayers().add(c.pid, ''); }   // name and colour follow in their 'me' message
+    if (wsim) {                                  // the worker's world, once every event before it has gone out
+      wsim.welcome().then((w) => {
+        if (net.clients.get(key) !== c) return;
+        net.sendRel(c, { t: 'welcome', pid: c.pid, tick: w.tick, world: w.world });
+        c.ready = true; auxOut.rekey();
+      });
+      return;
+    }
     flushEvents();                               // ...including the new player
     net.sendRel(c, { t: 'welcome', pid: c.pid, tick: sim.tick, world: world.serialize() });
     c.ready = true; auxOut.rekey();
   };
-  net.onLeave = (key, c) => { if (c.pid > 0 && ![...net.clients.values()].some((o) => o !== c && o.pid === c.pid)) { const n = playerName(world, c.pid); sim.players.remove(c.pid); sim.toast(`${n} left`); } };
+  net.onLeave = (key, c) => { if (c.pid > 0 && ![...net.clients.values()].some((o) => o !== c && o.pid === c.pid)) { const n = playerName(world, c.pid); hostPlayers().remove(c.pid); hosting().toast(`${n} left`); } };
   net.onClientData = (key, c, d) => {
     if (typeof d !== 'string' || c.pid < 0) return;
     let m; try { m = JSON.parse(d); } catch { return; }
     if (m.t === 'pi' && Number.isFinite(m.s)) {        // ping: answer at once, with the input loss seen here (net/stats.js)
-      if (c.fast?.open) c.fast.send(JSON.stringify({ t: 'po', s: m.s, up: upLoss(c), fps: Math.round(hud.fps), q: Net.queued(c.fast), sk: c.skipped || 0 }));
+      if (c.fast?.open) c.fast.send(JSON.stringify({ t: 'po', s: m.s, up: upLoss(c), fps: Math.round(hud.fps), q: Net.queued(c.fast), sk: c.skipped || 0, sl: hostLoad() }));
       c.st = { r: +m.r || 0, l: +m.l || 0, via: typeof m.via === 'string' ? m.via.slice(0, 12) : '' };
       return;
     }
     if (m.t === 'me') {                                // the joiner's lobby name and outfit colours (cleaned in players.setLook)
-      sim.players.setLook(c.pid, m.name, m.color, m.st, m.wear);
-      if (!c.named) { c.named = true; sim.toast(`${playerName(world, c.pid)} joined`); }
+      hostPlayers().setLook(c.pid, m.name, m.color, m.st, m.wear);
+      if (!c.named) { c.named = true; hosting().toast(`${playerName(world, c.pid)} joined`); }
       return;
     }
-    if (m.t === 'say') { sim.chat(c.pid, m.s); return; }   // a chat message (cleaned and rate-limited there)
+    if (m.t === 'say') { hosting().chat(c.pid, m.s); return; }   // a chat message (cleaned and rate-limited there)
     // inputs arrive unordered: one older than an input already used is dropped, so a late "still climbing" cannot undo a stop
     if (m.t === 'in' && Number.isFinite(m.n) && !upCount(c, m.n, performance.now())) return;
     const i = m.i;
-    if (m.t === 'in' && i && i.c && ['mx', 'my', 'yaw', 'pitch', 'sy', 'sp', 'rt', 'lt'].every((k) => Number.isFinite(i[k]))) sim.players.setInput(c.pid, i, Number.isFinite(m.n) ? m.n : undefined);
+    if (m.t === 'in' && i && i.c && ['mx', 'my', 'yaw', 'pitch', 'sy', 'sp', 'rt', 'lt'].every((k) => Number.isFinite(i[k]))) hostPlayers().setInput(c.pid, i, Number.isFinite(m.n) ? m.n : undefined);
   };
 }
+
+/** The host's load readout (sim/load.js): from the worker, or measured here. */
+function hostLoad() { return wsim ? wsim.load : sim ? simLoad.last : null; }
 
 function flushEvents() {
   if (!sim.outbox.length) return;
@@ -245,7 +284,7 @@ function wireClient() {
     }
     const m = JSON.parse(d);
     if (m.t === 'po') { stats.pong(m, now); return; }
-    if (m.t === 'welcome') { if (sim || role === 'taking') return; world.load(m.world); me = m.pid; role = 'client'; aux = null; net.sendRel(net, { t: 'me', ...look() }); handover.done(); begin(); }
+    if (m.t === 'welcome') { if (hosting() || role === 'taking') return; world.load(m.world); me = m.pid; role = 'client'; aux = null; net.sendRel(net, { t: 'me', ...look() }); handover.done(); begin(); }
     else if (m.t === 'ev') for (const ev of m.evs) world.apply(ev);
     else if (m.t === 'aux') { if (!aux || m.tick > aux.tick) aux = auxIn.unpack(m); linePoses.take(m.ln); }
   };
@@ -285,20 +324,26 @@ const handover = {
     clearTimeout(this.timer); role = 'taking'; this.gen++;
     this.show('Rebuilding the world here...', false);
     net.close();
-    const { Sim } = await import('./sim/sim.js'), { resume } = await import('./sim/resume.js');
-    const s = await Sim.create(world, { tree: false, terrain: !!world.terrain });
-    resume(s, this.keep);
-    sim = s; interp = null; predict = null;
+    if (CFG.SIM_WORKER) {
+      wsim = await WorkerSim.resume(world.serialize(), { poses: this.keep.poses, aux: this.keep.aux, lines: { m: this.keep.lines.m } });
+      wireWorker();
+    } else {
+      const { Sim } = await import('./sim/sim.js'), { resume } = await import('./sim/resume.js');
+      const s = await Sim.create(world, { tree: false, terrain: !!world.terrain });
+      resume(s, this.keep);
+      sim = s; interp = null; predict = null;
+    }
     nextPid = Math.max(me, ...[...world.players.values()].filter((m) => !m.bot).map((m) => m.id)) + 1;
     reserved.clear(); for (const [id, m] of world.players) if (id !== me && !m.bot) reserved.add(id);   // G.O.E.s stay: the new host runs them
     // whoever has not come back in a minute is gone
-    setTimeout(() => { for (const id of [...reserved]) { reserved.delete(id); sim.players.remove(id); } }, 60000);
+    setTimeout(() => { for (const id of [...reserved]) { reserved.delete(id); hostPlayers().remove(id); } }, 60000);
     wireHost();
     try { await net.host(room); }
     catch (e) {
       try { net.close(); await net.host(room, true); }
       catch (e2) {
         // someone else took over first: be their player instead
+        if (wsim) { wsim.stop(); wsim = null; interp = null; }
         sim = null; role = 'lost'; this.gen++; this.show('Someone else is taking over. Joining them...', false); this.rejoin(); return;
       }
     }
@@ -466,6 +511,12 @@ function frame(now) {
     if (acc > CFG.TICK * 4) acc = 0;
     flushEvents();
     aux = sim.aux();
+    simLoad.sample(sim);
+  } else if (wsim) {
+    // the sim steps in its own thread; this page draws its last few batches, just behind the newest
+    interp.advance(CFG.HOST_INTERP_DELAY);
+    wsim.setInput(me, out, ++inSeq);
+    if (predict) predict.frame(dt, out, inSeq, mine, (id) => interp.pose(id), view.flexNow, aux && aux.live);
   } else if (role === 'client') {
     // nothing at all from the host (not even an answer to a ping, which a hidden host tab still sends): gone
     if (performance.now() - lastHeard > CFG.HOST_TIMEOUT * 1000) handover.lost();
@@ -487,6 +538,7 @@ function frame(now) {
   }
   view.update(dt, src, auxV, me, inp);
   let info = role === 'solo' ? 'solo' : role === 'host' ? `HOST  room ${room}  (${[...net.clients.values()].filter((c) => c.ready).length} joined)` : `joined ${room}${CFG.NET_STATS ? `  ${stats.short()}` : ''}`;
+  if (hosting()) { const L = loadText(hostLoad(), CFG.NET_STATS); if (L) info += `  |  ${L}${wsim ? '' : ' (same thread)'}`; }
   if (role === 'host') for (const c of net.clients.values()) if (c.st) info += `  P${c.pid} ${c.st.r} ms ${Math.round(Math.max(c.st.l, upLoss(c)) * 100)}%${c.st.via === 'relay' ? ' RELAY' : ''}`;
   hud.net(role === 'client' && CFG.NET_STATS ? stats.lines(performance.now()) : null);
   hud.droneLine = pilot.on ? droneLine() : ''; hud.droneFly = pilot.fly;
@@ -504,4 +556,6 @@ document.addEventListener('visibilitychange', () => {
 if (room) localStorage.setItem('arb-room', room);
 
 // handy for poking at things from the console
-window.arb = { CFG, world, view, menu, net, stage, book, stk, pilot, chat, get sim() { return sim; }, get aux() { return aux; }, get me() { return me; }, input };
+window.arb = { CFG, world, view, menu, net, stage, book, stk, pilot, chat, get sim() { return sim; }, get wsim() { return wsim; },
+  /** Console, sim in its worker: arb.simEval('sim.tick') runs an expression of sim, world, CFG there. */
+  simEval: (code) => (wsim ? wsim.eval(code) : Promise.resolve((0, eval)(`(sim, world, CFG) => (${code})`)(sim, world, CFG))), get aux() { return aux; }, get me() { return me; }, input };

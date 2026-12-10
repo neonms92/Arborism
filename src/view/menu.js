@@ -45,6 +45,8 @@ export const ROWS = [
   ['CHAT_MAX', 'Chat: longest message (characters)', 20, 500, 10, 1, true],
   ['View'],
   ['NET_STATS', 'Network and debug info on the HUD (fps, ping, loss, wage math; network box when joined)'],
+  ['SIM_WORKER', 'Host: simulation on its own thread (off: on the drawing thread, as before; takes effect at the next game)'],
+  ['HOST_INTERP_DELAY', 'Host, sim on its own thread: drawing delay behind the newest step (ms)', 0, 100, 5, 0.001],
   ['NET_QUEUE_MAX', 'Most data queued for a player before stale updates are skipped (kB; caps network lag)', 4, 512, 4, 1, true],
   ['NET_LAG_MAX', 'Most delay a slow link may queue before stale updates are skipped (ms)', 50, 2000, 10, 0.001, true],
   ['PREDICT', 'Climbing answers at once when joined (predicted, corrected by the host)'],

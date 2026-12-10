@@ -30,7 +30,9 @@ npx peerjs --port 9000             # local PeerServer
 ```
 
 Console handle for poking at state: `arb.sim`, `arb.world`, `arb.aux`,
-`arb.CFG` (live-editable tunables).
+`arb.CFG` (live-editable tunables). With the sim in its worker (`SIM_WORKER`,
+D221) `arb.sim` is null: `await arb.simEval('sim.tick')` runs an expression of
+`sim, world, CFG` there.
 
 ## Deploy
 

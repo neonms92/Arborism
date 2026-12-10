@@ -16,6 +16,8 @@ export const CFG = {
   NET_STATS: false,        // network and debug figures: the network box when joined, ping, fps, wage math
   NET_QUEUE_MAX: 64,       // kB: snapshots / aux / inputs are skipped while more than this waits to be sent (D89)
   NET_LAG_MAX: 0.25,       // s: ...or while what waits would take longer than this to go out at the link's pace
+  SIM_WORKER: true,        // the host's simulation runs in its own thread (sim/worker.js, D221); off: on the page, as before. Takes effect at the next game
+  HOST_INTERP_DELAY: 0.03, // s: with SIM_WORKER, how far behind the worker's newest step the host's page draws
   NET_ZIP_MIN: 16384,      // characters: a reliable message longer than this goes deflated (the joining world, big event batches; D208)
   NET_STRAIN_STEP: 1e-6,   // strain: a joined player's copy of the wood's stress is sent again only once it is off by more than this (D208)
   AUX_KEY_EVERY: 10,       // aux packets between two that carry every segment's stress (the rest carry only what changed, D208)

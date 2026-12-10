@@ -52,7 +52,8 @@ export class Interp {
     }
   }
 
-  advance() { this.rt = performance.now() / 1000 + this.off - CFG.INTERP_DELAY; }
+  /** delay: how far behind the host's newest sample to draw (a joined player's INTERP_DELAY; the host's own worker far less). */
+  advance(delay = CFG.INTERP_DELAY) { this.rt = performance.now() / 1000 + this.off - delay; }
   drop(id) { this.bodies.delete(id); }
 
   pose(id) {

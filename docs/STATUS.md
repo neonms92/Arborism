@@ -101,6 +101,15 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## The host's simulation on its own thread (D221, 2026-12-08)
+
+The host's status line shows how hard the sim is working: `sim 1.00x, 5.7 ms a step (34%)` (debug info adds wood,
+physics and the rest); joined players see the host's figure in the network box. With `SIM_WORKER` on (default, Tab
+menu, next game) the sim runs in a Web Worker and the host's page draws like a joined player, 30 ms behind the
+newest step. Headless with slow software drawing (about 4 fps): sim speed 0.28x on the page, 1.00x in the worker.
+Two tabs, regrow, live tuning and Continue as host checked headless; smoke as main. A hidden host tab and real
+hardware not yet tried. Not played by a person.
+
 ## Buried water and gas lines, metal detector, all-or-nothing divots (D218, 2026-12-06)
 
 Divots are now all or nothing: a hard enough blow per area (end first, not flat) leaves a dulled teardrop of dirt
