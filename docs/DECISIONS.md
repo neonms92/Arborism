@@ -4608,3 +4608,37 @@ throttle hidden pages differently); real hardware; how 30 ms of drawing delay fe
 **My choices (unreviewed):** worker on by default; `HOST_INTERP_DELAY` 30 ms; the readout always on for the host;
 the host sends its input every frame (not at `INPUT_HZ`).
 
+## D222 — Carry a tether's end anywhere and tie it down (2026-12-10)
+
+**Owner's ask:** let the player pick up the dropped end of a tether rope and carry it around with no distance cap
+(the rope arches from the tree, never drags along the ground, and coils around obstacles), and tie it down to the
+loader claw or other trees, including power poles and mailboxes. Tied to a tree, a grabbable tail on a friction
+device to increase the tension.
+
+**Now:**
+- `tether.e` in the model says where the end is when it does not hang: `{h}` carried, `{seg, p}` tied off through a
+  friction device on that wood's bark, `{claw: 1}` on the loader's claw; `L` is then the rope's length knot to
+  anchor. One `tether` event (`set`) changes it.
+- While the end is out the rope is the rigging line's taut string (`model/ropepath.js`) from knot to end, over every
+  segment the rigging rope goes round plus the dormant yard trees' trunks (`model/water.js standObstacles`). Host and
+  view route it each on their own (nothing more sent); the view hangs it in a shallow arc (`TETHER_SAG`), never under
+  the ground (2 cm over it).
+- Tied, it is a spring with the rigging line's numbers (`ROPE_EA`, `ROPE_KCAP`, `ROPE_DAMP`, `ROPE_BREAK`), pulling
+  every point of its path toward its neighbours: the knot's wood toward the anchor, contacts on the wood in between,
+  and the anchor (a load on standing wood, an impulse on the loader's body) back. aux `wa.t` carries tension, slack
+  and who holds the tail.
+- The tail: `{interact}` at the device; mode rope with `p.tet`. `{raise}` hauls at `TETHER_HAUL_V`, taking in no more
+  per tick than gets the spring to `TETHER_HAUL_MAX`; `{throttle}` eases; `{rig}` unties into the hand; `{interact}`
+  ties off and sends `L`.
+
+**My choices (unreviewed):** `{interact}` throughout (the rigging tail is `{rig}`); `TETHER_HAUL_MAX` 1500 N (three
+times a person's `HAUL_MAX`, for a device's purchase); `TETHER_SLACK` 0.1 m; `TETHER_HAUL_V` 0.5 m/s; `TETHER_SAG`
+4 %; the end only comes off a tether with no bags on it; any standing wood is a target, the job tree's own included;
+the claw is tied from `TETHER_CLAW_R` 0.5 m round the jaws (it has no colliders); untie from a device only from its
+tail ({rig}); houses, fences, vehicles are not obstacles for the rope (it passes through them); the carried end
+drops back to hanging when its carrier leaves, goes down or the anchor goes; a person holding the tail can walk off
+as far as they like.
+
+**Found:** the loader driving off pulls about 20 kN (its drive force), enough to tear a 20 cm limb off and to come
+within 0.1 kN of snapping the rope.
+

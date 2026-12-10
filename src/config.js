@@ -550,6 +550,12 @@ export const CFG = {
   TETHER_MIN_R: 0.025,     // m: the thinnest wood a tether goes over (thinner is passed by: the weight slips off)
   TETHER_END: 1.2,         // m over the ground that a new tether's end (its tie point) hangs: hand height
   TETHER_MAX: 8,           // tethers up at once
+  // a tether's end carried about and tied off (D222): on standing wood through a friction device, or to the loader's claw
+  TETHER_SLACK: 0.1,       // m of rope left slack when the end is tied off (haul it in at the device's tail)
+  TETHER_CLAW_R: 0.5,      // m round the middle of the loader's jaws that the end is tied to it from
+  TETHER_SAG: 0.04,        // of the run's length: how far a carried rope sags (drawn; never onto the ground)
+  TETHER_HAUL_V: 0.5,      // m/s the tail is hauled in, or eased out, at the friction device
+  TETHER_HAUL_MAX: 1500,   // N one person hauling a tether tight gets it to (a friction device's mechanical advantage over HAUL_MAX)
   BAG_FILL: 12,            // L/s a fire hose's nozzle fills a bag at (owner's 30x of a real spigot's 0.4, D191)
   BAG_DRAIN: 15,           // L/s out of a bag whose neck is let go (owner's, D196)
   BAG_SPRAY_V: 5,          // m/s the water leaves a let-go neck at (drawn only, D196)

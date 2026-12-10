@@ -101,6 +101,18 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Carry and tie down tether ropes (D222, 2026-12-10)
+
+{interact} on a hanging tether's end (no bags on it) takes it into the right hand. Carry it anywhere: the rope pays
+out from the knot with no cap, goes round the wood and the dormant yard trees' trunks in its way, and is drawn in a
+shallow arc that never touches the ground. {interact} on standing wood (another tree, a pole, a mailbox post; a
+dormant one wakes) ties it off through a friction device on the bark; on the loader's claw it ties straight on, and
+driving off pulls the branch. At a device, {interact} takes the tail: {raise} hauls to about `TETHER_HAUL_MAX`
+(1500 N), {throttle} eases, {rig} unties and takes the end, {interact} ties off. Tied ropes pull like the rigging
+line and snap at `ROPE_BREAK`. FM-77 passes (post and claw); smoke otherwise as on main (FM-16 and FM-74 flaky on
+main too). Headless: solo on seed `oak` (end carried, tied to a woken yard tree, hauled to 1500 N, console clean);
+a second tab joined and saw the end taken and let go. Not played by a person.
+
 ## The host's simulation on its own thread (D221, 2026-12-08)
 
 The host's status line shows how hard the sim is working: `sim 1.00x, 5.7 ms a step (34%)` (debug info adds wood,

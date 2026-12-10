@@ -24,12 +24,17 @@
 //              f: 1 while its fountain runs}],
 //   hoses: [{id, y: hydrant id it is coupled to (-1: none), and one of h: player id holding the nozzle |
 //            p: [x, y, z] lying in a pile there | b: bag id its nozzle is in (filling it)}] (in the drawer: not listed),
-//   tethers: [{id, seg, p: [3], L, by: player id of the pilot}],
+//   tethers: [{id, seg, p: [3], L, by: player id of the pilot, e: where its end is when it does not hang (D222)}],
+//     e absent: the end hangs, L m below the knot (its tie point). e {h: player id}: someone carries the end about
+//     (the rope pays out as far as they go). e {seg, p}: tied off on standing wood (another tree, a pole, a mailbox
+//     post) through a friction device at p (piece-local, on the bark), L the rope's length knot to device as hauled.
+//     e {claw: 1}: tied to the loader's claw, L its length knot to claw.
 //   bags: [{id, c: colour index, w: litres, at: {t: tether id} | {h: player id} | {g: [x, y, z] on the ground}}],
 // }
 
 import { CFG } from '../config.js';
 import { groundY } from './terrain.js';
+import { standSegs, trunkOf } from './stands.js';
 
 export const BAG_COLORS = [0xe8402a, 0x2f7fe0, 0xf2c12e, 0x3fb04a, 0xe25fae, 0xf08a24, 0x8c5ad8, 0x2fc2c8];
 
@@ -118,6 +123,26 @@ export function hangLayout(terrain, t, A, bags) {
   return { tie, L, hang, low: n > 0 && t.L > room - 1e-6, bags: out };
 }
 
+// The trunks of the dormant yard trees, poles and mailbox posts (model/stands.js: no wood in the model until woken), as
+// rope obstacles (model/ropepath.js) so a carried or tied tether rope goes round them too. Ids are negative (no
+// segment has one). Grown once per stand and kept.
+const trunks = new WeakMap();
+export function standObstacles(stands) {
+  const out = [];
+  if (!stands || !stands.list) return out;
+  stands.list.forEach((s, i) => {
+    if (s.piece) return;
+    let o = trunks.get(s);
+    if (!o) {
+      let n = 0;
+      o = trunkOf(standSegs(stands, s, () => ++n)).map((g, k) => ({ id: -1 - i * 64 - k, a: g.a, b: g.b, r0: g.r0, r1: g.r1 }));
+      trunks.set(s, o);
+    }
+    for (const x of o) out.push(x);
+  });
+  return out;
+}
+
 /** The bags tied to tether id. */
 export function bagsOn(water, id) { return water.bags.filter((b) => b.at.t === id); }
 /** The bag player id holds, or null. */
@@ -142,6 +167,10 @@ export function applyWater(W, ev) {
     }
     case 'tether':
       if (ev.add) W.tethers.push(ev.add);
+      if (ev.set !== undefined) {      // its end picked up, tied off or let hang again (e), its length hauled (L) (D222)
+        const t = W.tethers.find((x) => x.id === ev.set);
+        if (t) { if ('e' in ev) { if (ev.e) t.e = ev.e; else delete t.e; } if (ev.L !== undefined) t.L = ev.L; }
+      }
       if (ev.del !== undefined) W.tethers = W.tethers.filter((t) => t.id !== ev.del);
       break;
     case 'bag': {                    // a bag made (off a chipper's rack), moved (tied, held, on the ground) or gone (del; pop: it burst)

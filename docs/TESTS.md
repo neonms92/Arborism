@@ -1012,6 +1012,27 @@ union stronger than the limb just out from it.
   1.4 `DIVOT_P` one divot, under 0.7 none; `DIVOT_CLODS` dirt clods per divot.
 - **Measured (2026-12-06, D218):** 25 / 25 must. End first 588 – 1372 kPa (divot every time), flat 46 – 216 kPa (none).
 
+### FM-77 A tether's end is carried anywhere, round the wood in the way and never on the ground, and tied off on a post or the loader's claw
+
+*Why (owner, 2026-12-10, D222):* "pick up the dropped end of a tether rope ... carry them around without a distance
+cap (the rope arches from the tree, never drags along the ground, and coils around obstacles) and can tie them down"
+to the loader's claw or other trees; tied to a tree, a tail on a friction device to tension it.
+
+- **Scenario:** a level limb (3 m, 20 cm, 4.5 m up) with a tether 2.5 m out; a 6 m trunk at z = 3 standing 12 cm off
+  the straight line to the anchor. A player takes the end ({interact} on its tie point), is put 40 m off, then
+  between the trunk and the anchor, and ties it off ({interact}). WAY 0: a 2.5 m post at z = 6; the player takes the
+  tail at its device, hauls ({raise}) 4 s and ties off. WAY 1: the loader at z = 9, claw toward the tree; a second
+  player drives it backward 4 s.
+- **Parameters:** WAY 0 or 1.
+- **Pass if:** the end comes into the hand and stays there 40 m off; the rope's path has a contact on the trunk and
+  never comes within its bark (−5 mm), and never lower than 2 cm over the ground; it ties off on the post / claw.
+  WAY 0: the tail is taken; hauling reaches ≥ 0.7 and ≤ 1.3 `TETHER_HAUL_MAX` (the limb springing back after the
+  last pull adds about 17 %); the device holds ≥ 0.5 of it after letting go. WAY 1: the loader moves back ≥ 5 cm and
+  the rope reaches ≥ 500 N. Both: the knot moves ≥ 1 mm toward the anchor.
+- **Measured (2026-12-10, D222):** 19 / 19 must. WAY 0: 1754 N hauled, held 1755 N, limb 1.9 cm toward the
+  post. WAY 1: the loader backed 7 m and the rope peaked at 24.9 kN, just under `ROPE_BREAK`: the limb broke and the
+  knot came 1.5 m toward it.
+
 ### FM-76 A divot breaks the buried lines under it: water comes up as a fountain, gas burns whoever stands in it; the metal detector finds them
 
 *Why (owner, 2026-12-06, D218):* "break any utilities beneath it"; burns harm like a shock.

@@ -4,7 +4,7 @@
 import { DET_CASE } from '../model/pipes.js';
 import * as THREE from 'three';
 import { groundY } from '../model/terrain.js';
-import { LOADER, TRUCK, LOADER_BODY_ID, armTip } from '../model/loader.js';
+import { LOADER, TRUCK, LOADER_BODY_ID, armTip, jawAt } from '../model/loader.js';
 import { PrinterView } from './printer.js';
 
 const _v = new THREE.Vector3();
@@ -173,6 +173,13 @@ export class LoaderView {
     return Math.atan2(-f.x, -f.z);
   }
 
+  /** The middle of the claw's jaws in the world, as drawn (a tether tied to it, D222), or null with no loader. */
+  jawWorld(out) {
+    const u = this.loader; if (!u) return null;
+    const j = jawAt(this.armA ?? LOADER.ARM_MIN);
+    return out.set(j[0], j[1], j[2]).applyQuaternion(u.g.quaternion).add(u.g.position);
+  }
+
   update(dt, src, aux) {
     if (this.printer && this.truck) this.printer.update(dt, aux && aux.gp, this.world);
     const u = this.loader; if (!u) return;
@@ -180,6 +187,7 @@ export class LoaderView {
     if (pb) { u.g.position.set(pb.p.x, pb.p.y, pb.p.z); u.g.quaternion.set(pb.q.x, pb.q.y, pb.q.z, pb.q.w); }
     // the arms at the angle the host says; the claw on their ends, level with the loader
     const a = ld && Number.isFinite(ld[2]) ? ld[2] : L.ARM_MIN;
+    this.armA = a;
     u.arms.rotation.set(0, 0, a);
     u.claw.position.set(...armTip(a));
     // the clamp: up and open, or down on the fork

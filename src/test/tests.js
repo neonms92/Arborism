@@ -2513,6 +2513,105 @@ export const TESTS = [
     ],
     view: (p) => ({ target: [0, 1, 0], dist: 7, yaw: 0.6, pitch: 0.3 }),
   },
+  {
+    id: 'FM-77', title: 'A tether\'s end is carried anywhere, round the wood in the way and never on the ground, and tied off on a post (hauled tight at its friction device) or the loader\'s claw', time: 14,
+    params: { WAY: P(list(0, 1), list(0, 1), 0, '(0 a post, 1 the loader\'s claw)') },
+    async run(env, p) {
+      // A limb (3 m, 20 cm, level, along +x, 4.5 m up) with a tether hanging from it 2.5 m out. A 6 m trunk stands at
+      // z = 3, 12 cm off the straight line from the knot to the anchor (it must go round it). WAY 0: a 2.5 m post at
+      // z = 6. WAY 1: the loader at z = 9, its claw toward the tree. A player takes the end ({interact} on the tie
+      // point), is carried 35 m off (no cap), comes back between the trunk and the anchor and ties it off ({interact}).
+      // WAY 0: takes the tail at the device, hauls ({raise}) 4 s, ties off ({interact}). WAY 1: the loader is pushed
+      // off, away from the tree, at 3 kN.
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, pl = sim.players, X = 2.5;
+      const m0 = ctx.limb(3, 0.2, 0);
+      const obst = []; Ctx.chain(obst, -1, [X + 0.12, 0, 3], [0, 1, 0], 6, 0.15, 0.1); ctx.plant(obst);
+      const trunk = [...w.segs.values()].filter((s) => s.a[2] === 3 || s.b[2] === 3);
+      if (p.WAY === 0) { const post = []; Ctx.chain(post, -1, [X, 0, 6], [0, 1, 0], 2.5, 0.12, 0.1); ctx.plant(post); }
+      else sim.emit({ t: 'loader', p: [X, 0.75, 9], q: [0, Math.SQRT1_2, 0, Math.SQRT1_2], truck: { p: [-15, 0, -15], q: [0, 0, 0, 1] } });
+      const e0 = m0.segAt(X), K = m0.pointAt(X).clone(); K.y -= m0.R(X) + CFG.ROPE_RADIUS;
+      const id = w.newId();
+      sim.emit({ t: 'tether', add: { id, seg: e0.s.id, p: sim.segToLocal(e0.s, K).map((v) => +v.toFixed(3)), L: +(K.y - sim.groundY(K.x, K.z) - CFG.TETHER_END).toFixed(3), by: 1 } });
+      const t = w.water.tethers.find((x) => x.id === id);
+      pl.add(1, 'Tester', 0x3a9be8, [], false, [X, 1.2]);
+      const q = pl.list.get(1);
+      const inp = { mx: 0, my: 0, yaw: 0, pitch: 0, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...q.input.c } };
+      const press = (k = 'interact') => { inp.c = { ...inp.c, [k]: (inp.c[k] || 0) + 1 }; };
+      const look = (P) => { const o = sim.eye(q).o, v = new THREE.Vector3(P.x ?? P[0], P.y ?? P[1], P.z ?? P[2]).sub(o); inp.yaw = Math.atan2(-v.x, -v.z); inp.pitch = Math.asin(v.y / v.length()); };
+      const put = (x, z) => { q.body.setTranslation({ x, y: sim.groundY(x, z) + CFG.P_HALF + CFG.P_RADIUS + 0.02, z }, true); q.body.setLinvel({ x: 0, y: 0, z: 0 }, true); };
+      ctx.actions.push(() => pl.setInput(1, { ...inp, c: { ...inp.c } }));
+      const m = { took: false, far: false, farLen: NaN, wrapped: 0, through: Infinity, low: Infinity, tied: false, tail: null, T: NaN, held: NaN, pull: NaN, prompt: '' };
+      // the rope's path, every tick while the end is out: how near it comes to the trunk's axis (less its radius) and to the ground
+      ctx.hooks.push(() => {
+        const s = sim.water.tt.get(id), P = s && s.path; if (!P || !t.e) return;
+        for (let i = 1; i < P.length; i++) {
+          const a = new THREE.Vector3(...P[i - 1]), b = new THREE.Vector3(...P[i]);
+          for (const g of trunk) { const R = Math.max(g.r0, g.r1); m.through = Math.min(m.through, segDist(a, b, new THREE.Vector3(...g.a), new THREE.Vector3(...g.b)).d - R); }
+          for (let k = 0; k <= 8; k++) { const v = a.clone().lerp(b, k / 8); m.low = Math.min(m.low, v.y - sim.groundY(v.x, v.z)); }
+        }
+      });
+      await ctx.run(0.5);
+      look(sim.water.layout(t).tie);
+      await ctx.run(0.3);
+      m.prompt = q.prompt || '';
+      press();
+      await ctx.run(0.3);
+      m.took = !!(t.e && t.e.h === 1);
+      if (!m.took) return m;
+      put(35, 25); await ctx.run(1);
+      m.far = !!(t.e && t.e.h === 1);
+      const P0 = sim.water.tt.get(id).path; m.farLen = 0; for (let i = 1; i < P0.length; i++) m.farLen += Math.hypot(...P0[i].map((v, k) => v - P0[i - 1][k]));
+      put(X, p.WAY === 0 ? 4.8 : 5.6); await ctx.run(1);
+      m.wrapped = sim.water.tt.get(id).wrap.filter((c) => trunk.some((g) => g.id === c.seg)).length;
+      const target = p.WAY === 0 ? new THREE.Vector3(X, 1.3, 6) : sim.loader.toWorld(jawAt(sim.loader.arm), new THREE.Vector3());
+      look(target); await ctx.run(0.3);
+      press(); await ctx.run(0.3);
+      m.tied = !!(t.e && (p.WAY === 0 ? t.e.seg !== undefined : t.e.claw));
+      if (!m.tied) return m;
+      const k0 = sim.water.knot(t).clone();
+      if (p.WAY === 0) {
+        look(sim.water.endAt(t)); await ctx.run(0.3);
+        press(); await ctx.run(0.3);
+        m.tail = q.mode === MODE.ROPE && q.tet === id;
+        inp.lt = 1; await ctx.run(4);
+        m.T = sim.water.tt.get(id).T;
+        inp.lt = 0; press(); await ctx.run(1.5);
+        m.held = sim.water.tt.get(id)?.T ?? NaN;
+      } else {
+        // a second player drives the loader backward, away from the tree
+        pl.add(2, 'Driver', 0xe0a030, [], false, [X + 1.5, 10]);
+        const d = pl.list.get(2);
+        await ctx.run(0.2);
+        sim.loader.mount(d);
+        const z0 = sim.loader.body.translation().z;
+        ctx.actions.push(() => pl.setInput(2, { ...d.input, my: -0.6 }));
+        let peak = 0;
+        await ctx.run(4, () => { const T = sim.water.tt.get(id)?.T ?? 0; peak = Math.max(peak, T); return false; });
+        m.T = peak; m.moved = +(sim.loader.body.translation().z - z0).toFixed(3);
+      }
+      m.pull = +(sim.water.knot(t).z - k0.z).toFixed(5);
+      return m;
+    },
+    judge: (m, p) => [
+      is('{interact} on the hanging end takes it into the hand', m.took, m.prompt),
+      is('...and it stays in hand 40 m off: no length cap', m.far, m.farLen),
+      ge('the rope goes round the trunk in its way (contact points on it)', m.wrapped, 1),
+      ge('...and never through it (m clear of its bark)', m.through, -0.005),
+      ge('it never lies on or under the ground (m over it)', m.low, 0.02),
+      is(p.WAY === 0 ? '{interact} on the post ties it off there' : '{interact} on the claw ties it there', m.tied, m.tied),
+      ...(p.WAY === 0 ? [
+        is('{interact} on the friction device takes the tail', m.tail, m.tail),
+        ge('hauling ({raise}) draws it tight (N)', m.T, 0.7 * CFG.TETHER_HAUL_MAX),
+        le('...about as tight as one person hauls (N; the limb springing back after the last pull adds some)', m.T, 1.3 * CFG.TETHER_HAUL_MAX),
+        ge('let go, the device holds it (N)', m.held, 0.5 * CFG.TETHER_HAUL_MAX),
+      ] : [
+        ge('the loader driven off backward (m)', m.moved, 0.05),
+        ge('...pulls the rope tight (N)', m.T, 500),
+      ]),
+      ge('the limb is pulled toward the anchor (m)', m.pull, 1e-3),
+    ],
+    view: () => ({ target: [2.5, 2.5, 3], dist: 11, yaw: 1.2, pitch: 0.3 }),
+  },
 ];
 
 export const TEST_BY_ID = new Map(TESTS.map((t) => [t.id, t]));

@@ -3,7 +3,10 @@
 // runs.
 //
 //   - a tether: a rope in the pilot's shirt colour, cinched round the branch at its knot and hanging straight down
-//     to its tie point (model/water.js hangLayout, the same sums the host does);
+//     to its tie point (model/water.js hangLayout, the same sums the host does); its end carried (D222): from the
+//     knot round the wood in the way to the carrier's right hand, in a shallow arc that never lies on the ground;
+//     tied off: to a friction device on the anchor's bark (a hitch round the wood behind it) with its tail lying
+//     on the ground or in the hands of whoever hauls it, or to a knot on the loader's claw, sagging while slack;
 //   - a bag: a latex balloon in one of BAG_COLORS, as big as the water in it (limp when empty), a ball that stretches
 //     into a teardrop as it fills past BAG_TEAR_W0 (model/water.js bagShape, D190), hanging on its neck under the tie
 //     point, sitting on the ground, or held in the left hand (yours low in the view);
@@ -22,7 +25,8 @@ import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { groundY } from '../model/terrain.js';
 import { isWater, fountH, fountQ } from '../model/pipes.js';
-import { hangLayout, bagsOn, bagRadius, bagShape, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt } from '../model/water.js';
+import { hangLayout, bagsOn, bagRadius, bagShape, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt, standObstacles } from '../model/water.js';
+import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 
 const HOSE = 0xe9e4d4, BRASS = 0xc9a23a, RED = 0xc62d22, SILVER = 0xc9cbc6, IRON = 0x4a4744, NOZZLE = 0x1e1e1e, WATER = 0x8ccfff;
 const HOSE_R = 0.024, STEP = 1.2, BACK = 0.8;    // m: hose thickness (a 1¾" line); a trail point every STEP; walking within BACK of one pulls it in
@@ -202,6 +206,68 @@ export class WaterView {
     return pm.group.localToWorld(out.set(left ? -0.3 : 0.22, left ? -0.2 : -0.1, -0.3));
   }
 
+  /** A tube along points (Vector3s) for a rope. */
+  tube(mesh, pts, r = CFG.ROPE_RADIUS * 0.6) {
+    mesh.geometry.dispose();
+    mesh.visible = mesh.visible && pts.length > 0;
+    if (!pts.length) { mesh.geometry = new THREE.BufferGeometry(); return; }
+    if (pts.length < 2) pts = [pts[0], pts[0].clone().addScaledVector(Y, -0.01)];
+    mesh.geometry = pts.length > 2 ? new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), pts.length * 3, r, 5)
+      : new THREE.TubeGeometry(new THREE.LineCurve3(pts[0], pts[1].distanceToSquared(pts[0]) > 1e-6 ? pts[1] : pts[1].clone().addScaledVector(Y, -0.01)), 2, r, 5);
+  }
+  /** Points along a chain of runs ([x, y, z]...) sagging by `sag` m in all (shared out by length), never under the ground. */
+  sagged(chain, sag) {
+    const T = this.world.terrain, pts = [];
+    let L = 0;
+    for (let i = 1; i < chain.length; i++) L += Math.hypot(chain[i][0] - chain[i - 1][0], chain[i][1] - chain[i - 1][1], chain[i][2] - chain[i - 1][2]);
+    for (let i = 1; i < chain.length; i++) {
+      const p = new THREE.Vector3().fromArray(chain[i - 1]), q = new THREE.Vector3().fromArray(chain[i]), l = p.distanceTo(q);
+      const n = Math.max(1, Math.round(16 * l / Math.max(L, 1e-6))), sg = sag * l / Math.max(L, 1e-6);
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+        const u = k / n, v = new THREE.Vector3().lerpVectors(p, q, u);
+        v.y = Math.max(groundY(T, v.x, v.z) + CFG.ROPE_RADIUS + 0.02, v.y - sg * 4 * u * (1 - u));
+        if (!pts.length || pts[pts.length - 1].distanceToSquared(v) > 1e-6) pts.push(v);
+      }
+    }
+    return pts;
+  }
+  /** A tether whose end is carried or tied off (D222): the rope from its knot A to the end, round the wood. */
+  drawEnd(t, r, A, aux, me, camera, fp) {
+    const e = t.e, rr = CFG.ROPE_RADIUS;
+    let E = null;
+    if (e.h !== undefined) E = e.h === me && fp ? camera.position.clone().add(_w.set(0.22, -0.4, -0.45).applyQuaternion(camera.quaternion)) : this.hand(e.h, false, new THREE.Vector3());
+    else if (e.claw) E = this.view.loaderView.jawWorld(new THREE.Vector3());
+    else E = this.view.nodeWorld(e, new THREE.Vector3());
+    if (!E) { r.line.visible = r.loop.visible = r.knot.visible = false; return; }
+    this.view.loopRound(r.loop, t, A);
+    const obs = this.obs || (this.obs = this.view.ropeObstacles().concat(standObstacles(this.world.stands)));
+    const a = A.toArray(), b = E.toArray(), w0 = r.wrap || [];
+    const near = nearObstacles(obs, [a, b, ...w0.map((q) => q.x)], 1.5), byId = new Map(near.map((o) => [o.id, o]));
+    const P = pushOut(a, near, rr), Q = pushOut(b, near, rr);
+    r.wrap = routeSpan(P, Q, w0, near, byId, rr, 2);
+    const chain = [P, ...r.wrap.map((q) => q.x), Q];
+    let len = 0; for (let i = 1; i < chain.length; i++) len += Math.hypot(chain[i][0] - chain[i - 1][0], chain[i][1] - chain[i - 1][1], chain[i][2] - chain[i - 1][2]);
+    const ta = aux && aux.wa && aux.wa.t ? aux.wa.t.find((x) => x[0] === t.id) : null;
+    const sag = e.h !== undefined ? CFG.TETHER_SAG * len : Math.min(3, Math.sqrt(Math.max(0, ta ? ta[2] : 0)) * 0.6);
+    this.tube(r.line, this.sagged(chain, sag));
+    r.knot.visible = e.h === undefined || !(e.h === me && fp);
+    r.knot.position.copy(E);
+    if (e.seg === undefined) return;
+    // the friction device on the bark, the hitch round the wood behind it, and its tail
+    r.knot.visible = false;
+    r.dev.visible = r.hitch.visible = r.tail.visible = true;
+    r.dev.position.copy(E);
+    this.view.loopRound(r.hitch, e, E);
+    const hold = ta ? ta[3] : -1;
+    let H = hold >= 0 ? (hold === me && fp ? camera.position.clone().add(_w.set(0, -0.5, -0.45).applyQuaternion(camera.quaternion)) : this.hand(hold, false, new THREE.Vector3())) : null;
+    let sg = 0.15;
+    if (!H) {                                      // lying in a coil on the ground beside the device, out from the wood
+      const o = E.clone().sub(A); o.y = 0; if (o.lengthSq() < 1e-6) o.set(1, 0, 0); o.normalize().multiplyScalar(0.5);
+      H = new THREE.Vector3(E.x + o.x, 0, E.z + o.z); H.y = groundY(this.world.terrain, H.x, H.z) + 0.03; sg = 0;
+    }
+    this.tube(r.tail, this.sagged([E.toArray(), H.toArray()], sg));
+  }
+
   update(dt, aux, me, camera, firstPerson) {
     const W = this.world.water, T = this.world.terrain;
     // ---- hydrants ----
@@ -222,13 +288,17 @@ export class WaterView {
       let r = this.ropes.get(t.id);
       if (!r) {
         const mat = new THREE.MeshLambertMaterial({ color: this.view.shirtOf(t.by), flatShading: true });
-        r = { mat, line: new THREE.Mesh(new THREE.BufferGeometry(), mat), loop: new THREE.Mesh(new THREE.BufferGeometry(), mat), knot: new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 5), mat) };
-        r.line.frustumCulled = r.loop.frustumCulled = false;
-        this.group.add(r.line, r.loop, r.knot); this.ropes.set(t.id, r);
+        r = { mat, line: new THREE.Mesh(new THREE.BufferGeometry(), mat), loop: new THREE.Mesh(new THREE.BufferGeometry(), mat), knot: new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 5), mat),
+          dev: new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), mat), hitch: new THREE.Mesh(new THREE.BufferGeometry(), mat), tail: new THREE.Mesh(new THREE.BufferGeometry(), mat), wrap: null };
+        r.line.frustumCulled = r.loop.frustumCulled = r.hitch.frustumCulled = r.tail.frustumCulled = false;
+        this.group.add(r.line, r.loop, r.knot, r.dev, r.hitch, r.tail); this.ropes.set(t.id, r);
       }
       const A = this.view.nodeWorld(t, new THREE.Vector3());
       r.line.visible = r.loop.visible = r.knot.visible = !!A;
+      r.dev.visible = r.hitch.visible = r.tail.visible = false;
       if (!A) continue;
+      if (t.e) { this.drawEnd(t, r, A, aux, me, camera, firstPerson); continue; }
+      r.wrap = null;
       const L = hangLayout(T, t, A.toArray(), bagsOn(W, t.id));
       tie.set(t.id, L);
       this.view.loopRound(r.loop, t, A);
@@ -237,7 +307,8 @@ export class WaterView {
       r.line.geometry.dispose();
       r.line.geometry = new THREE.TubeGeometry(new THREE.LineCurve3(A, B.distanceToSquared(A) > 1e-6 ? B : B.clone().addScaledVector(Y, -0.01)), 2, CFG.ROPE_RADIUS * 0.6, 5);
     }
-    for (const [id, r] of [...this.ropes]) if (!live.has(id)) { this.group.remove(r.line, r.loop, r.knot); r.line.geometry.dispose(); r.loop.geometry.dispose(); this.ropes.delete(id); }
+    for (const [id, r] of [...this.ropes]) if (!live.has(id)) { this.group.remove(r.line, r.loop, r.knot, r.dev, r.hitch, r.tail); for (const m of [r.line, r.loop, r.hitch, r.tail]) m.geometry.dispose(); this.ropes.delete(id); }
+    this.obs = null;
 
     // ---- bags ----
     const seen = new Set(), at = new Map();       // bag id -> [middle, radius, tie point or null]
