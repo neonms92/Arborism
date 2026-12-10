@@ -1167,6 +1167,12 @@ its tail (mode rope, `p.tet`): {raise} hauls it in at `TETHER_HAUL_V` while the 
 {throttle} eases it out, {rig} unties it into the hand, {interact} ties off (the device holds `L`). {interact} on a
 claw's knot unties it into the hand; with an end in hand and nothing to tie to, {interact} lets it hang again.
 
+The rope also goes round the intact modules of builds (as boxes: `ropepath.js` takes `{box}` obstacles) and the
+standing hydrants (D223), and can be tied round a hydrant (`e: {hyd}`). What it presses on takes the vector sum of
+its pull there each tick as a contact force: a module breaks at its `*_BREAK_F`, a hydrant at `HYDRANT_BREAK_F`, a
+dormant trunk wakes. Rooted wood it pulls comes out of the ground (`loader.uproot`): a mailbox post at
+`MAIL_BREAK_F`, a tree when the rope's turning moment about its base reaches `TREE_UPROOT_K` x its wood's mass.
+
 Water bags are latex balloons holding their water (a litre is a kilogram): a ball up to `BAG_TEAR_W0` (100 L),
 stretching into a teardrop, narrow at the neck, by `BAG_TEAR_W1` (1000 L) (`model/water.js bagShape`, D190: one
 outline `x = sin t · sin(t/2)^m, y = e cos t` scaled to hold the water), hung on a short neck under the tie point. The

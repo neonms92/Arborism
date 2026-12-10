@@ -40,10 +40,10 @@
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, MODE } from '../config.js';
-import { segRadius, segParam, segAxis, lerp3, perp } from '../model/world.js';
+import { segRadius, segParam, segAxis, lerp3, perp, segMass } from '../model/world.js';
 import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 import { paverAt } from '../model/pavers.js';
-import { hangLayout, bagsOn, bagHeld, bagRadius, bagShape, bagMass, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt, hoseHeld, standObstacles } from '../model/water.js';
+import { hangLayout, bagsOn, bagHeld, bagRadius, bagShape, bagMass, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt, hoseHeld, tetherObstacles, hydrantTie } from '../model/water.js';
 import { DRAWER_FRONT, frameToWorld, jawAt } from '../model/loader.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _e = new THREE.Vector3(), _f = new THREE.Vector3();
@@ -471,13 +471,20 @@ export class Water {
     const sim = this.sim;
     if (e.h !== undefined) { const p = sim.players.list.get(e.h); if (!p) return null; const h = this.hands(p); return out.set(h[0], h[1], h[2]); }
     if (e.claw) { const L = sim.loader; return L.body ? L.toWorld(jawAt(L.arm), out) : null; }
+    if (e.hyd !== undefined) {
+      // round the barrel, on the side the rope comes from
+      const h = this.hydrant(e.hyd); if (!h || h.b) return null;
+      out.fromArray(hydrantTie(h));
+      const A = this.knot(t, _f), dx = A ? A.x - out.x : 1, dz = A ? A.z - out.z : 0, l = Math.hypot(dx, dz) || 1, r = HYDRANT.R + CFG.ROPE_RADIUS;
+      return out.set(out.x + dx / l * r, out.y, out.z + dz / l * r);
+    }
     const s = sim.world.segs.get(e.seg);
     return s && sim.world.pieces.get(s.piece) ? sim.segToWorld(s, e.p, out) : null;
   }
-  /** What a tether rope goes round: the wood the rigging line goes round and the dormant trees' trunks. */
+  /** What a tether rope goes round: the wood the rigging line goes round, the dormant trees' trunks, the builds and the hydrants. */
   obstacles() {
     const sim = this.sim;
-    if (this._obsTick !== sim.tick || !this._obs) { this._obsTick = sim.tick; this._obs = sim.rope.obstacles().concat(standObstacles(sim.world.stands)); }
+    if (this._obsTick !== sim.tick || !this._obs) { this._obsTick = sim.tick; this._obs = sim.rope.obstacles().concat(tetherObstacles(sim.world)); }
     return this._obs;
   }
   /** Lay tether t's rope from its knot A to its end E (Vector3s) over the wood; returns the path ([x, y, z]...). */
@@ -489,10 +496,12 @@ export class Water {
       if (q.id !== undefined) live.push({ id: q.id, x: q.x });
       else { const g = w.segs.get(q.seg); if (g && w.pieces.get(g.piece)) live.push({ id: q.seg, x: sim.segToWorld(g, q.p, _f).toArray() }); }
     }
-    const near = nearObstacles(this.obstacles(), [a, b, ...live.map((q) => q.x)], 1.5), byId = new Map(near.map((o) => [o.id, o]));
+    const own = t.e && t.e.hyd !== undefined ? `h${t.e.hyd}` : null;      // (a rope tied round a hydrant leaves it from its knot)
+    const near = nearObstacles(own ? this.obstacles().filter((o) => o.id !== own) : this.obstacles(), [a, b, ...live.map((q) => q.x)], 1.5), byId = new Map(near.map((o) => [o.id, o]));
+    s.byId = byId;
     const P = pushOut(a, near, rr), Q = pushOut(b, near, rr);
     const pts = routeSpan(P, Q, live, near, byId, rr, iters);
-    s.wrap = pts.map((q) => q.id < 0 ? { id: q.id, x: q.x } : { seg: q.id, p: sim.segToLocal(w.segs.get(q.id), V(q.x)) });
+    s.wrap = pts.map((q) => typeof q.id !== 'number' || q.id < 0 ? { id: q.id, x: q.x } : { seg: q.id, p: sim.segToLocal(w.segs.get(q.id), V(q.x)) });
     s.path = [P, ...pts.map((q) => q.x), Q];
     s.segs = [t.seg, ...pts.map((q) => q.id), endSeg ?? -1];
     return s.path;
@@ -532,6 +541,11 @@ export class Water {
       const J = L.toWorld(jawAt(L.arm), _e), k = rayEllipsoid(o, d, [J.x, J.y, J.z], CFG.TETHER_CLAW_R);
       if (k !== null && k <= CFG.REACH && (!best || k < best.d)) best = { claw: 1, d: k };
     }
+    for (const h of this.W.hydrants) {
+      if (h.b) continue;
+      const k = rayEllipsoid(o, d, [h.p[0], h.p[1] + HYD_AIM, h.p[2]], HYD_R);
+      if (k !== null && k <= CFG.REACH && (!best || k < best.d)) best = { hyd: h.id, d: k };
+    }
     return best;
   }
   /** p ties the end they carry (tether t) to target g (tieTarget). */
@@ -539,6 +553,7 @@ export class Water {
     const sim = this.sim, w = sim.world;
     let e;
     if (g.claw) e = { claw: 1 };
+    else if (g.hyd !== undefined) e = { hyd: g.hyd };
     else {
       // the friction device sits on the bark where they look, the rope round the wood behind it
       const s = w.segs.get(g.seg), loc = sim.segToLocal(s, g.point), u = Math.min(1, Math.max(0, segParam(s, loc))), c = lerp3(s.a, s.b, u);
@@ -554,7 +569,7 @@ export class Water {
     let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]);
     st.L0 = len + CFG.TETHER_SLACK; st.prev = -CFG.TETHER_SLACK; st.T = 0;
     sim.emit({ t: 'tether', set: t.id, e, L: +st.L0.toFixed(3) });
-    sim.toast(g.claw ? 'Tether rope tied to the loader\'s claw: drive off to pull on it' : 'Tether rope tied off: take the tail at its friction device ({interact}) and haul it tight', p.id);
+    sim.toast(g.claw ? 'Tether rope tied to the loader\'s claw: drive off to pull on it' : g.hyd !== undefined ? 'Tether rope tied round the fire hydrant' : 'Tether rope tied off: take the tail at its friction device ({interact}) and haul it tight', p.id);
   }
   /** The tied-off tether whose tail player p holds, or null. */
   tail(p) { return p.tet === undefined ? null : this.W.tethers.find((t) => t.id === p.tet && t.e && t.e.seg !== undefined) || null; }
@@ -588,7 +603,7 @@ export class Water {
       if (t.e.h !== undefined && gone(t.e.h)) { this.hang(t); continue; }
       const A = this.knot(t, _a), E = A && this.endAt(t, t.e, _b);
       if (!A) continue;
-      if (!E) { this.hang(t, t.e.claw ? 'The loader is gone: its tether rope hangs again' : 'The wood a tether rope was tied to is gone: it hangs again'); continue; }
+      if (!E) { this.hang(t, t.e.claw ? 'The loader is gone: its tether rope hangs again' : t.e.hyd !== undefined ? 'The hydrant broke off: its tether rope hangs again' : 'The wood a tether rope was tied to is gone: it hangs again'); continue; }
       const P = this.routeEnd(t, A, E, CFG.ROPE_WRAP_ITERS);
       if (t.e.h !== undefined) { s.T = 0; s.slack = 0; continue; }
       // tied: a spring as long as L0 (sim/rope.js's sums), stiff and damped for the lighter of what it joins
@@ -603,7 +618,9 @@ export class Water {
       s.T = T; s.Ts = Math.max(0, k * stretch); s.k = k;           // (the spring alone: what a hauler feels once the rope stops moving)
       if (T > CFG.ROPE_BREAK) { this.cut(t.id, 'snap'); continue; }
       if (T <= 0) continue;
-      // every point of the path is pulled toward both its neighbours: the knot toward the anchor, the anchor back
+      // every point of the path is pulled toward both its neighbours: the knot toward the anchor, the anchor back.
+      // What it presses on takes that as any push (D222): a build's module and a hydrant count it toward their
+      // impact tolerance, a dormant tree wakes, and rooted wood counts it toward coming out of the ground (uproot)
       const S = s.segs, kp = w.segs.get(t.seg).piece, ap = t.e.seg !== undefined ? w.segs.get(t.e.seg)?.piece : -1, g = CFG.GRAVITY * CFG.ROPE_PUSH_G;
       for (let i = 0; i < P.length; i++) {
         const at = _c.set(P[i][0], P[i][1], P[i][2]), f = _e.set(0, 0, 0);
@@ -611,14 +628,74 @@ export class Water {
         if (i + 1 < P.length) f.add(_f.set(P[i + 1][0] - at.x, P[i + 1][1] - at.y, P[i + 1][2] - at.z).normalize());
         f.multiplyScalar(T);
         if (i === P.length - 1 && t.e.claw) { sim.loader.body.applyImpulseAtPoint({ x: f.x * dt, y: f.y * dt, z: f.z * dt }, at, true); continue; }
-        const seg = w.segs.get(S[i]); if (!seg) continue;        // (a dormant tree's trunk: nothing to move)
+        if (i === P.length - 1 && t.e.hyd !== undefined) { this.press('h' + t.e.hyd, f); continue; }
+        const ob = typeof S[i] === 'number' && S[i] >= 0 ? null : s.byId && s.byId.get(S[i]);
+        if (ob) {
+          if (ob.bm) this.press(ob.bm, f);
+          else if (ob.hyd !== undefined) this.press('h' + ob.hyd, f);
+          else if (typeof ob.id === 'number' && ob.id < 0) sim.stands.wake(Math.floor((-ob.id - 1) / 64));   // (a dormant tree: it is wood from now on)
+          continue;
+        }
+        const seg = w.segs.get(S[i]); if (!seg) continue;
         const pc = w.pieces.get(seg.piece); if (!pc) continue;
+        if (pc.fixed) this.rootLoad(pc.id, at, f);
         // rope pressing on some other loose wood shoves it no harder than ROPE_PUSH_G g (as the rigging line)
         if (!pc.fixed && seg.piece !== kp && seg.piece !== ap) { const cap = sim.bodies.get(seg.piece).mass() * g; if (f.length() > cap) f.setLength(cap); }
         sim.applyForce(seg.id, at.clone(), f.clone());
       }
     }
+    // (each module or hydrant takes what all the rope's points on it add up to, as a vector: a rope over it pushes once)
+    if (this.pressed) {
+      for (const [k, v] of this.pressed) {
+        const F = Math.hypot(v[0], v[1], v[2]);
+        if (typeof k === 'string') { const id = +k.slice(1), hit = this.hits.get(id); if (!hit) this.hits.set(id, { F, o: -1, f: F }); else hit.F += F; }
+        else sim.builds.ropeHit(k[0], k[1], F);
+      }
+      this.pressed.clear();
+    }
+    this.uproots();
   }
+  /** Rope force f on a build's module (key [build id, module index], kept per module) or a hydrant ('h' + id), this tick. */
+  press(key, f) {
+    const P = this.pressed || (this.pressed = new Map());
+    let v = P.get(key); if (!v) P.set(key, v = [0, 0, 0]);
+    v[0] += f.x; v[1] += f.y; v[2] += f.z;
+  }
+
+  // ---- what over-tensioned tether ropes break or pull out of the ground (D222) ----
+  /** Rope force f (Vector3) at P on rooted piece id this tick: summed as a force and as a turning moment about its base. */
+  rootLoad(id, P, f) {
+    const R = this.roots || (this.roots = new Map());
+    let r = R.get(id); if (!r) R.set(id, r = { F: [0, 0, 0], M: [0, 0, 0] });
+    const base = this.baseOf(id); if (!base) return;
+    const x = P.x - base.a[0], y = P.y - base.a[1], z = P.z - base.a[2];
+    r.F[0] += f.x; r.F[1] += f.y; r.F[2] += f.z;
+    r.M[0] += y * f.z - z * f.y; r.M[1] += z * f.x - x * f.z; r.M[2] += x * f.y - y * f.x;
+  }
+  baseOf(id) { for (const s of this.sim.world.segsOf(id)) if (s.parent < 0) return s; return null; }
+  /** The rooted pieces the ropes pulled hard enough this tick come out of the ground, roots and all: a mailbox post at
+   *  MAIL_BREAK_F (its impact tolerance), a tree once the rope's turning moment about its base (tipping it over, the
+   *  horizontal axes) reaches TREE_UPROOT_K x its weight in kg (a root plate's hold, as trees winched over in studies).
+   *  A pole stays (its lines and the wood break first). */
+  uproots() {
+    const R = this.roots; if (!R || !R.size) return;
+    const sim = this.sim, w = sim.world;
+    for (const [id, r] of R) {
+      const pc = w.pieces.get(id), base = this.baseOf(id);
+      if (!pc || !pc.fixed || !base) continue;
+      const st = w.stands && w.stands.list.find((x) => x.piece === id);
+      if (st && st.k === 1) continue;
+      let go;
+      if (st && st.k === 2) go = Math.hypot(r.F[0], r.F[1], r.F[2]) >= CFG.MAIL_BREAK_F;
+      else go = Math.hypot(r.M[0], r.M[2]) >= CFG.TREE_UPROOT_K * this.massOf(id);
+      if (!go) continue;
+      sim.loader.uproot(id, { base, R: base.r0, g: sim.groundY(base.a[0], base.a[2]) });
+      sim.toast(st && st.k === 2 ? 'A tether rope pulled a mailbox post out of the ground!' : 'A tether rope pulled a tree out of the ground, roots and all!');
+    }
+    R.clear();
+  }
+  /** kg of rooted piece id's wood now (its crown's leaves included). */
+  massOf(id) { let m = 0; for (const s of this.sim.world.segsOf(id)) m += segMass(s) + (s.leaf || 0); return m; }
 
   // ---- each tick (before the wood is solved: the bags' weight is a load on it) ----
   step(dt) {
@@ -752,10 +829,10 @@ export class Water {
     // (a bag first: the tie point's ball takes in a small one hanging under it)
     for (const e of this.balls()) ball(e.c, e.r + 0.08, { k: 'bag', b: e.b, c: e.c }, e.h + 0.08);
     if (!best) for (const t of W.tethers) { const L = this.layout(t); if (L) ball(L.tie, TIE_R, { k: 'tie', t }); }
-    // a tied-off tether's friction device (its tail), and an end tied to the loader's claw (D222)
-    for (const t of W.tethers) if (t.e && (t.e.seg !== undefined || t.e.claw)) { const E = this.endAt(t, t.e, _e); if (E) ball([E.x, E.y, E.z], t.e.claw ? CFG.TETHER_CLAW_R : DEV_R, { k: t.e.claw ? 'claw' : 'dev', t }); }
-    for (const x of W.hoses) if (x.p) ball([x.p[0], x.p[1] + 0.15, x.p[2]], PILE_R, { k: 'pile', x });
     for (const h of W.hydrants) ball([h.p[0], h.p[1] + (h.b ? HYDRANT.STUB : HYD_AIM), h.p[2]], h.b ? 0.25 : HYD_R, { k: 'hyd', h });
+    // a tied-off tether's friction device (its tail), and an end tied to the loader's claw (D222)
+    for (const t of W.tethers) if (t.e && t.e.h === undefined) { const E = this.endAt(t, t.e, _e); if (E) ball([E.x, E.y, E.z], t.e.seg === undefined ? CFG.TETHER_CLAW_R : DEV_R, { k: t.e.seg === undefined ? 'claw' : 'dev', t }); }
+    for (const x of W.hoses) if (x.p) ball([x.p[0], x.p[1] + 0.15, x.p[2]], PILE_R, { k: 'pile', x });
     const T = sim.world.loader && sim.world.loader.truck;
     if (T) ball(frameToWorld(T.p, T.q, DRAWER_FRONT), DRAWER_R, { k: 'drawer' }, DRAWER_H);
     const ca = sim.chipper.aim(p);
@@ -829,7 +906,7 @@ export class Water {
     if (look.k === 'claw') {                         // a tether tied to the loader's claw: untie it into the hand
       if (full) return '';
       if (go) { use(); this.takeEnd(p, look.t); }
-      return '{interact}: untie the rope from the claw';
+      return look.t.e.claw ? '{interact}: untie the rope from the claw' : '{interact}: untie the rope from the hydrant';
     }
     if (look.k === 'bag') {
       const b = look.b, hx = this.hoseIn(b);

@@ -345,6 +345,7 @@ export const ROWS = [
   ['TETHER_HAUL_V', 'Tether: hauling / easing speed at the friction device (m/s)', 0.05, 3, 0.05, 2],
   ['TETHER_HAUL_MAX', 'Tether: tension one person hauls it to (N)', 100, 10000, 50, 0],
   ['TETHER_SAG', 'Tether: sag of a carried rope (share of its length)', 0, 0.2, 0.01, 2],
+  ['TREE_UPROOT_K', 'Tether: root hold of a tree (N m of turning moment per kg of its wood)', 10, 1000, 5, 0],
   ['BAG_FILL', 'Water bag: hose fill rate (L/s)', 0.05, 300, 0.05, 1],
   ['BAG_DRAIN', 'Water bag: rate water lets out (L/s)', 0.1, 300, 0.1, 1],
   ['BAG_SPRAY_V', 'Water bag: speed the water sprays out (m/s)', 0.5, 20, 0.5, 1],

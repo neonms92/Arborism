@@ -113,6 +113,17 @@ line and snap at `ROPE_BREAK`. FM-77 passes (post and claw); smoke otherwise as 
 main too). Headless: solo on seed `oak` (end carried, tied to a woken yard tree, hauled to 1500 N, console clean);
 a second tab joined and saw the end taken and let go. Not played by a person.
 
+## Tether ropes round buildings, tied to hydrants, breaking and uprooting (D223, 2026-12-10)
+
+A carried or tied tether now goes round houses, sheds, fences, walls, cars, mailbox boxes and hydrants as well as
+wood. Pulled tight over one, it presses on it with up to twice its tension, and that counts toward the same impact
+tolerance as a hit: fences and mailboxes break at 10 kN, sheds at 25 kN. The end ties round a hydrant too. Rooted
+wood it pulls on comes out of the ground: a mailbox post at 10 kN, a tree at a turning moment of `TREE_UPROOT_K`
+(140 N m per kg of its wood). A person hauls 1.5 kN and the loader about 20 kN; the rope snaps at 25 kN, so a
+hydrant (80 kN) cannot be pulled out at the defaults. FM-78 (fence, small tree, hydrant) 19 / 19 must; FM-77
+19 / 19; smoke as on main. Headless: on seed `oak` a carried rope drapes over a house's wall; solo console clean;
+a second tab joined. Not played by a person.
+
 ## The host's simulation on its own thread (D221, 2026-12-08)
 
 The host's status line shows how hard the sim is working: `sim 1.00x, 5.7 ms a step (34%)` (debug info adds wood,

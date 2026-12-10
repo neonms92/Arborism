@@ -556,6 +556,7 @@ export const CFG = {
   TETHER_SAG: 0.04,        // of the run's length: how far a carried rope sags (drawn; never onto the ground)
   TETHER_HAUL_V: 0.5,      // m/s the tail is hauled in, or eased out, at the friction device
   TETHER_HAUL_MAX: 1500,   // N one person hauling a tether tight gets it to (a friction device's mechanical advantage over HAUL_MAX)
+  TREE_UPROOT_K: 140,      // N m per kg of a tree's wood: the turning moment about its base a rope must reach to pull it out of the ground (root plate hold, as trees winched over; D222)
   BAG_FILL: 12,            // L/s a fire hose's nozzle fills a bag at (owner's 30x of a real spigot's 0.4, D191)
   BAG_DRAIN: 15,           // L/s out of a bag whose neck is let go (owner's, D196)
   BAG_SPRAY_V: 5,          // m/s the water leaves a let-go neck at (drawn only, D196)

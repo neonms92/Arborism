@@ -4642,3 +4642,38 @@ as far as they like.
 **Found:** the loader driving off pulls about 20 kN (its drive force), enough to tear a 20 cm limb off and to come
 within 0.1 kN of snapping the rope.
 
+## D223 — Tether ropes go round buildings and hydrants, tie to hydrants, and over-tension breaks or uproots (2026-12-10)
+
+**Owner's ask (follow-up to D222):** the rope should wrap round houses, fences and sheds, so that over-tensioning
+damages them at their own impact tolerance; tethers tie to fire hydrants too; tensioning on a hydrant, a mailbox or a
+tree uproots it once the force matches its tolerance.
+
+**Now:**
+- `model/ropepath.js` takes box obstacles (`{box: {c, q, h}}`): closest point and outward normal on the box (the
+  nearest face's from inside), the deepest point of a run in it by golden section (its signed distance is convex),
+  and contacts slide in steps as big as the box. A taut string round a box's corner is the shortest path, as for wood.
+- A tether goes round (`model/water.js tetherObstacles`) every intact module of the builds still in place (houses,
+  sheds, fences, retaining walls, cars, mailbox boxes, as their collision boxes) and the standing hydrants, besides
+  the wood and the dormant trunks. The rigging line is unchanged.
+- Where it presses, every point's pull (as in D222) is added up per module and per hydrant as a vector, once a
+  tick, and goes in with the contact forces that break them (`builds.ropeHit`; the hydrants' own hits): a module
+  breaks at `FENCE_BREAK_F`, `SHED_BREAK_F`, `HOUSE_BREAK_F`..., a hydrant at `HYDRANT_BREAK_F`. A rope pressing on
+  a dormant trunk wakes it (it is wood from then on).
+- `e: {hyd}`: {interact} on a hydrant ties the carried end round its barrel (no friction device); {interact} on the
+  knot unties it. The rope leaves the barrel on the knot's side.
+- Rooted wood the rope pulls on (anchor or wrapped) comes out of the ground, roots and dirt patch as the loader's
+  stump rip-out (`loader.uproot`): a mailbox post when the rope's force on it reaches `MAIL_BREAK_F` (the box's
+  impact tolerance); a tree when the rope's turning moment about its base (horizontal axes) reaches `TREE_UPROOT_K`
+  (140 N m) per kg of its wood, the root-plate hold trees winched over in studies show (about 100–200 N m/kg). Poles
+  are not uprooted (their wood and lines take it).
+
+**What can break what, at the defaults:** a person hauls 1.5 kN; the loader pulls about 20 kN; the rope snaps at
+`ROPE_BREAK` 25 kN. Over a sharp corner the rope presses up to twice its tension. So fences and mailboxes (10 kN),
+cars (20 kN) and sheds (25 kN) go with the loader; a house room (40 kN) only over a sharp corner near the rope's
+limit; a hydrant (80 kN) never: lower `HYDRANT_BREAK_F` or raise `ROPE_BREAK` in the Tab menu for that. Trees: a
+small tree (12 cm, 4 m) holds against a person and comes out with a few kN more; a 30 cm yard tree needs the loader.
+
+**My choices (unreviewed):** the tree rule (turning moment per kg) since trees have no impact tolerance; loose
+debris and loose groups are not obstacles; the rope's force on a build's module does not move it until it breaks;
+no sticker or blame for what a rope breaks (it is charged as any damage).
+

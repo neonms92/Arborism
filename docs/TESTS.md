@@ -1012,6 +1012,24 @@ union stronger than the limb just out from it.
   1.4 `DIVOT_P` one divot, under 0.7 none; `DIVOT_CLODS` dirt clods per divot.
 - **Measured (2026-12-06, D218):** 25 / 25 must. End first 588 – 1372 kPa (divot every time), flat 46 – 216 kPa (none).
 
+### FM-78 An over-tensioned tether breaks a fence it is pulled over and pulls out a small tree or a hydrant it is tied to, at their tolerance
+
+*Why (owner, 2026-12-10, D223):* "over-tensioning could cause damage using the same impact tolerance of those
+objects ... Tensioning on hydrants, mailboxes, or trees should uproot the object once the force matches the impact
+tolerance."
+
+- **Scenario:** FM-77's limb and tether. WAY 0: a 2.5 m post at z = 6, a privacy fence section across the rope at
+  z = 5.2, the end tied low on the post and hauled with `TETHER_HAUL_MAX` raised to 20 kN. WAY 1: a 4 m, 12 cm tree
+  at z = 6, tied 1.3 m up, hauled at the default, then at 8 kN. WAY 2: a hydrant at z = 6 with `HYDRANT_BREAK_F` set
+  to 6 kN, tied round, the rope shortened 2 mm a tick.
+- **Parameters:** WAY 0, 1 or 2.
+- **Pass if:** the end ties there. WAY 0: the fence section breaks, with the rope at ≥ `FENCE_BREAK_F` / 2. WAY 1:
+  one person does not pull the tree out; 8 kN does. WAY 2: the hydrant breaks the first tick the rope pulls 6 kN on
+  it, not before, and the rope hangs from its knot again.
+- **Measured (2026-12-10, D223):** 19 / 19 must. WAY 0: broke at 6.2 kN tension. WAY 1: held at 2.5 kN, came out
+  at about 4 kN (root hold 3.6 kN m). WAY 2: the tick before 6 kN was under it; the limb gave and sprang back on the
+  way, so the breaking tick read 7.8 kN.
+
 ### FM-77 A tether's end is carried anywhere, round the wood in the way and never on the ground, and tied off on a post or the loader's claw
 
 *Why (owner, 2026-12-10, D222):* "pick up the dropped end of a tether rope ... carry them around without a distance

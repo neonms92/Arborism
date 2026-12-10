@@ -14,7 +14,9 @@
 //
 // Pure maths on plain [x,y,z] arrays in world space, so the host (forces,
 // length, what a saw can cut) and the view (drawing, the tail) run the same
-// rules. Obstacles: {id, a, b, r0, r1}. Points: {id, x}.
+// rules. Obstacles: {id, a, b, r0, r1} (a tapered capsule), or a box {id, box:
+// {c, q, h}} (centre, rotation quaternion [x,y,z,w], half sizes; D222: a wall,
+// a fence, a shed, with a, b, r0 = r1 round it for nearObstacles). Points: {id, x}.
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -27,8 +29,30 @@ const unit = (a) => { const l = len(a); return l > 1e-9 ? [a[0] / l, a[1] / l, a
 const contactR = (R, rr) => R + rr;
 const placeR = (R, rr) => (R + rr) * 1.05 + 0.005;
 
+// a box: its surface is its own 'centre' (radius 0), the normal out of it at the closest point (the nearest face's from inside)
+function qr(q, v) {
+  const x = q[0], y = q[1], z = q[2], w = q[3];
+  const ix = w * v[0] + y * v[2] - z * v[1], iy = w * v[1] + z * v[0] - x * v[2], iz = w * v[2] + x * v[1] - y * v[0], iw = -x * v[0] - y * v[1] - z * v[2];
+  return [ix * w - iw * x - iy * z + iz * y, iy * w - iw * y - iz * x + ix * z, iz * w - iw * z - ix * y + iy * x];
+}
+function nearBox(o, x) {
+  const B = o.box, h = B.h, l = qr([-B.q[0], -B.q[1], -B.q[2], B.q[3]], sub(x, B.c));
+  const cl = [Math.min(h[0], Math.max(-h[0], l[0])), Math.min(h[1], Math.max(-h[1], l[1])), Math.min(h[2], Math.max(-h[2], l[2]))];
+  const d = sub(l, cl), dl = len(d);
+  let c = cl, n, dist = dl;
+  if (dl > 1e-7) n = [d[0] / dl, d[1] / dl, d[2] / dl];
+  else {
+    let best = Infinity, k = 0, sg = 1;
+    for (let j = 0; j < 3; j++) for (const s of [1, -1]) { const pen = h[j] - s * l[j]; if (pen < best) { best = pen; k = j; sg = s; } }
+    c = l.slice(); c[k] = sg * h[k]; n = [0, 0, 0]; n[k] = sg; dist = -best;
+  }
+  const cw = qr(B.q, c);
+  return { c: [B.c[0] + cw[0], B.c[1] + cw[1], B.c[2] + cw[2]], n: qr(B.q, n), R: 0, dist };
+}
+
 /** Closest point of obstacle o's axis to x: centre, outward unit normal, bark radius there. */
 function near(o, x) {
+  if (o.box) return nearBox(o, x);
   const ab = sub(o.b, o.a), l2 = dot(ab, ab) || 1;
   const t = Math.min(1, Math.max(0, dot(sub(x, o.a), ab) / l2));
   const c = madd(o.a, ab, t), R = o.r0 + (o.r1 - o.r0) * t;
@@ -93,6 +117,18 @@ export function pushOut(x, obs, rr) {
 function deepest(u, v, obs, rr) {
   let best = null, bestPen = 0;
   for (const o of obs) {
+    if (o.box) {
+      // the deepest point of the run in the box: its signed distance along the run is convex (golden section)
+      const f = (s) => nearBox(o, madd(u, sub(v, u), s)).dist, G = 0.381966;
+      let lo = 0, hi = 1, m1 = lo + G * (hi - lo), m2 = hi - G * (hi - lo), f1 = f(m1), f2 = f(m2);
+      for (let i = 0; i < 24; i++) {
+        if (f1 < f2) { hi = m2; m2 = m1; f2 = f1; m1 = lo + G * (hi - lo); f1 = f(m1); }
+        else { lo = m1; m1 = m2; f1 = f2; m2 = hi - G * (hi - lo); f2 = f(m2); }
+      }
+      const q = nearBox(o, madd(u, sub(v, u), (lo + hi) / 2)), pen = contactR(0, rr) - q.dist - 0.003;
+      if (pen > bestPen) { bestPen = pen; best = { o, x: madd(q.c, q.n, placeR(0, rr)) }; }
+      continue;
+    }
     const [s, t] = segSeg(u, v, o.a, o.b);
     const pu = madd(u, sub(v, u), s), pa = madd(o.a, sub(o.b, o.a), t), R = o.r0 + (o.r1 - o.r0) * t;
     const d = sub(pu, pa), dl = len(d);
@@ -124,7 +160,7 @@ export function routeSpan(P, Q, pts, obs, byId, rr, iters = 2) {
       const bv = [up[0] + un[0], up[1] + un[1], up[2] + un[2]], bn = dot(bv, q.n);
       if (bn > 0.03) { pts.splice(i--, 1); continue; }       // pulled off the wood
       const tg = madd(bv, q.n, -bn);
-      const k = 0.3 * Math.min(len(sub(prev, w)), len(sub(next, w)), 2 * placeR(q.R, 0));
+      const k = 0.3 * Math.min(len(sub(prev, w)), len(sub(next, w)), 2 * (o.box ? Math.max(o.box.h[0], o.box.h[1], o.box.h[2]) : placeR(q.R, 0)));
       w = onto(o, madd(w, tg, k), rr);
       // slid into a neighbouring segment (a crotch, the next piece of stem): that wood has it now
       let depth = 0.002, to = null;

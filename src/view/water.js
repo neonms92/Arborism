@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { groundY } from '../model/terrain.js';
 import { isWater, fountH, fountQ } from '../model/pipes.js';
-import { hangLayout, bagsOn, bagRadius, bagShape, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt, standObstacles } from '../model/water.js';
+import { hangLayout, bagsOn, bagRadius, bagShape, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt, tetherObstacles, hydrantTie } from '../model/water.js';
 import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 
 const HOSE = 0xe9e4d4, BRASS = 0xc9a23a, RED = 0xc62d22, SILVER = 0xc9cbc6, IRON = 0x4a4744, NOZZLE = 0x1e1e1e, WATER = 0x8ccfff;
@@ -237,10 +237,15 @@ export class WaterView {
     let E = null;
     if (e.h !== undefined) E = e.h === me && fp ? camera.position.clone().add(_w.set(0.22, -0.4, -0.45).applyQuaternion(camera.quaternion)) : this.hand(e.h, false, new THREE.Vector3());
     else if (e.claw) E = this.view.loaderView.jawWorld(new THREE.Vector3());
+    else if (e.hyd !== undefined) {
+      const h = this.world.water.hydrants.find((x) => x.id === e.hyd);
+      if (h && !h.b) { E = new THREE.Vector3().fromArray(hydrantTie(h)); const d = A.clone().sub(E); d.y = 0; if (d.lengthSq() < 1e-6) d.set(1, 0, 0); E.addScaledVector(d.normalize(), HYDRANT.R + rr); }
+    }
     else E = this.view.nodeWorld(e, new THREE.Vector3());
     if (!E) { r.line.visible = r.loop.visible = r.knot.visible = false; return; }
     this.view.loopRound(r.loop, t, A);
-    const obs = this.obs || (this.obs = this.view.ropeObstacles().concat(standObstacles(this.world.stands)));
+    let obs = this.obs || (this.obs = this.view.ropeObstacles().concat(tetherObstacles(this.world)));
+    if (e.hyd !== undefined) obs = obs.filter((o) => o.id !== `h${e.hyd}`);
     const a = A.toArray(), b = E.toArray(), w0 = r.wrap || [];
     const near = nearObstacles(obs, [a, b, ...w0.map((q) => q.x)], 1.5), byId = new Map(near.map((o) => [o.id, o]));
     const P = pushOut(a, near, rr), Q = pushOut(b, near, rr);
