@@ -30,6 +30,7 @@ import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 
 const HOSE = 0xe9e4d4, BRASS = 0xc9a23a, RED = 0xc62d22, SILVER = 0xc9cbc6, IRON = 0x4a4744, NOZZLE = 0x1e1e1e, WATER = 0x8ccfff;
 const HOSE_R = 0.024, STEP = 1.2, BACK = 0.8;    // m: hose thickness (a 1¾" line); a trail point every STEP; walking within BACK of one pulls it in
+const LEAK_V = 4;                                 // m/s out of a leaking hydrant's crack (drawn only, D224)
 const DROPS = 600;                                // spray drops drawn at once, for every jet and fountain
 const Y = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -468,6 +469,14 @@ export class WaterView {
       this.jetArc(stream, _w.set(c[0], c[1] + 0.02, c[2]).clone(), new THREE.Vector3(0, 1, 0), v, g * CFG.FOUNTAIN_FLOW, Math.min(tEnd, v / CFG.GRAVITY), dt, true);
       this.wetPatch(h, dt, true);
     }
+    // a leaking hydrant (D224): a thin jet out of the crack low on its barrel, on the side away from the pull, and its
+    // wet patch growing slowly
+    for (const h of W.hydrants) {
+      if (h.lk === undefined || h.b) continue;
+      const c = Math.cos(h.lk), s = Math.sin(h.lk), Q = Math.max(0.05, CFG.HYDRANT_LEAK_FLOW);
+      const n = new THREE.Vector3(h.p[0] + c * (HYDRANT.R + 0.01), h.p[1] + 0.25, h.p[2] + s * (HYDRANT.R + 0.01));
+      this.jetArc(stream, n, new THREE.Vector3(c, 0.3, s).normalize(), LEAK_V, Q, 2, dt, false, 0.8);
+    }
     // broken water lines under the ground (sim/pipes.js, D218): the same fountain, out of the ground where it broke
     for (const L of this.world.pipes.list) {
       if (!L.f || !isWater(L.k) || !L.x) continue;
@@ -500,15 +509,15 @@ export class WaterView {
 
   /** A jet from n (Vector3) along unit d at v m/s carrying Q L/s, drawn as stream pieces (stream: update's) for tEnd s
    *  of flight; spray flies off where it ends (up: a fountain, its water fanning out at the top and raining down). */
-  jetArc(stream, n, d, v, Q, tEnd, dt, up = false) {
+  jetArc(stream, n, d, v, Q, tEnd, dt, up = false, spread = 3) {
     // (drawn wider than the solid water: the jet breaks up into spray round it, more the farther it goes)
     const T = this.world.terrain, g = CFG.GRAVITY, r0 = Math.sqrt(Q / 1000 / Math.max(0.5, v) / Math.PI), w0 = Math.max(1.5, 2 * r0 / 0.014);
     const N = Math.max(2, Math.min(40, Math.ceil(tEnd / 0.05))), at = (t) => new THREE.Vector3(n.x + d.x * v * t, n.y + d.y * v * t - g * t * t / 2, n.z + d.z * v * t);
     let p0 = n.clone(), end = p0;
     for (let i = 1; i <= N; i++) {
       const t = tEnd * i / N, p1 = at(t), gy = groundY(T, p1.x, p1.z);
-      if (p1.y <= gy && !up) { p1.y = gy; stream(p0, p1, w0 * (1 + t * 3)); end = p1; break; }
-      stream(p0, p1, w0 * (1 + t * (up ? 1.2 : 3))); p0 = end = p1;
+      if (p1.y <= gy && !up) { p1.y = gy; stream(p0, p1, w0 * (1 + t * spread)); end = p1; break; }
+      stream(p0, p1, w0 * (1 + t * (up ? 1.2 : spread))); p0 = end = p1;
     }
     // spray off the end: a jet splashing off what it met; a fountain falling back all round
     const k = Math.min(30, Math.round(Q * dt * (up ? 6 : 12) + Math.random()));

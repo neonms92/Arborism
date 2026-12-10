@@ -4677,3 +4677,21 @@ small tree (12 cm, 4 m) holds against a person and comes out with a few kN more;
 debris and loose groups are not obstacles; the rope's force on a build's module does not move it until it breaks;
 no sticker or blame for what a rope breaks (it is charged as any damage).
 
+## D224 — A hydrant pulled hard springs a leak, and pops if the pull is held (2026-12-10)
+
+**Owner's ask (answering D223's note that the rope snaps at 25 kN before a hydrant breaks at 80 kN):** "Have the
+hydrant spring a leak if it gets to 20 kN, and it pops if that force is sustained for 20 seconds."
+
+**Now:** a hydrant pushed with `HYDRANT_LEAK_F` (20 kN) in a tick, by a tether rope's pull or by anything that hits
+it (the same per-tick force that `HYDRANT_BREAK_F` judges), springs a leak: the 'hydrant' event's `lk`, the heading
+of a crack on the side away from the push (a pulled post's tension side; random for a hit, which gives no
+direction). From then on a thin jet sprays out of the crack low on the barrel (`HYDRANT_LEAK_FLOW` 3 L/s, billed as
+hydrant water at `WATER_PRICE_GAL`) until the hydrant breaks. Held at `HYDRANT_LEAK_F` for `HYDRANT_LEAK_T` (20 s)
+it pops: it breaks off exactly as at `HYDRANT_BREAK_F` (top thrown up, fountain, cost). Dips under the force of up to
+0.25 s (`LEAK_GAP` in sim/water.js) do not restart the count, since a hauled rope's tension wavers; a longer one does.
+`HYDRANT_BREAK_F` 80 kN still breaks it at once. Test: FM-78 WAY 3.
+
+**My choices (unreviewed):** a hit counts toward the leak as a pull does; the leak never stops by itself (no water
+company visit) and pushes nothing; the leak's flow, its look, the crack's place, the 0.25 s grace; no toast when the
+count restarts.
+

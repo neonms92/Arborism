@@ -1021,14 +1021,22 @@ tolerance."
 - **Scenario:** FM-77's limb and tether. WAY 0: a 2.5 m post at z = 6, a privacy fence section across the rope at
   z = 5.2, the end tied low on the post and hauled with `TETHER_HAUL_MAX` raised to 20 kN. WAY 1: a 4 m, 12 cm tree
   at z = 6, tied 1.3 m up, hauled at the default, then at 8 kN. WAY 2: a hydrant at z = 6 with `HYDRANT_BREAK_F` set
-  to 6 kN, tied round, the rope shortened 2 mm a tick.
-- **Parameters:** WAY 0, 1 or 2.
+  to 6 kN, tied round, the rope shortened 2 mm a tick. WAY 3 (D224, owner: "spring a leak if it gets to 20 kN, and it
+  pops if that force is sustained for 20 seconds"): a hydrant at the default `HYDRANT_BREAK_F`, `HYDRANT_LEAK_F` 6 kN
+  and `HYDRANT_LEAK_T` 3 s; winched until it leaks, eased 0.3 m for 1.5 s, then winched back and held at 7–9 kN of
+  spring until it pops.
+- **Parameters:** WAY 0, 1, 2 or 3.
 - **Pass if:** the end ties there. WAY 0: the fence section breaks, with the rope at ≥ `FENCE_BREAK_F` / 2. WAY 1:
   one person does not pull the tree out; 8 kN does. WAY 2: the hydrant breaks the first tick the rope pulls 6 kN on
-  it, not before, and the rope hangs from its knot again.
+  it, not before, and the rope hangs from its knot again. WAY 3: it leaks (and stands) the first tick the rope pulls
+  6 kN, not before; eased off it keeps leaking and does not pop; held again it pops 3 s to 3.35 s after the start of
+  the spell at 6 kN that no dip of over 0.3 s broke, and the rope hangs again.
 - **Measured (2026-12-10, D223):** 19 / 19 must. WAY 0: broke at 6.2 kN tension. WAY 1: held at 2.5 kN, came out
   at about 4 kN (root hold 3.6 kN m). WAY 2: the tick before 6 kN was under it; the limb gave and sprang back on the
   way, so the breaking tick read 7.8 kN.
+- **Measured (2026-12-10, D224):** 19 / 19 must. WAY 3: leaked at 7.8 kN (1.2 kN the tick before); eased, still
+  leaking, not popped; popped 3.02 s into the held spell (no dip, lowest 6.0 kN). The winch's first jerk spiked the
+  tension past 6 kN and back for 1.45 s, which restarted the count as it should.
 
 ### FM-77 A tether's end is carried anywhere, round the wood in the way and never on the ground, and tied off on a post or the loader's claw
 

@@ -113,6 +113,14 @@ line and snap at `ROPE_BREAK`. FM-77 passes (post and claw); smoke otherwise as 
 main too). Headless: solo on seed `oak` (end carried, tied to a woken yard tree, hauled to 1500 N, console clean);
 a second tab joined and saw the end taken and let go. Not played by a person.
 
+## A hard-pulled hydrant leaks, then pops (D224, 2026-12-10)
+
+A hydrant a tether rope pulls on with 20 kN (`HYDRANT_LEAK_F`; the loader can do it) springs a leak: a thin jet out
+of a crack low on the barrel, on the side away from the pull, with a "sprang a leak" toast. It goes on leaking. Held
+at 20 kN for 20 s (`HYDRANT_LEAK_T`) it pops off as a broken hydrant does, fountain and all. FM-78 WAY 3 (leak at
+6 kN, pop after 3 s) passes: leaked the first tick at the force, eased off it kept leaking without popping, held
+again it popped 3.02 s later. FM-78 19 / 19 must. Not played by a person.
+
 ## Tether ropes round buildings, tied to hydrants, breaking and uprooting (D223, 2026-12-10)
 
 A carried or tied tether now goes round houses, sheds, fences, walls, cars, mailbox boxes and hydrants as well as

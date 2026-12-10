@@ -28,6 +28,9 @@
 //     sinking as it closes. It pushes what is over it by the same jet rule, with its own share FOUNTAIN_PUSH (enough
 //     to lift a chipper 10 ft in 4 s, owner, D203). Breaking one costs HYDRANT_COST and gives
 //     whoever sent what hit it a sticker; hydrant water is billed at WATER_PRICE_GAL, the fountain at FOUNTAIN_PRICE_S.
+//   - Pushed with HYDRANT_LEAK_F in a tick (a tether rope's pull, or a hit) a hydrant springs a leak (D224): a crack on the
+//     side away from the push sprays HYDRANT_LEAK_FLOW (billed as hydrant water) until it breaks; held that hard for
+//     HYDRANT_LEAK_T (gaps under LEAK_GAP forgiven) it pops: it breaks off as above.
 //   - A chainsaw can be planted against a water bag looked at ({raise}); running it ({throttle}) bursts the bag (D203).
 //   - A bag bursts (D190), its water splashing out (drawn by the view from the 'bag' event's pop), when it reaches
 //     BAG_MAX; when a drone flies into it or into its tether rope; when the branch its rope is on breaks off and falls
@@ -56,6 +59,7 @@ const DRAWER_R = 0.5, DRAWER_H = 0.3;              // ... the hose drawer by an 
 const PILE_R = 0.35;                               // ... and a hose's pile by one this round
 const TIE_R = 0.3;                                 // ... and a tether's tie point by one this round
 const GALLON = 3.785411784;                        // L in a US gallon (the water's price is per gallon, D192)
+const LEAK_GAP = 0.25;                             // s under HYDRANT_LEAK_F that ends a hydrant's sustained strain (D224)
 const SEND = 12;                                   // ticks between 'bagw' events while water runs
 
 export class Water {
@@ -208,7 +212,23 @@ export class Water {
   }
   /** After the physics step: hydrants hit hard enough break off. */
   post() {
-    for (const [id, hit] of this.hits) if (hit.F >= CFG.HYDRANT_BREAK_F) this.breakHydrant(id, hit.o);
+    const sim = this.sim, dt = CFG.TICK, S = this.strain || (this.strain = new Map());
+    for (const [id, hit] of this.hits) {
+      if (hit.F >= CFG.HYDRANT_BREAK_F) { this.breakHydrant(id, hit.o); S.delete(id); continue; }
+      if (hit.F < CFG.HYDRANT_LEAK_F) continue;
+      // HYDRANT_LEAK_F springs a leak (owner, D224): a crack on the side away from the pull (its tension side), spraying
+      // from then on; the same force held HYDRANT_LEAK_T pops it, as a break
+      const h = this.hydrant(id); if (!h || h.b) continue;
+      if (!h.lk) {
+        let a = hit.d ? Math.atan2(-hit.d[2], -hit.d[0]) : Math.random() * Math.PI * 2;
+        sim.emit({ t: 'hydrant', id, lk: +a.toFixed(3) });
+        sim.toast('A fire hydrant sprang a leak!');
+      }
+      const e = S.get(id) || { t: 0, off: 0 }; e.t += dt; e.off = 0; S.set(id, e);
+      if (e.t >= CFG.HYDRANT_LEAK_T) { this.breakHydrant(id, hit.o); S.delete(id); }
+    }
+    // the count starts again once the force has been under HYDRANT_LEAK_F for LEAK_GAP (a rope's tension wavers a little)
+    for (const [id, e] of S) if (!this.hits.get(id) || this.hits.get(id).F < CFG.HYDRANT_LEAK_F) { e.off += dt; if (e.off > LEAK_GAP) S.delete(id); }
     this.hits.clear();
   }
   /** Hydrant id breaks off, hit by collider o (or nothing): the water throws its top into the sky, the standpipe is
@@ -295,6 +315,7 @@ export class Water {
     const sim = this.sim;
     this.founts.clear();
     for (const h of this.W.hydrants) {
+      if (h.lk !== undefined && !h.b) this.owed += CFG.HYDRANT_LEAK_FLOW * dt / GALLON * CFG.WATER_PRICE_GAL;   // (a leak's water, D224)
       if (!h.f) continue;
       const t = (this.fountT.get(h.id) || 0) + dt; this.fountT.set(h.id, t);
       // the water company comes FOUNTAIN_T after the break and closes the valve over FOUNTAIN_SHUT (owner, D203): g is
@@ -648,7 +669,7 @@ export class Water {
     if (this.pressed) {
       for (const [k, v] of this.pressed) {
         const F = Math.hypot(v[0], v[1], v[2]);
-        if (typeof k === 'string') { const id = +k.slice(1), hit = this.hits.get(id); if (!hit) this.hits.set(id, { F, o: -1, f: F }); else hit.F += F; }
+        if (typeof k === 'string') { const id = +k.slice(1), hit = this.hits.get(id); if (!hit) this.hits.set(id, { F, o: -1, f: F, d: v }); else { hit.F += F; hit.d = v; } }
         else sim.builds.ropeHit(k[0], k[1], F);
       }
       this.pressed.clear();

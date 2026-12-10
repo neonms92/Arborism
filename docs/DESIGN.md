@@ -1171,7 +1171,7 @@ The rope also goes round the intact modules of builds (as boxes: `ropepath.js` t
 standing hydrants (D223), and can be tied round a hydrant (`e: {hyd}`). What it presses on takes the vector sum of
 its pull there each tick as a contact force: a module breaks at its `*_BREAK_F`, a hydrant at `HYDRANT_BREAK_F`, a
 dormant trunk wakes. Rooted wood it pulls comes out of the ground (`loader.uproot`): a mailbox post at
-`MAIL_BREAK_F`, a tree when the rope's turning moment about its base reaches `TREE_UPROOT_K` x its wood's mass.
+`MAIL_BREAK_F`, a tree when the rope's turning moment about its base reaches `TREE_UPROOT_K` x its wood's mass. A hydrant pushed with `HYDRANT_LEAK_F` in a tick springs a leak (a jet from a crack on the side away from the push) and pops (breaks off) once that force is held `HYDRANT_LEAK_T` (D224).
 
 Water bags are latex balloons holding their water (a litre is a kilogram): a ball up to `BAG_TEAR_W0` (100 L),
 stretching into a teardrop, narrow at the neck, by `BAG_TEAR_W1` (1000 L) (`model/water.js bagShape`, D190: one

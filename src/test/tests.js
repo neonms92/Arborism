@@ -2612,22 +2612,24 @@ export const TESTS = [
     ],
     view: () => ({ target: [2.5, 2.5, 3], dist: 11, yaw: 1.2, pitch: 0.3 }),
   },  {
-    id: 'FM-78', title: 'An over-tensioned tether breaks a fence it is pulled over and pulls out a small tree or a hydrant it is tied to, at their tolerance', time: 14,
-    params: { WAY: P(list(0, 1, 2), list(0, 1, 2), 0, '(0 over a fence, 1 a small tree, 2 a hydrant)') },
+    id: 'FM-78', title: 'An over-tensioned tether breaks a fence it is pulled over and pulls out a small tree or a hydrant it is tied to, at their tolerance', time: 20,
+    params: { WAY: P(list(0, 1, 2, 3), list(0, 1, 2, 3), 0, '(0 over a fence, 1 a small tree, 2 a hydrant, 3 a hydrant leaking then popping)') },
     async run(env, p) {
       // The FM-77 limb with a tether 2.5 m out. WAY 0: a 2.5 m post at z = 6, a privacy fence section across the rope at
       // z = 5.2 (the rope goes over it), the end tied low on the post and hauled with TETHER_HAUL_MAX raised to 20 kN.
       // WAY 1: a small tree (4 m, 12 cm) at z = 6, the end tied 1.3 m up: hauled at the default TETHER_HAUL_MAX
       // (a person), then at 8 kN. WAY 2: a hydrant at z = 6, HYDRANT_BREAK_F set to 6 kN, the end tied round it and the
-      // rope shortened 2 mm a tick (12 cm/s, as a winch would).
+      // rope shortened 2 mm a tick (12 cm/s, as a winch would). WAY 3 (D224): a hydrant at the default HYDRANT_BREAK_F,
+      // HYDRANT_LEAK_F set to 6 kN and HYDRANT_LEAK_T to 3 s: winched until it leaks, eased off 1.5 s, then held at
+      // 7..9 kN by the rope's spring (winched in 2 mm a tick till it gets there, then in or out 0.5 mm a tick) until it pops.
       const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, pl = sim.players, X = 2.5;
       const m0 = ctx.limb(3, 0.2, 0);
       if (p.WAY === 0) {
         const post = []; Ctx.chain(post, -1, [X, 0, 6], [0, 1, 0], 2.5, 0.12, 0.1); ctx.plant(post);
         sim.emit({ t: 'builds', list: [{ id: w.newId(), kind: 'fence:privacy', n: 1, p: [X - 1.22, 0, 5.2], q: [0, 0, 0, 1] }] });
       } else if (p.WAY === 1) { const tr = []; Ctx.chain(tr, -1, [X, 0, 6], [0, 1, 0], 4, 0.06, 0.03); ctx.plant(tr); }
-      else { CFG.HYDRANT_BREAK_F = 6000; sim.emit({ t: 'hydrants', list: [{ id: w.newId(), p: [X, 0, 6], ry: 0 }] }); }
-      const anchorPiece = p.WAY === 2 ? -1 : [...w.pieces.keys()].pop(), anchorSeg = p.WAY === 2 ? -1 : w.segsOf(anchorPiece)[0].id;
+      else { if (p.WAY === 2) CFG.HYDRANT_BREAK_F = 6000; else { CFG.HYDRANT_LEAK_F = 6000; CFG.HYDRANT_LEAK_T = 3; } sim.emit({ t: 'hydrants', list: [{ id: w.newId(), p: [X, 0, 6], ry: 0 }] }); }
+      const anchorPiece = p.WAY >= 2 ? -1 : [...w.pieces.keys()].pop(), anchorSeg = p.WAY >= 2 ? -1 : w.segsOf(anchorPiece)[0].id;
       const rooted = () => !!w.pieces.get(w.segs.get(anchorSeg)?.piece)?.fixed;
       const smashed = []; w.on((ev) => { if (ev.t === 'smash') smashed.push(sim.water.tt.get(id)?.T ?? NaN); });
       const e0 = m0.segAt(X), K = m0.pointAt(X).clone(); K.y -= m0.R(X) + CFG.ROPE_RADIUS;
@@ -2650,7 +2652,7 @@ export const TESTS = [
       look(p.WAY === 0 ? [X, 0.35, 6] : p.WAY === 1 ? [X, 1.3, 6] : [X, 0.5, 6]); await ctx.run(0.3);
       m.prompt = q.prompt || '';
       press(); await ctx.run(0.3);
-      m.tied = !!(t.e && (p.WAY === 2 ? t.e.hyd !== undefined : t.e.seg !== undefined));
+      m.tied = !!(t.e && (p.WAY >= 2 ? t.e.hyd !== undefined : t.e.seg !== undefined));
       if (!m.tied) return m;
       const s = sim.water.tt.get(id);
       const haul = async (max, T) => {
@@ -2674,6 +2676,28 @@ export const TESTS = [
         const T2 = await haul(8000, 6);
         m.out = !rooted();
         m.T2 = T2;
+      } else if (p.WAY === 3) {
+        const H = () => w.water.hydrants[0];
+        let T = 0, T0 = 0;
+        await ctx.run(8, () => { const x = sim.water.tt.get(id); if (x) { T0 = T; T = x.T; x.L0 -= 0.002; } return H().lk !== undefined || !!H().b; });
+        m.T = T; m.T0 = T0; m.leak = H().lk !== undefined; m.leakBroke = !!H().b;
+        if (!m.leak || m.leakBroke) return m;
+        // eased off: it keeps leaking and does not pop however long
+        const x0 = sim.water.tt.get(id); if (x0) x0.L0 += 0.3;
+        await ctx.run(1.5);
+        m.easedBroke = !!H().b; m.easedLeak = H().lk !== undefined;
+        // held hard again: the time from the rope reaching HYDRANT_LEAK_F to the pop (counted from the start of the last
+        // spell at it that no dip of over 0.3 s broke: the winch's first jerk can spike it past and fall back)
+        let t0 = -1, t1 = -1, n = 0, under = 0, dip = 0, lo = Infinity;
+        await ctx.run(8, () => {
+          const x = sim.water.tt.get(id); n++;
+          if (x) { if (t0 < 0) x.L0 -= 0.002; else if (x.Ts < 7000) x.L0 -= 0.0005; else if (x.Ts > 9000) x.L0 += 0.0005; if (t0 < 0 && x.Ts >= 7000) t0 = n; if (t1 < 0 && x.T >= 6000) { t1 = n; dip = 0; lo = Infinity; }
+            if (t1 >= 0) { under = x.T < 6000 ? under + 1 : 0; if (under * CFG.TICK > 0.3) t1 = -1; else { dip = Math.max(dip, under); lo = Math.min(lo, x.T); } } }
+          return !!H().b;
+        });
+        m.broke = !!H().b; m.held = t1 >= 0 ? +((n - t1 + 1) * CFG.TICK).toFixed(2) : NaN; m.dip = +(dip * CFG.TICK).toFixed(2); m.lo = +lo.toFixed(0);
+        await ctx.run(0.3);
+        m.hang = !!w.water.tethers.find((x) => x.id === id && !x.e);
       } else {
         // (the rope's tension the tick it broke and the tick before: it breaks the first tick the pull reaches it)
         let T = 0, T0 = 0;
@@ -2692,6 +2716,15 @@ export const TESTS = [
       ] : p.WAY === 1 ? [
         is('one person hauling (TETHER_HAUL_MAX) does not pull the small tree out', m.held, `${m.T} N, root hold ${m.Mr} N m`),
         is('hauled harder it comes out of the ground', m.out, m.T2),
+      ] : p.WAY === 3 ? [
+        is('pulled to HYDRANT_LEAK_F the hydrant springs a leak and stays standing', m.leak && !m.leakBroke, m.T),
+        ge('...the first tick the rope pulls that hard (N, that tick)', m.T, 6000),
+        le('...and not before (N, the tick before)', m.T0, 6000),
+        is('eased off, it goes on leaking and does not pop', m.easedLeak && !m.easedBroke, m.easedBroke),
+        is('held that hard again it pops', m.broke, m.held),
+        ge('...once held HYDRANT_LEAK_T (s)', m.held, 3 - 0.05),
+        le(`...not much later (s; dip ${m.dip} s, low ${m.lo} N)`, m.held, 3 + 0.35),
+        is('...and the rope tied to it hangs from its knot again', m.hang, m.hang),
       ] : [
         is('pulled past HYDRANT_BREAK_F the hydrant breaks off', m.broke, m.T),
         ge('...the first tick the rope pulls that hard (N, that tick)', m.T, 6000),

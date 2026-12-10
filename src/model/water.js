@@ -21,7 +21,7 @@
 //
 // world.water = {
 //   hydrants: [{id, p: [x, y, z] its foot on the ground, ry: which way its front outlet faces, b: 1 once broken,
-//              f: 1 while its fountain runs}],
+//              f: 1 while its fountain runs, lk: the heading of a leak's crack once it has sprung one (D224)}],
 //   hoses: [{id, y: hydrant id it is coupled to (-1: none), and one of h: player id holding the nozzle |
 //            p: [x, y, z] lying in a pile there | b: bag id its nozzle is in (filling it)}] (in the drawer: not listed),
 //   tethers: [{id, seg, p: [3], L, by: player id of the pilot, e: where its end is when it does not hang (D222)}],
@@ -185,6 +185,7 @@ export function applyWater(W, ev) {
       const h = W.hydrants.find((x) => x.id === ev.id); if (!h) break;
       if (ev.b) { h.b = 1; h.f = 1; for (const x of W.hoses) if (x.y === h.id) x.y = -1; }
       if (ev.dry) h.f = 0;
+      if (ev.lk !== undefined) h.lk = ev.lk;   // sprang a leak (D224): lk the crack's heading (rad, world, atan2(z, x))
       break;
     }
     case 'hose': {                   // a hose out of the drawer, moved, coupled (y) or put back (del)

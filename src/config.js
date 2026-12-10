@@ -585,6 +585,9 @@ export const CFG = {
   HOSE_PUSH: 0.25,         // of the jet's real push (water density x flow x speed) put on the target and back on the shooter: a token
   HYDRANT_SPACING: 60,     // m between hydrants along a street
   HYDRANT_BREAK_F: 80000,  // N of contact force in one tick from anything moving but a person that breaks a hydrant off (about 1300 N s in a tick: a 100 kg limb falling 9 m, a loader at 1 m/s)
+  HYDRANT_LEAK_F: 20000,   // N on a hydrant in a tick (a tether rope's pull counts) that springs a leak (owner, D224)
+  HYDRANT_LEAK_T: 20,      // s held at HYDRANT_LEAK_F that pops a leaking hydrant: it breaks off (owner, D224)
+  HYDRANT_LEAK_FLOW: 3,    // L/s out of a leaking hydrant's crack (billed as hydrant water; placeholder, D224)
   HYDRANT_LAUNCH_V: 22,    // m/s straight up that the water throws a broken hydrant at
   HYDRANT_MASS: 80,        // kg: the part that breaks off and flies
   FOUNTAIN_FLOW: 60,       // L/s out of a broken hydrant's standpipe
