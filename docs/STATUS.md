@@ -101,6 +101,37 @@ Sim cost on the dev machine: ≈ 0.1 ms per step idle, ≈ 0.2 ms with the saw
 against the trunk; colouring all fibres ≈ 0.2 ms. Rendering has only run in
 software GL.
 
+## Carry and tie down tether ropes (D222, 2026-12-10)
+
+{interact} on a hanging tether's end (no bags on it) takes it into the right hand. Carry it anywhere: the rope pays
+out from the knot with no cap, goes round the wood and the dormant yard trees' trunks in its way, and is drawn in a
+shallow arc that never touches the ground. {interact} on standing wood (another tree, a pole, a mailbox post; a
+dormant one wakes) ties it off through a friction device on the bark; on the loader's claw it ties straight on, and
+driving off pulls the branch. At a device, {interact} takes the tail: {raise} hauls to about `TETHER_HAUL_MAX`
+(1500 N), {throttle} eases, {rig} unties and takes the end, {interact} ties off. Tied ropes pull like the rigging
+line and snap at `ROPE_BREAK`. FM-77 passes (post and claw); smoke otherwise as on main (FM-16 and FM-74 flaky on
+main too). Headless: solo on seed `oak` (end carried, tied to a woken yard tree, hauled to 1500 N, console clean);
+a second tab joined and saw the end taken and let go. Not played by a person.
+
+## A hard-pulled hydrant leaks, then pops (D224, 2026-12-10)
+
+A hydrant a tether rope pulls on with 20 kN (`HYDRANT_LEAK_F`; the loader can do it) springs a leak: a thin jet out
+of a crack low on the barrel, on the side away from the pull, with a "sprang a leak" toast. It goes on leaking. Held
+at 20 kN for 20 s (`HYDRANT_LEAK_T`) it pops off as a broken hydrant does, fountain and all. FM-78 WAY 3 (leak at
+6 kN, pop after 3 s) passes: leaked the first tick at the force, eased off it kept leaking without popping, held
+again it popped 3.02 s later. FM-78 19 / 19 must. Not played by a person.
+
+## Tether ropes round buildings, tied to hydrants, breaking and uprooting (D223, 2026-12-10)
+
+A carried or tied tether now goes round houses, sheds, fences, walls, cars, mailbox boxes and hydrants as well as
+wood. Pulled tight over one, it presses on it with up to twice its tension, and that counts toward the same impact
+tolerance as a hit: fences and mailboxes break at 10 kN, sheds at 25 kN. The end ties round a hydrant too. Rooted
+wood it pulls on comes out of the ground: a mailbox post at 10 kN, a tree at a turning moment of `TREE_UPROOT_K`
+(140 N m per kg of its wood). A person hauls 1.5 kN and the loader about 20 kN; the rope snaps at 25 kN, so a
+hydrant (80 kN) cannot be pulled out at the defaults. FM-78 (fence, small tree, hydrant) 19 / 19 must; FM-77
+19 / 19; smoke as on main. Headless: on seed `oak` a carried rope drapes over a house's wall; solo console clean;
+a second tab joined. Not played by a person.
+
 ## The host's simulation on its own thread (D221, 2026-12-08)
 
 The host's status line shows how hard the sim is working: `sim 1.00x, 5.7 ms a step (34%)` (debug info adds wood,

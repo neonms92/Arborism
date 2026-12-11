@@ -801,7 +801,7 @@ Each player is one Rapier capsule with rotation locked.
   Stick Y moves along the stem, stick X moves around it. At a segment end the
   player continues onto the child most aligned with where they are looking.
   The player's weight is a force on whatever wood the spurs are in.
-- **rope** — on the friction device tail. Taken with {rig} near the device once a block is hung (D117); the holder walks and jumps as on the ground, as far as they like (the tail is not a tether).
+- **rope** — on the friction device tail. Taken with {rig} near the device once a block is hung (D117); the holder walks and jumps as on the ground, as far as they like (the tail is not a tether). Also on a tied-off tether's tail (`p.tet`, D222).
 
 A player who is not climbing is always a plain dynamic body, so "falling" is
 not a mode: it is the ground mode with nothing underfoot.
@@ -1152,6 +1152,26 @@ within `TETHER_REACH`; wood thinner than `TETHER_MIN_R` is passed by; D189): the
 bark at that spot (a segment and a piece-local point, as rope nodes are), and the rope hangs straight down to its tie point,
 `TETHER_END` over the ground when it is made. It does not route over wood or collide; it only needs where its knot
 is (`segToWorld` on the host, `nodeWorld` in the view), so it does not depend on how wood collides.
+
+Its end can be taken and carried (D222): {interact} on the tie point of a tether with no bags puts the end in the
+right hand (`e: {h}`), and the rope pays out from the knot as far as the carrier goes (no cap). While the end is out,
+the rope is a taut string from the knot to the end over the wood and the dormant trees' trunks
+(`model/ropepath.js routeSpan`, as the rigging line; dormant trunks from `model/water.js standObstacles`), drawn in a
+shallow arc (`TETHER_SAG` of its length) that is never let onto the ground. {interact} on standing wood (another
+tree, a pole, a mailbox post; a dormant one wakes on the press) ties it off through a friction device on the bark
+there (`e: {seg, p}`); on the loader's claw (`TETHER_CLAW_R` round the jaws) it is tied straight on (`e: {claw}`).
+Tied, `L` is the rope's length knot to anchor (path + `TETHER_SLACK`) and the rope is a spring like the rigging line
+(`ROPE_EA`, `ROPE_KCAP`, `ROPE_DAMP`, `ROPE_BREAK`): every point of its path is pulled toward its neighbours, so the
+knot's wood is pulled toward the anchor and the anchor (or the loader's body) back. {interact} on the device takes
+its tail (mode rope, `p.tet`): {raise} hauls it in at `TETHER_HAUL_V` while the tension is under `TETHER_HAUL_MAX`,
+{throttle} eases it out, {rig} unties it into the hand, {interact} ties off (the device holds `L`). {interact} on a
+claw's knot unties it into the hand; with an end in hand and nothing to tie to, {interact} lets it hang again.
+
+The rope also goes round the intact modules of builds (as boxes: `ropepath.js` takes `{box}` obstacles) and the
+standing hydrants (D223), and can be tied round a hydrant (`e: {hyd}`). What it presses on takes the vector sum of
+its pull there each tick as a contact force: a module breaks at its `*_BREAK_F`, a hydrant at `HYDRANT_BREAK_F`, a
+dormant trunk wakes. Rooted wood it pulls comes out of the ground (`loader.uproot`): a mailbox post at
+`MAIL_BREAK_F`, a tree when the rope's turning moment about its base reaches `TREE_UPROOT_K` x its wood's mass. A hydrant pushed with `HYDRANT_LEAK_F` in a tick springs a leak (a jet from a crack on the side away from the push) and pops (breaks off) once that force is held `HYDRANT_LEAK_T` (D224).
 
 Water bags are latex balloons holding their water (a litre is a kilogram): a ball up to `BAG_TEAR_W0` (100 L),
 stretching into a teardrop, narrow at the neck, by `BAG_TEAR_W1` (1000 L) (`model/water.js bagShape`, D190: one
@@ -1558,6 +1578,8 @@ The HUD and lobby name controls for whichever device was touched last
 | Water bags and fire hoses (D187, D202): take a bag (chipper's bag rack), tie it on (a tether's end), put it down; take a fire hose (drawer under the truck bed, driver's side) or put it back, couple / uncouple it (a hydrant), put its nozzle in the bag looked at, put it down; with no hose, let a bag's water out, or untie / pick up an empty one | R | X |
 | Spray the coupled fire hose in hand (D202) | left mouse | RT |
 | Flying the drone: hang a tether rope over the branch below | T | D-pad ↓ |
+| A tether's end (D222): take it (its tie point, no bags on it), tie it off on standing wood or the loader's claw, let it hang again; take a tied-off tether's tail at its device; untie it from the claw | R | X |
+| On a tether's tail: haul / ease / untie and take the end / tie off | right mouse / left mouse / W / R | LT / RT / Y / X |
 | Eat the tube salad in hand | left mouse | RT |
 | Respawn player | Tab menu button | Tab menu button |
 | Get on the grapple loader (looking at it) | R | X |

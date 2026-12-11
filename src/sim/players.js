@@ -451,7 +451,11 @@ export class Players {
       if (p.cl.t > ev.at) { p.cl.seg = ev.newSeg; p.cl.t = (p.cl.t - ev.at) / (1 - ev.at); } else p.cl.t /= ev.at;
     }
   }
-  leaveRope(p) { if (this.sim.rope.holder === p.id) this.sim.rope.holder = -1; p.mode = MODE.GROUND; }
+  leaveRope(p) {
+    if (p.tet !== undefined) this.sim.water.leaveTail(p);
+    else if (this.sim.rope.holder === p.id) this.sim.rope.holder = -1;
+    p.mode = MODE.GROUND;
+  }
 
   onSplit(ev, info) {
     for (const p of this.list.values()) {
@@ -675,7 +679,8 @@ export class Players {
         sim.stands.wake(stand.i);
         p.replay = { interact: pressed.interact, rig: pressed.rig };
         pressed.interact = pressed.rig = false;
-      } else if (near) standHint = (stand.dist <= CFG.SAW_REACH ? '{raise}: plant saw   ' : '') + '{interact}: grab   hold {interact}: spur in   {rig}: hang block';
+      } else if (near && sim.water.carried(p.id)) standHint = '{interact}: tie the rope off here';   // (the press wakes it, then ties: sim/water.js)
+      else if (near) standHint = (stand.dist <= CFG.SAW_REACH ? '{raise}: plant saw   ' : '') + '{interact}: grab   hold {interact}: spur in   {rig}: hang block';
     }
     if (p.ch) p.ch.seen = false;
     if (!inp.hi) p.chLock.delete('lanyard');
@@ -689,7 +694,12 @@ export class Players {
     this.punchStep(p, dt);
     if (p.mode !== MODE.GROUND || !control) p.grab = null;
 
-    if (p.mode === MODE.ROPE) {
+    if (p.mode === MODE.ROPE && p.tet !== undefined) {
+      // on a tied-off tether's tail at its friction device (sim/water.js, D222): haul, ease, untie or let go
+      p.prompt = sim.water.operate(p, inp, pressed, dt);
+      if (!p.prompt || pressed.interact || !control) this.leaveRope(p);
+      this.walk(p, inp, dt, control, pressed);
+    } else if (p.mode === MODE.ROPE) {
       // on the tail: walking about as on the ground, as far as you like (the tail is not a tether, D117)
       p.prompt = (sim.world.rope.state === 2 ? '{throttle}: ease   {raise}: haul   {wraps}: wraps   ' : 'No knot tied yet   {wraps}: wraps   ') + '{interact}: tie off';
       sim.rope.operate(p, inp, pressed, dt);

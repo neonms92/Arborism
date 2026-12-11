@@ -550,6 +550,13 @@ export const CFG = {
   TETHER_MIN_R: 0.025,     // m: the thinnest wood a tether goes over (thinner is passed by: the weight slips off)
   TETHER_END: 1.2,         // m over the ground that a new tether's end (its tie point) hangs: hand height
   TETHER_MAX: 8,           // tethers up at once
+  // a tether's end carried about and tied off (D222): on standing wood through a friction device, or to the loader's claw
+  TETHER_SLACK: 0.1,       // m of rope left slack when the end is tied off (haul it in at the device's tail)
+  TETHER_CLAW_R: 0.5,      // m round the middle of the loader's jaws that the end is tied to it from
+  TETHER_SAG: 0.04,        // of the run's length: how far a carried rope sags (drawn; never onto the ground)
+  TETHER_HAUL_V: 0.5,      // m/s the tail is hauled in, or eased out, at the friction device
+  TETHER_HAUL_MAX: 1500,   // N one person hauling a tether tight gets it to (a friction device's mechanical advantage over HAUL_MAX)
+  TREE_UPROOT_K: 140,      // N m per kg of a tree's wood: the turning moment about its base a rope must reach to pull it out of the ground (root plate hold, as trees winched over; D222)
   BAG_FILL: 12,            // L/s a fire hose's nozzle fills a bag at (owner's 30x of a real spigot's 0.4, D191)
   BAG_DRAIN: 15,           // L/s out of a bag whose neck is let go (owner's, D196)
   BAG_SPRAY_V: 5,          // m/s the water leaves a let-go neck at (drawn only, D196)
@@ -578,6 +585,9 @@ export const CFG = {
   HOSE_PUSH: 0.25,         // of the jet's real push (water density x flow x speed) put on the target and back on the shooter: a token
   HYDRANT_SPACING: 60,     // m between hydrants along a street
   HYDRANT_BREAK_F: 80000,  // N of contact force in one tick from anything moving but a person that breaks a hydrant off (about 1300 N s in a tick: a 100 kg limb falling 9 m, a loader at 1 m/s)
+  HYDRANT_LEAK_F: 20000,   // N on a hydrant in a tick (a tether rope's pull counts) that springs a leak (owner, D224)
+  HYDRANT_LEAK_T: 20,      // s held at HYDRANT_LEAK_F that pops a leaking hydrant: it breaks off (owner, D224)
+  HYDRANT_LEAK_FLOW: 3,    // L/s out of a leaking hydrant's crack (billed as hydrant water; placeholder, D224)
   HYDRANT_LAUNCH_V: 22,    // m/s straight up that the water throws a broken hydrant at
   HYDRANT_MASS: 80,        // kg: the part that breaks off and flies
   FOUNTAIN_FLOW: 60,       // L/s out of a broken hydrant's standpipe

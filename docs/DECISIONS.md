@@ -4608,3 +4608,90 @@ throttle hidden pages differently); real hardware; how 30 ms of drawing delay fe
 **My choices (unreviewed):** worker on by default; `HOST_INTERP_DELAY` 30 ms; the readout always on for the host;
 the host sends its input every frame (not at `INPUT_HZ`).
 
+## D222 — Carry a tether's end anywhere and tie it down (2026-12-10)
+
+**Owner's ask:** let the player pick up the dropped end of a tether rope and carry it around with no distance cap
+(the rope arches from the tree, never drags along the ground, and coils around obstacles), and tie it down to the
+loader claw or other trees, including power poles and mailboxes. Tied to a tree, a grabbable tail on a friction
+device to increase the tension.
+
+**Now:**
+- `tether.e` in the model says where the end is when it does not hang: `{h}` carried, `{seg, p}` tied off through a
+  friction device on that wood's bark, `{claw: 1}` on the loader's claw; `L` is then the rope's length knot to
+  anchor. One `tether` event (`set`) changes it.
+- While the end is out the rope is the rigging line's taut string (`model/ropepath.js`) from knot to end, over every
+  segment the rigging rope goes round plus the dormant yard trees' trunks (`model/water.js standObstacles`). Host and
+  view route it each on their own (nothing more sent); the view hangs it in a shallow arc (`TETHER_SAG`), never under
+  the ground (2 cm over it).
+- Tied, it is a spring with the rigging line's numbers (`ROPE_EA`, `ROPE_KCAP`, `ROPE_DAMP`, `ROPE_BREAK`), pulling
+  every point of its path toward its neighbours: the knot's wood toward the anchor, contacts on the wood in between,
+  and the anchor (a load on standing wood, an impulse on the loader's body) back. aux `wa.t` carries tension, slack
+  and who holds the tail.
+- The tail: `{interact}` at the device; mode rope with `p.tet`. `{raise}` hauls at `TETHER_HAUL_V`, taking in no more
+  per tick than gets the spring to `TETHER_HAUL_MAX`; `{throttle}` eases; `{rig}` unties into the hand; `{interact}`
+  ties off and sends `L`.
+
+**My choices (unreviewed):** `{interact}` throughout (the rigging tail is `{rig}`); `TETHER_HAUL_MAX` 1500 N (three
+times a person's `HAUL_MAX`, for a device's purchase); `TETHER_SLACK` 0.1 m; `TETHER_HAUL_V` 0.5 m/s; `TETHER_SAG`
+4 %; the end only comes off a tether with no bags on it; any standing wood is a target, the job tree's own included;
+the claw is tied from `TETHER_CLAW_R` 0.5 m round the jaws (it has no colliders); untie from a device only from its
+tail ({rig}); houses, fences, vehicles are not obstacles for the rope (it passes through them); the carried end
+drops back to hanging when its carrier leaves, goes down or the anchor goes; a person holding the tail can walk off
+as far as they like.
+
+**Found:** the loader driving off pulls about 20 kN (its drive force), enough to tear a 20 cm limb off and to come
+within 0.1 kN of snapping the rope.
+
+## D223 — Tether ropes go round buildings and hydrants, tie to hydrants, and over-tension breaks or uproots (2026-12-10)
+
+**Owner's ask (follow-up to D222):** the rope should wrap round houses, fences and sheds, so that over-tensioning
+damages them at their own impact tolerance; tethers tie to fire hydrants too; tensioning on a hydrant, a mailbox or a
+tree uproots it once the force matches its tolerance.
+
+**Now:**
+- `model/ropepath.js` takes box obstacles (`{box: {c, q, h}}`): closest point and outward normal on the box (the
+  nearest face's from inside), the deepest point of a run in it by golden section (its signed distance is convex),
+  and contacts slide in steps as big as the box. A taut string round a box's corner is the shortest path, as for wood.
+- A tether goes round (`model/water.js tetherObstacles`) every intact module of the builds still in place (houses,
+  sheds, fences, retaining walls, cars, mailbox boxes, as their collision boxes) and the standing hydrants, besides
+  the wood and the dormant trunks. The rigging line is unchanged.
+- Where it presses, every point's pull (as in D222) is added up per module and per hydrant as a vector, once a
+  tick, and goes in with the contact forces that break them (`builds.ropeHit`; the hydrants' own hits): a module
+  breaks at `FENCE_BREAK_F`, `SHED_BREAK_F`, `HOUSE_BREAK_F`..., a hydrant at `HYDRANT_BREAK_F`. A rope pressing on
+  a dormant trunk wakes it (it is wood from then on).
+- `e: {hyd}`: {interact} on a hydrant ties the carried end round its barrel (no friction device); {interact} on the
+  knot unties it. The rope leaves the barrel on the knot's side.
+- Rooted wood the rope pulls on (anchor or wrapped) comes out of the ground, roots and dirt patch as the loader's
+  stump rip-out (`loader.uproot`): a mailbox post when the rope's force on it reaches `MAIL_BREAK_F` (the box's
+  impact tolerance); a tree when the rope's turning moment about its base (horizontal axes) reaches `TREE_UPROOT_K`
+  (140 N m) per kg of its wood, the root-plate hold trees winched over in studies show (about 100–200 N m/kg). Poles
+  are not uprooted (their wood and lines take it).
+
+**What can break what, at the defaults:** a person hauls 1.5 kN; the loader pulls about 20 kN; the rope snaps at
+`ROPE_BREAK` 25 kN. Over a sharp corner the rope presses up to twice its tension. So fences and mailboxes (10 kN),
+cars (20 kN) and sheds (25 kN) go with the loader; a house room (40 kN) only over a sharp corner near the rope's
+limit; a hydrant (80 kN) never: lower `HYDRANT_BREAK_F` or raise `ROPE_BREAK` in the Tab menu for that. Trees: a
+small tree (12 cm, 4 m) holds against a person and comes out with a few kN more; a 30 cm yard tree needs the loader.
+
+**My choices (unreviewed):** the tree rule (turning moment per kg) since trees have no impact tolerance; loose
+debris and loose groups are not obstacles; the rope's force on a build's module does not move it until it breaks;
+no sticker or blame for what a rope breaks (it is charged as any damage).
+
+## D224 — A hydrant pulled hard springs a leak, and pops if the pull is held (2026-12-10)
+
+**Owner's ask (answering D223's note that the rope snaps at 25 kN before a hydrant breaks at 80 kN):** "Have the
+hydrant spring a leak if it gets to 20 kN, and it pops if that force is sustained for 20 seconds."
+
+**Now:** a hydrant pushed with `HYDRANT_LEAK_F` (20 kN) in a tick, by a tether rope's pull or by anything that hits
+it (the same per-tick force that `HYDRANT_BREAK_F` judges), springs a leak: the 'hydrant' event's `lk`, the heading
+of a crack on the side away from the push (a pulled post's tension side; random for a hit, which gives no
+direction). From then on a thin jet sprays out of the crack low on the barrel (`HYDRANT_LEAK_FLOW` 3 L/s, billed as
+hydrant water at `WATER_PRICE_GAL`) until the hydrant breaks. Held at `HYDRANT_LEAK_F` for `HYDRANT_LEAK_T` (20 s)
+it pops: it breaks off exactly as at `HYDRANT_BREAK_F` (top thrown up, fountain, cost). Dips under the force of up to
+0.25 s (`LEAK_GAP` in sim/water.js) do not restart the count, since a hauled rope's tension wavers; a longer one does.
+`HYDRANT_BREAK_F` 80 kN still breaks it at once. Test: FM-78 WAY 3.
+
+**My choices (unreviewed):** a hit counts toward the leak as a pull does; the leak never stops by itself (no water
+company visit) and pushes nothing; the leak's flow, its look, the crack's place, the 0.25 s grace; no toast when the
+count restarts.
+

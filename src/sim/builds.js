@@ -333,6 +333,14 @@ export class Builds {
     return false;
   }
 
+  /** A tether rope pressing on intact module mi of build bid with F newtons this tick (sim/water.js, D222): it counts
+   *  toward breaking it as a contact force does. */
+  ropeHit(bid, mi, F) {
+    const k = `${bid}:${mi}`, cols = this.modCols.get(k); if (!cols || !cols.length) return;
+    const hit = this.hits.get(k);
+    if (!hit) this.hits.set(k, { F, h: cols[0].handle, o: -1, f: F }); else hit.F += F;
+  }
+
   /** After the physics step (before sim.pavers.post, whose velocities from before the step it reads). */
   post() {
     const sim = this.sim;
@@ -366,7 +374,7 @@ export class Builds {
     const body = this.bodies.get(m.body), t = body.translation(), r = body.rotation();
     const at = { p: [t.x, t.y, t.z], q: [r.x, r.y, r.z, r.w] };
     // where it was hit, and how fast the two were closing there before this step
-    const hc = sim.rapier.getCollider(hit.h), oc = sim.rapier.getCollider(hit.o);
+    const hc = sim.rapier.getCollider(hit.h), oc = hit.o >= 0 ? sim.rapier.getCollider(hit.o) : null;
     let P = null;
     if (hc && oc) {
       let sx = 0, sy = 0, sz = 0, n = 0;

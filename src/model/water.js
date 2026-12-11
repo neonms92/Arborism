@@ -21,15 +21,21 @@
 //
 // world.water = {
 //   hydrants: [{id, p: [x, y, z] its foot on the ground, ry: which way its front outlet faces, b: 1 once broken,
-//              f: 1 while its fountain runs}],
+//              f: 1 while its fountain runs, lk: the heading of a leak's crack once it has sprung one (D224)}],
 //   hoses: [{id, y: hydrant id it is coupled to (-1: none), and one of h: player id holding the nozzle |
 //            p: [x, y, z] lying in a pile there | b: bag id its nozzle is in (filling it)}] (in the drawer: not listed),
-//   tethers: [{id, seg, p: [3], L, by: player id of the pilot}],
+//   tethers: [{id, seg, p: [3], L, by: player id of the pilot, e: where its end is when it does not hang (D222)}],
+//     e absent: the end hangs, L m below the knot (its tie point). e {h: player id}: someone carries the end about
+//     (the rope pays out as far as they go). e {seg, p}: tied off on standing wood (another tree, a pole, a mailbox
+//     post) through a friction device at p (piece-local, on the bark), L the rope's length knot to device as hauled.
+//     e {claw: 1}: tied to the loader's claw, L its length knot to claw. e {hyd: id}: tied round a fire hydrant.
 //   bags: [{id, c: colour index, w: litres, at: {t: tether id} | {h: player id} | {g: [x, y, z] on the ground}}],
 // }
 
 import { CFG } from '../config.js';
 import { groundY } from './terrain.js';
+import { standSegs, trunkOf } from './stands.js';
+import { modProxies, compose } from './builds.js';
 
 export const BAG_COLORS = [0xe8402a, 0x2f7fe0, 0xf2c12e, 0x3fb04a, 0xe25fae, 0xf08a24, 0x8c5ad8, 0x2fc2c8];
 
@@ -118,6 +124,54 @@ export function hangLayout(terrain, t, A, bags) {
   return { tie, L, hang, low: n > 0 && t.L > room - 1e-6, bags: out };
 }
 
+// The trunks of the dormant yard trees, poles and mailbox posts (model/stands.js: no wood in the model until woken), as
+// rope obstacles (model/ropepath.js) so a carried or tied tether rope goes round them too. Ids are negative (no
+// segment has one). Grown once per stand and kept.
+const trunks = new WeakMap();
+export function standObstacles(stands) {
+  const out = [];
+  if (!stands || !stands.list) return out;
+  stands.list.forEach((s, i) => {
+    if (s.piece) return;
+    let o = trunks.get(s);
+    if (!o) {
+      let n = 0;
+      o = trunkOf(standSegs(stands, s, () => ++n)).map((g, k) => ({ id: -1 - i * 64 - k, a: g.a, b: g.b, r0: g.r0, r1: g.r1 }));
+      trunks.set(s, o);
+    }
+    for (const x of o) out.push(x);
+  });
+  return out;
+}
+
+// Everything else a tether rope goes round (D222), as rope obstacles: the intact modules of the builds still in place
+// (houses, sheds, fences, walls, cars, mailbox boxes) as their collision boxes ({box}, bm: [build id, module index]),
+// and the standing hydrants (a capsule, hyd: its id). The wood and the dormant trunks come first (standObstacles).
+const modBoxes = new WeakMap();
+function boxesOf(b, i) {
+  const m = b.mods[i];
+  let L = modBoxes.get(m);
+  if (!L) {
+    L = modProxies(m).map((pt, k) => {
+      const f = compose(m.p, m.q, pt.c, pt.q), g = compose(b.p, b.q, f.p, f.q), r = Math.hypot(pt.h[0], pt.h[1], pt.h[2]);
+      return { id: `b${b.id}:${i}:${k}`, box: { c: g.p, q: g.q, h: pt.h }, a: g.p, b: g.p, r0: r, r1: r, bm: [b.id, i] };
+    });
+    modBoxes.set(m, L);
+  }
+  return L;
+}
+export function tetherObstacles(world) {
+  const out = standObstacles(world.stands);
+  for (const b of world.builds || []) b.mods.forEach((m, i) => { if (!m.ids && m.body === b.id) for (const o of boxesOf(b, i)) out.push(o); });
+  for (const h of (world.water && world.water.hydrants) || []) {
+    if (h.b) continue;
+    out.push({ id: `h${h.id}`, a: [h.p[0], h.p[1], h.p[2]], b: [h.p[0], h.p[1] + HYDRANT.TOP - HYDRANT.R, h.p[2]], r0: HYDRANT.R, r1: HYDRANT.R, hyd: h.id });
+  }
+  return out;
+}
+/** Where a tether tied to hydrant h is tied (round its barrel under the bonnet). */
+export function hydrantTie(h) { return [h.p[0], h.p[1] + HYDRANT.OUT_Y + 0.1, h.p[2]]; }
+
 /** The bags tied to tether id. */
 export function bagsOn(water, id) { return water.bags.filter((b) => b.at.t === id); }
 /** The bag player id holds, or null. */
@@ -131,6 +185,7 @@ export function applyWater(W, ev) {
       const h = W.hydrants.find((x) => x.id === ev.id); if (!h) break;
       if (ev.b) { h.b = 1; h.f = 1; for (const x of W.hoses) if (x.y === h.id) x.y = -1; }
       if (ev.dry) h.f = 0;
+      if (ev.lk !== undefined) h.lk = ev.lk;   // sprang a leak (D224): lk the crack's heading (rad, world, atan2(z, x))
       break;
     }
     case 'hose': {                   // a hose out of the drawer, moved, coupled (y) or put back (del)
@@ -142,6 +197,10 @@ export function applyWater(W, ev) {
     }
     case 'tether':
       if (ev.add) W.tethers.push(ev.add);
+      if (ev.set !== undefined) {      // its end picked up, tied off or let hang again (e), its length hauled (L) (D222)
+        const t = W.tethers.find((x) => x.id === ev.set);
+        if (t) { if ('e' in ev) { if (ev.e) t.e = ev.e; else delete t.e; } if (ev.L !== undefined) t.L = ev.L; }
+      }
       if (ev.del !== undefined) W.tethers = W.tethers.filter((t) => t.id !== ev.del);
       break;
     case 'bag': {                    // a bag made (off a chipper's rack), moved (tied, held, on the ground) or gone (del; pop: it burst)
