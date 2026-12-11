@@ -1012,6 +1012,21 @@ union stronger than the limb just out from it.
   1.4 `DIVOT_P` one divot, under 0.7 none; `DIVOT_CLODS` dirt clods per divot.
 - **Measured (2026-12-06, D218):** 25 / 25 must. End first 588 – 1372 kPa (divot every time), flat 46 – 216 kPa (none).
 
+### FM-79 A tether's end handed to a G.O.E. is pulled straight away from the trunk, and can be taken back
+
+*Why (owner, 2026-12-11, D225):* "If I pass the rope to GOE, have him pull it straight away from the trunk."
+
+- **Scenario:** FM-77's limb (out along +x from a stub at the origin) and tether 2.5 m out. Player 1 takes the end;
+  their G.O.E. (switched on) stands 2 m past the knot on the limb's line (SIDE 0) or 2.5 m to its side (SIDE 1).
+  Player 1 steps up to him, looks at him and presses {interact}; 8 s later steps up again, looks at the end in his
+  hand and presses {interact}.
+- **Parameters:** SIDE 0 or 1.
+- **Pass if:** the end is handed over; after 8 s he is at least `GOE_TOW_IN` - 0.4 m past the knot along +x and
+  within 0.4 m of the line z = 0; the rope's tension reached half of `LEG_FORCE` and ends under 1.3 × it; the limb
+  moved ≥ 0.1 mm; {interact} takes the end back, and he walks no farther out.
+- **Measured (2026-12-11):** 19 / 19 must. He ends 4.8 m from the trunk on the line, pulling 0.85–1.25 kN (peak
+  1.6 kN as he grips); the limb moves 5–13 mm.
+
 ### FM-78 An over-tensioned tether breaks a fence it is pulled over and pulls out a small tree or a hydrant it is tied to, at their tolerance
 
 *Why (owner, 2026-12-10, D223):* "over-tensioning could cause damage using the same impact tolerance of those

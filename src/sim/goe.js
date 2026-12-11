@@ -21,6 +21,9 @@
 // back off once they are up.
 // And (D178): anyone holding loose wood or a limp body can hand it to him ({interact}, Goes.hand); he carries it to the
 // nearest chipper and feeds it in, or sets a person down by its salads (and then helps them, as above).
+// And (D225): a tether rope's end handed to him ({interact}, Goes.aimRope) he grips where it reaches and walks straight
+// away from the trunk its knot is on, pulling with his legs (LEG_FORCE, as anyone's) out to GOE_TOW_D from it, then
+// holds. He lets go when someone takes it back, when he is switched off or down, or to help someone down.
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { CFG, INJ, MODE } from '../config.js';
@@ -222,6 +225,16 @@ export class Goes {
     const id = hit ? sim.colPlayer.get(hit.collider.handle) : undefined, g = id === undefined ? null : this.bots.get(id);
     if (!g || !g.p || g.p.box || g.p.fed || !sim.players.isOn(g.p) || id === gr.bot) return null;
     return { g, busy: g.busy(gr) };
+  }
+  /** The G.O.E. that player p, with a tether's end in hand, looks at within reach (D225): {g, busy: '' or why he
+   *  cannot take it}, or null. */
+  aimRope(p) {
+    const sim = this.sim; if (p.bot) return null;
+    const { o, d } = sim.eye(p);
+    const hit = sim.rapier.castRay(new sim.R.Ray(o, d), CFG.REACH, true, undefined, undefined, undefined, p.body, (c) => !c.isSensor());
+    const id = hit ? sim.colPlayer.get(hit.collider.handle) : undefined, g = id === undefined ? null : this.bots.get(id);
+    if (!g || !g.p || g.p.box || g.p.fed || !sim.players.isOn(g.p)) return null;
+    return { g, busy: g.towBusy() };
   }
   /** Player by hands what they hold to the G.O.E. in a (from aimHand). He takes it where it is: wood at the point
    *  they held, a body round its middle, his arms as long as the gap now (he draws it in as he goes, carryStep). */
@@ -431,6 +444,13 @@ export class Goe {
         sim.toast(`${GOE_NAME} put down what he was carrying to help ${sim.players.name(this.aid.id)}`);
       } else if (this.carryStep(dt)) return;
     }
+    // pulling a tether rope he was handed (D225); someone down comes first: he lets go to help
+    if (this.tow) {
+      const tt = sim.water.carried(this.id);
+      if (!tt || !tt.e.g) this.tow = null;
+      else if (this.aid) { sim.water.hang(tt, `${GOE_NAME} let go of the tether rope to help ${sim.players.name(this.aid.id)}`); this.tow = null; }
+      else { this.towStep(tt); return; }
+    }
     if (this.aid && this.aidStep(dt)) return;
 
     // the wood on the knot: is it off the tree, and lying still?
@@ -559,6 +579,60 @@ export class Goe {
       if (sim.players.aimPlayer(p) === o && this.aidT <= 0) { inp.c.interact++; this.aidT = 0.3; }
     }
     return true;
+  }
+
+  // ---- pulling a tether rope he was handed (D225) ----
+  /** Why he cannot take a tether's end now ('' when he can). */
+  towBusy() {
+    const sim = this.sim, p = this.p;
+    if (this.aid) return 'is busy helping someone';
+    if (p.grab || this.carry || sim.water.carried(this.id)) return 'has his hands full';
+    if (p.mode !== MODE.GROUND) return p.mode === MODE.ROPE ? 'is busy on the rope' : 'is busy';
+    if (p.inj >= INJ.DOWN || p.shakenT > 0) return 'is shaken';
+    const own = sim.players.list.get(this.owner);
+    if (!own || own.bot) return 'has nobody to work for';
+    return '';
+  }
+  /** Handed tether t by player by: which way is straight away from the trunk its knot is on (level), and from where. */
+  startTow(t, by) {
+    const sim = this.sim, w = sim.world, me = this.p.body.translation(), K = sim.water.knot(t, new THREE.Vector3());
+    // the trunk: the bottom of the rooted wood the knot is on, else of the nearest rooted wood (a limb already off)
+    const ks = w.segs.get(t.seg), kp = ks && w.pieces.get(ks.piece);
+    let base = null;
+    if (kp && kp.fixed) { for (const s of w.segsOf(kp.id)) if (s.parent < 0) { base = s.a; break; } }
+    else {
+      let bd = Infinity;
+      for (const pc of w.pieces.values()) {
+        if (!pc.fixed) continue;
+        for (const s of w.segsOf(pc.id)) if (s.parent < 0) { const d = Math.hypot(s.a[0] - K.x, s.a[2] - K.z); if (d < bd) { bd = d; base = s.a; } }
+      }
+    }
+    const B = base ? [base[0], base[2]] : [K.x, K.z];
+    // away from the trunk through the knot; a knot on the trunk itself (or no trunk): away through where he stands
+    let dx = K.x - B[0], dz = K.z - B[1];
+    if (Math.hypot(dx, dz) < 0.3) { dx = me.x - B[0]; dz = me.z - B[1]; }
+    const l = Math.hypot(dx, dz) || 1;
+    this.tow = { t: t.id, by, B, d: [dx / l, dz / l] };
+    this.carry = null; this.path = null;
+  }
+  /** One tick of pulling. First, with the rope running free through his hands, he walks onto the line out from the
+   *  trunk through the knot, at least GOE_TOW_IN past the knot; there he grips it. Then he walks on out along that line
+   *  (steering back onto it), facing out, until GOE_TOW_D from the trunk, and stands holding there. His legs do the
+   *  pulling (players.js: LEG_FORCE), so he stops where the rope holds him. */
+  towStep(tt) {
+    const sim = this.sim, inp = this.inp, c = this.tow, t = this.p.body.translation();
+    const rx = t.x - c.B[0], rz = t.z - c.B[1], s = rx * c.d[0] + rz * c.d[1];
+    if (!c.set) {
+      if (c.r === undefined) { const K = sim.water.knot(tt, _o), kr = K ? (K.x - c.B[0]) * c.d[0] + (K.z - c.B[1]) * c.d[1] : 0; c.r = Math.max(s, kr + CFG.GOE_TOW_IN); }
+      const gx = c.B[0] + c.d[0] * c.r, gz = c.B[1] + c.d[1] * c.r;
+      if (Math.hypot(gx - t.x, gz - t.z) > 0.4) {
+        if (!this.walkTo('tow', gx, gz, (x, z) => Math.hypot(x - gx, z - gz) < 0.35, CFG.TICK)) return;
+      }
+      c.set = true; this.path = null; sim.water.grip(tt);
+    }
+    const ax = c.B[0] + c.d[0] * (Math.max(0, s) + 2), az = c.B[1] + c.d[1] * (Math.max(0, s) + 2);
+    inp.yaw = yawTo(ax - t.x, az - t.z); inp.pitch = 0;
+    inp.my = s < CFG.GOE_TOW_D ? 1 : 0;
   }
 
   // ---- carrying what he was handed to the chipper (D178) ----

@@ -113,6 +113,15 @@ line and snap at `ROPE_BREAK`. FM-77 passes (post and claw); smoke otherwise as 
 main too). Headless: solo on seed `oak` (end carried, tied to a woken yard tree, hauled to 1500 N, console clean);
 a second tab joined and saw the end taken and let go. Not played by a person.
 
+## Hand a tether rope to a G.O.E. and he pulls it away from the trunk (D225, 2026-12-11)
+
+Carrying a tether's end, look at a G.O.E. and press {interact}: "hand the rope to G.O.E.". He walks onto the line
+from the trunk out through the knot, at least 2 m past the knot, grips the rope there and leans out along that line,
+pulling about 1 kN (his legs' `LEG_FORCE`) until the rope holds him or he is 30 m out. {interact} on the end in his
+hand takes it back. FM-79 (handed in front of him, and off to the side) 19 / 19 must; smoke as on main. Solo on seed
+`oak`: printed G.O.E. walked round the oak, gripped and held about 860 N; console clean; a second tab joined.
+Not played by a person.
+
 ## A hard-pulled hydrant leaks, then pops (D224, 2026-12-10)
 
 A hydrant a tether rope pulls on with 20 kN (`HYDRANT_LEAK_F`; the loader can do it) springs a leak: a thin jet out
