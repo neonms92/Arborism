@@ -254,7 +254,7 @@ export class WaterView {
     const chain = [P, ...r.wrap.map((q) => q.x), Q];
     let len = 0; for (let i = 1; i < chain.length; i++) len += Math.hypot(chain[i][0] - chain[i - 1][0], chain[i][1] - chain[i - 1][1], chain[i][2] - chain[i - 1][2]);
     const ta = aux && aux.wa && aux.wa.t ? aux.wa.t.find((x) => x[0] === t.id) : null;
-    const sag = e.h !== undefined ? CFG.TETHER_SAG * len : Math.min(3, Math.sqrt(Math.max(0, ta ? ta[2] : 0)) * 0.6);
+    const sag = e.h !== undefined && !e.g ? CFG.TETHER_SAG * len : Math.min(3, Math.sqrt(Math.max(0, ta ? ta[2] : 0)) * 0.6);
     this.tube(r.line, this.sagged(chain, sag));
     r.knot.visible = e.h === undefined || !(e.h === me && fp);
     r.knot.position.copy(E);

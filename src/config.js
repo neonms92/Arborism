@@ -278,6 +278,8 @@ export const CFG = {
   GOE_FOLLOW_NEAR: 2.0,    // m: ...until he is this close
   GOE_CARRY_L: 0.8,        // m: handed something (D178), he draws it in to this far from his hands...
   GOE_REEL: 0.5,           // m/s: ...this fast
+  GOE_TOW_IN: 2,           // m past the knot (out from the trunk) at the least where he gets onto the line and grips the rope (D225)
+  GOE_TOW_D: 30,           // m from the trunk a G.O.E. walks a tether rope he was handed out to, pulling, then holds (D225)
   GOE_CARRY_MAX: 90,       // s: not at the chipper with it by then, he puts it down
   GOE_BUTTON_R: 0.15,      // m: looking this close to it (across his front, back or side) is looking at the button
   GOE_MAX: 4,              // G.O.E.s out at once, at most: the truck's printer refuses past this (D167; 16 at most, GOE_SLOTS)

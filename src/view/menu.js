@@ -417,6 +417,7 @@ export const ROWS = [
   ['GOE_FOLLOW_NEAR', 'G.O.E.: how close he follows his owner (m)', 1, 10, 0.5, 1, true],
   ['GOE_CARRY_L', 'G.O.E.: how close he carries what he is handed (m)', 0.3, 2.5, 0.1, 1, true],
   ['GOE_REEL', 'G.O.E.: how fast he draws in what he is handed (m/s)', 0.1, 3, 0.1, 1, true],
+  ['GOE_TOW_D', 'G.O.E.: how far from the trunk he walks a tether rope out (m)', 2, 100, 1, 1, true],
   ['GOE_CARRY_MAX', 'G.O.E.: how long he tries to get it to the chipper (s)', 10, 600, 10, 1, true],
   ['GOE_RISE_W', 'G.O.E.: how fast he gets up when switched on (rad/s)', 0.3, 8, 0.1, 1, true],
   ['GOE_RISE_F', 'G.O.E.: his strength getting up (N)', 100, 5000, 50, 1, true],

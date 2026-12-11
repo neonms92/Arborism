@@ -28,6 +28,7 @@
 //     e absent: the end hangs, L m below the knot (its tie point). e {h: player id}: someone carries the end about
 //     (the rope pays out as far as they go). e {seg, p}: tied off on standing wood (another tree, a pole, a mailbox
 //     post) through a friction device at p (piece-local, on the bark), L the rope's length knot to device as hauled.
+//     e {h, g: 1}: a G.O.E. h grips it, L its length knot to hand, and pulls (D225).
 //     e {claw: 1}: tied to the loader's claw, L its length knot to claw. e {hyd: id}: tied round a fire hydrant.
 //   bags: [{id, c: colour index, w: litres, at: {t: tether id} | {h: player id} | {g: [x, y, z] on the ground}}],
 // }

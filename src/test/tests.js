@@ -2733,6 +2733,76 @@ export const TESTS = [
       ]),
     ],
     view: () => ({ target: [2.5, 2.5, 3], dist: 11, yaw: 1.2, pitch: 0.3 }),
+  },  {
+    id: 'FM-79', title: 'A tether\'s end handed to a G.O.E. is pulled straight away from the trunk, and can be taken back', time: 16,
+    params: { SIDE: P(list(0, 1), list(0, 1), 0, '(where he stands when handed it: 0 out past the knot, 1 off to the side of the line)') },
+    async run(env, p) {
+      // FM-77's limb (out along +x from a stub at the origin) with a tether 2.5 m out. Player 1 takes the end; their
+      // G.O.E. stands 2 m out past the knot (SIDE 0) or 2 m out and 2.5 m to the side (SIDE 1). Player 1 steps up to
+      // him, looks at him and presses {interact}: he should get onto the line out from the trunk through the knot
+      // (z = 0), at least GOE_TOW_IN past the knot, grip and pull straight out along +x. After 8 s player 1 looks at
+      // the end in his hand and takes it back.
+      const ctx = await env.ctx(), sim = ctx.sim, w = ctx.world, pl = sim.players, X = 2.5;
+      const m0 = ctx.limb(3, 0.2, 0);
+      const e0 = m0.segAt(X), K = m0.pointAt(X).clone(); K.y -= m0.R(X) + CFG.ROPE_RADIUS;
+      const id = w.newId();
+      sim.emit({ t: 'tether', add: { id, seg: e0.s.id, p: sim.segToLocal(e0.s, K).map((v) => +v.toFixed(3)), L: +(K.y - sim.groundY(K.x, K.z) - CFG.TETHER_END).toFixed(3), by: 1 } });
+      const t = w.water.tethers.find((x) => x.id === id);
+      pl.add(1, 'Tester', 0x3a9be8, [], false, [X - 0.6, 1.2]);
+      const q = pl.list.get(1);
+      const gx = X + 2, gz = p.SIDE ? 2.5 : 0;
+      const g = new Goe(sim, 0, 1), b = g.spawn([gx, gz]); sim.goe.bots.set(b.id, g); pl.setPower(b, true);
+      const inp = { mx: 0, my: 0, yaw: 0, pitch: 0, sy: 0, sp: 0, rt: 0, lt: 0, hi: 0, hd: 0, c: { ...q.input.c } };
+      const press = (k = 'interact') => { inp.c = { ...inp.c, [k]: (inp.c[k] || 0) + 1 }; };
+      const look = (P) => { const o = sim.eye(q).o, v = new THREE.Vector3(P.x ?? P[0], P.y ?? P[1], P.z ?? P[2]).sub(o); inp.yaw = Math.atan2(-v.x, -v.z); inp.pitch = Math.asin(v.y / v.length()); };
+      ctx.actions.push(() => pl.setInput(1, { ...inp, c: { ...inp.c } }));
+      const m = { took: false, prompt: '', handed: false, out: NaN, off: NaN, T: 0, pull: NaN, back: false, stopped: NaN };
+      await ctx.run(2.5);
+      look(sim.water.layout(t).tie); await ctx.run(0.3);
+      press(); await ctx.run(0.3);
+      m.took = !!(t.e && t.e.h === 1);
+      if (!m.took) return m;
+      const bc = () => b.body.translation();
+      // step up beside him (1.2 m short of him, on the knot's side)
+      q.body.setTranslation({ x: bc().x - 1.2, y: sim.groundY(bc().x - 1.2, bc().z) + CFG.P_HALF + CFG.P_RADIUS + 0.02, z: bc().z }, true); q.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      await ctx.run(0.5);
+      m.on = sim.players.isOn(b) && !b.box;
+      look([bc().x, bc().y + 0.3, bc().z]); await ctx.run(0.3);
+      m.prompt = (q.prompt || '') + (m.on ? '' : ' (G.O.E. not up)');
+      press(); await ctx.run(0.2);
+      m.handed = !!(t.e && t.e.h === b.id && t.e.g);
+      if (!m.handed) return m;
+      const p0 = { x: bc().x, z: bc().z }, k0 = m0.pointAt(X).clone();
+      await ctx.run(8, () => { m.T = Math.max(m.T, sim.water.tt.get(id)?.T ?? 0); });
+      const p1 = bc();
+      // how far out along +x he went, and how far off the line through the trunk and the knot (z = 0) he ends
+      m.out = +p1.x.toFixed(2); m.off = +Math.abs(p1.z).toFixed(2);
+      m.pull = +m0.pointAt(X).distanceTo(k0).toFixed(5);
+      m.Tend = Math.round(sim.water.tt.get(id)?.T ?? 0);
+      // take it back: step up to him (1.5 m short of him toward the trunk, beside the rope) and look at the end in his hand
+      q.body.setTranslation({ x: p1.x - 1.5, y: sim.groundY(p1.x - 1.5, p1.z + 0.6) + CFG.P_HALF + CFG.P_RADIUS + 0.02, z: p1.z + 0.6 }, true); q.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      await ctx.run(0.3);
+      const E = sim.water.endAt(t);
+      look(E); await ctx.run(0.3);
+      m.backPrompt = q.prompt || '';
+      press(); await ctx.run(0.3);
+      m.back = !!(t.e && t.e.h === 1 && !t.e.g);
+      const p2 = bc(); await ctx.run(1.5); const p3 = bc();
+      m.stopped = +(p3.x - p2.x).toFixed(2);   // (outward; he may walk back to follow his owner)
+      return m;
+    },
+    judge: (m) => [
+      is('{interact} on the tie point takes the end', m.took, m.took),
+      is('{interact} on the G.O.E. hands it to him', m.handed, m.prompt),
+      ge('he takes it out past the knot, away from the trunk (m from the trunk along the limb\'s bearing after 8 s)', m.out, 2.5 + CFG.GOE_TOW_IN - 0.4),
+      le('...onto the line from the trunk through the knot, pulling straight away (m off it at the end)', m.off, 0.4),
+      ge('...pulling: the rope\'s tension reaches half of LEG_FORCE (N, highest)', m.T, 0.5 * CFG.LEG_FORCE),
+      le('...no harder than his legs push, with the damping\'s give (N, at the end)', m.Tend, 1.3 * CFG.LEG_FORCE),
+      ge('the limb is pulled toward him (m)', m.pull, 1e-4),
+      is('{interact} on the end in his hand takes it back', m.back, m.backPrompt),
+      le('...and he stops walking it out (m further out 1.5 s later)', m.stopped, 0.2),
+    ],
+    view: () => ({ target: [6, 2, 0], dist: 14, yaw: 0.9, pitch: 0.3 }),
   },
 
 ];

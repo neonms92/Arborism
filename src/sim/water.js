@@ -47,7 +47,7 @@ import { segRadius, segParam, segAxis, lerp3, perp, segMass } from '../model/wor
 import { routeSpan, pushOut, nearObstacles } from '../model/ropepath.js';
 import { paverAt } from '../model/pavers.js';
 import { hangLayout, bagsOn, bagHeld, bagRadius, bagShape, bagMass, BAG_COLORS, HYDRANT, hydrantOutlet, fountainAt, hoseHeld, tetherObstacles, hydrantTie } from '../model/water.js';
-import { DRAWER_FRONT, frameToWorld, jawAt } from '../model/loader.js';
+import { DRAWER_FRONT, frameToWorld, jawAt, GOE_NAME } from '../model/loader.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _e = new THREE.Vector3(), _f = new THREE.Vector3();
 const V = (x) => new THREE.Vector3(x[0], x[1], x[2]);
@@ -549,6 +549,24 @@ export class Water {
     const s = this.st(t); s.T = 0; s.prev = 0;
     this.sim.emit({ t: 'tether', set: t.id, e: { h: p.id } });
   }
+  /** Player by hands tether t's end, in their hand, to G.O.E. g (D225): he grips it where the rope now reaches (its
+   *  length from here on, so walking off pulls) and walks it straight away from the trunk (Goe.towStep). */
+  giveEnd(t, g, by) {
+    const s = this.st(t), A = this.knot(t, new THREE.Vector3()), E = this.endAt(t, { h: g.id }, new THREE.Vector3());
+    let len = t.L;
+    if (A && E) { const P = this.routeEnd(t, A, E, CFG.ROPE_WRAP_ITERS); len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]); }
+    s.L0 = len; s.prev = 0; s.T = 0; s.free = true;     // (the rope runs free until he is in place and grips it: grip)
+    this.sim.emit({ t: 'tether', set: t.id, e: { h: g.id, g: 1 }, L: +len.toFixed(3) });
+    g.startTow(t, by.id);
+    this.sim.toast(`${this.sim.players.name(by.id)} handed a tether rope to ${GOE_NAME}: he pulls it away from the trunk`);
+  }
+  /** The G.O.E. with tether t's end is in place: he grips it where it reaches now, so that from here on it pulls. */
+  grip(t) {
+    const s = this.st(t), P = s.path; if (!P) return;
+    let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]);
+    s.free = false; s.L0 = len; s.prev = 0;
+    this.sim.emit({ t: 'tether', set: t.id, L: +len.toFixed(3) });
+  }
   /** What tether t's end in p's hand would be tied to: {claw: 1, d} | {seg, point, d} | {stand, d} or null. */
   tieTarget(p, aim) {
     const sim = this.sim, w = sim.world, { o, d } = sim.eye(p);
@@ -621,17 +639,22 @@ export class Water {
       if (!t.e) continue;
       const s = this.st(t);
       if (s.hold >= 0) { const q = sim.players.list.get(s.hold); if (!q || q.tet !== t.id || q.mode !== MODE.ROPE) s.hold = -1; }
-      if (t.e.h !== undefined && gone(t.e.h)) { this.hang(t); continue; }
+      if (t.e.h !== undefined && !t.e.g && gone(t.e.h)) { this.hang(t); continue; }
+      if (t.e.g) {                                   // a G.O.E. pulling it (D225): switched off or down, he lets go
+        const q = sim.players.list.get(t.e.h);
+        if (!q || q.box || !sim.players.isOn(q)) { this.hang(t, `${GOE_NAME} let go of the tether rope`); continue; }
+      }
       const A = this.knot(t, _a), E = A && this.endAt(t, t.e, _b);
       if (!A) continue;
       if (!E) { this.hang(t, t.e.claw ? 'The loader is gone: its tether rope hangs again' : t.e.hyd !== undefined ? 'The hydrant broke off: its tether rope hangs again' : 'The wood a tether rope was tied to is gone: it hangs again'); continue; }
       const P = this.routeEnd(t, A, E, CFG.ROPE_WRAP_ITERS);
-      if (t.e.h !== undefined) { s.T = 0; s.slack = 0; continue; }
+      if (t.e.h !== undefined && !t.e.g) { s.T = 0; s.slack = 0; continue; }
       // tied: a spring as long as L0 (sim/rope.js's sums), stiff and damped for the lighter of what it joins
       let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]);
+      if (s.free) { s.L0 = len; s.prev = 0; s.T = 0; s.slack = 0; continue; }     // (a G.O.E. walking into place: the rope runs free, D225)
       const mass = (seg) => { const g = w.segs.get(seg), pc = g && w.pieces.get(g.piece); return !pc || pc.fixed ? 500 : sim.bodies.get(pc.id).mass(); };
       let m = mass(t.seg);
-      if (t.e.claw) m = Math.min(m, sim.loader.body.mass()); else m = Math.min(m, mass(t.e.seg));
+      if (t.e.claw) m = Math.min(m, sim.loader.body.mass()); else if (t.e.h !== undefined) m = Math.min(m, CFG.P_MASS); else m = Math.min(m, mass(t.e.seg));
       const stretch = len - s.L0, k = Math.min(CFG.ROPE_EA / Math.max(0.3, s.L0), CFG.ROPE_KCAP * m / (dt * dt));
       const c = 2 * CFG.ROPE_DAMP * Math.sqrt(k * m), rate = (stretch - s.prev) / dt;
       s.prev = stretch; s.slack = -stretch;
@@ -650,6 +673,7 @@ export class Water {
         f.multiplyScalar(T);
         if (i === P.length - 1 && t.e.claw) { sim.loader.body.applyImpulseAtPoint({ x: f.x * dt, y: f.y * dt, z: f.z * dt }, at, true); continue; }
         if (i === P.length - 1 && t.e.hyd !== undefined) { this.press('h' + t.e.hyd, f); continue; }
+        if (i === P.length - 1 && t.e.h !== undefined) { const q = sim.players.list.get(t.e.h); if (q) q.body.applyImpulse({ x: f.x * dt, y: f.y * dt, z: f.z * dt }, true); continue; }
         const ob = typeof S[i] === 'number' && S[i] >= 0 ? null : s.byId && s.byId.get(S[i]);
         if (ob) {
           if (ob.bm) this.press(ob.bm, f);
@@ -852,6 +876,8 @@ export class Water {
     if (!best) for (const t of W.tethers) { const L = this.layout(t); if (L) ball(L.tie, TIE_R, { k: 'tie', t }); }
     for (const h of W.hydrants) ball([h.p[0], h.p[1] + (h.b ? HYDRANT.STUB : HYD_AIM), h.p[2]], h.b ? 0.25 : HYD_R, { k: 'hyd', h });
     // a tied-off tether's friction device (its tail), and an end tied to the loader's claw (D222)
+    // ...and an end a G.O.E. is pulling (D225): take it back from him
+    for (const t of W.tethers) if (t.e && t.e.g && t.e.h !== p.id) { const E = this.endAt(t, t.e, _e); if (E) ball([E.x, E.y, E.z], DEV_R, { k: 'goe', t }); }
     for (const t of W.tethers) if (t.e && t.e.h === undefined) { const E = this.endAt(t, t.e, _e); if (E) ball([E.x, E.y, E.z], t.e.seg === undefined ? CFG.TETHER_CLAW_R : DEV_R, { k: t.e.seg === undefined ? 'claw' : 'dev', t }); }
     for (const x of W.hoses) if (x.p) ball([x.p[0], x.p[1] + 0.15, x.p[2]], PILE_R, { k: 'pile', x });
     const T = sim.world.loader && sim.world.loader.truck;
@@ -875,6 +901,13 @@ export class Water {
     // the metal detector and the yard flags (sim/pipes.js, D218): in hand or looked at, they have {interact}
     const det = sim.pipes.act(p, pressed, aim, full); if (det) return det;
     if (end) {                                       // a tether's end in hand (D222): tie it off, or let it hang again
+      // ...or hand it to a G.O.E. looked at (D225): he pulls it straight away from the trunk
+      const gb = sim.goe.aimRope(p);
+      if (gb) {
+        if (gb.busy) return `${GOE_NAME} ${gb.busy}`;
+        if (go) { use(); this.giveEnd(end, gb.g, p); }
+        return `{interact}: hand the rope to ${GOE_NAME}`;
+      }
       const g = this.tieTarget(p, aim);
       if (g) { if (go) { use(); this.tieOff(p, end, g); } return g.claw ? '{interact}: tie the rope to the loader\'s claw' : '{interact}: tie the rope off here'; }
       if (go) { use(); this.hang(end); }
@@ -924,6 +957,11 @@ export class Water {
       if (go) { use(); p.mode = MODE.ROPE; p.tet = look.t.id; s.hold = p.id; }
       return '{interact}: take the tail';
     }
+    if (look.k === 'goe') {                          // an end a G.O.E. pulls (D225): take it back into the hand
+      if (full) return '';
+      if (go) { use(); this.takeEnd(p, look.t); }
+      return `{interact}: take the rope end from ${GOE_NAME}`;
+    }
     if (look.k === 'claw') {                         // a tether tied to the loader's claw: untie it into the hand
       if (full) return '';
       if (go) { use(); this.takeEnd(p, look.t); }
@@ -970,7 +1008,7 @@ export class Water {
    *  view draws the water). */
   aux() {
     const tt = [];                                   // tied tethers: [id, tension N, slack m, who has the tail (-1)] (D222)
-    for (const [id, s] of this.tt) { const t = this.W.tethers.find((x) => x.id === id); if (t && t.e && t.e.h === undefined) tt.push([id, Math.round(s.T), +s.slack.toFixed(2), s.hold]); }
+    for (const [id, s] of this.tt) { const t = this.W.tethers.find((x) => x.id === id); if (t && t.e && (t.e.h === undefined || t.e.g)) tt.push([id, Math.round(s.T), +s.slack.toFixed(2), s.hold]); }
     if (!this.drain.size && !this.jets.size && !this.founts.size && !tt.length) return 0;
     const o = {};
     if (tt.length) o.t = tt;

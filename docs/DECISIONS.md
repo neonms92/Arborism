@@ -4695,3 +4695,24 @@ it pops: it breaks off exactly as at `HYDRANT_BREAK_F` (top thrown up, fountain,
 company visit) and pushes nothing; the leak's flow, its look, the crack's place, the 0.25 s grace; no toast when the
 count restarts.
 
+## D225 — A tether's end handed to a G.O.E.: he pulls it straight away from the trunk (2026-12-11)
+
+**Owner's ask:** "If I pass the rope to GOE, have him pull it straight away from the trunk."
+
+**Now:** with a tether's end in hand, {interact} on a G.O.E. who is up and about (anyone's) hands it to him
+(`Goes.aimRope`; he refuses, saying why, while helping someone, carrying, on the rigging tail, shaken or with nobody
+to work for). The end's `e` is `{h: his id, g: 1}`. The line he pulls on runs level from the trunk (the bottom of
+the rooted wood the knot is on; for wood already off, the nearest rooted wood's) out through the knot; a knot on the
+trunk itself uses the line out through where he stands. With the rope running free through his hands he first walks
+onto that line, at least `GOE_TOW_IN` (2 m) past the knot (farther if he is already farther out); there he grips it
+(`water.grip`: the rope's length from then on is what it is now) and walks on out along the line, facing out, until
+`GOE_TOW_D` (30 m) from the trunk, where he stands. Gripped, the rope is the tied tether's spring (D222) with his
+hand as its end: its pull goes on his body, and his legs hold against it with `LEG_FORCE` as anyone's do, so he
+pulls about 1 kN and stops where the rope holds him. What the rope wraps or presses on takes it as in D223.
+{interact} on the end in his hand takes it back. He lets go (the end hangs again) when switched off, down, his
+owner gone, or to help someone down.
+
+**My choices (unreviewed):** the trunk line through the knot (not through where he stands) when they differ; the
+2 m and 30 m; he pulls only with his walking force (no harder hauling); he walks forward facing out, not backward;
+the end needs no bags off it to hand over.
+
